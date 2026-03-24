@@ -1,0 +1,45 @@
+import { useState, useMemo } from "react";
+import { mockFreshnessData } from "@/data/mockData";
+import SummaryBar from "@/components/dashboard/SummaryBar";
+import FreshnessTable from "@/components/dashboard/FreshnessTable";
+import DetailPanel from "@/components/dashboard/DetailPanel";
+import type { FreshnessItem } from "@/data/types";
+
+export default function FreshnessPage() {
+  const [selectedItem, setSelectedItem] = useState<FreshnessItem | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string | null>(null);
+
+  const data = mockFreshnessData;
+
+  const counts = useMemo(() => {
+    return {
+      green: data.filter((d) => d.status === "green").length,
+      yellow: data.filter((d) => d.status === "yellow").length,
+      red: data.filter((d) => d.status === "red").length,
+    };
+  }, [data]);
+
+  const filtered = useMemo(() => {
+    if (!statusFilter) return data;
+    return data.filter((d) => d.status === statusFilter);
+  }, [data, statusFilter]);
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-lg font-semibold text-foreground tracking-tight">Freshness</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">
+          {data.length} Confluence pages tracked across {new Set(data.map((d) => d.space)).size} spaces
+        </p>
+      </div>
+
+      <SummaryBar counts={counts} activeFilter={statusFilter} onFilter={setStatusFilter} />
+
+      <FreshnessTable data={filtered} onRowClick={setSelectedItem} />
+
+      {selectedItem && (
+        <DetailPanel item={selectedItem} onClose={() => setSelectedItem(null)} />
+      )}
+    </div>
+  );
+}

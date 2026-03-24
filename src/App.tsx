@@ -1,22 +1,48 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
-import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import Index from "./pages/Index.tsx";
-import NotFound from "./pages/NotFound.tsx";
+import AuthLayout from "@/layouts/AuthLayout";
+import OnboardingLayout from "@/layouts/OnboardingLayout";
+import DashboardLayout from "@/layouts/DashboardLayout";
+import LoginPage from "@/pages/LoginPage";
+import SignupPage from "@/pages/SignupPage";
+import OnboardingPage from "@/pages/OnboardingPage";
+import FreshnessPage from "@/pages/FreshnessPage";
+import SettingsPage from "@/pages/SettingsPage";
+import { ArchitecturePage, FeatureTrailsPage } from "@/pages/PlaceholderPages";
+import NotFound from "@/pages/NotFound";
 
 const queryClient = new QueryClient();
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
-      <Toaster />
       <Sonner />
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Index />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+          {/* Root redirect */}
+          <Route path="/" element={<Navigate to="/auth/login" replace />} />
+
+          {/* Auth */}
+          <Route path="/auth" element={<AuthLayout />}>
+            <Route path="login" element={<LoginPage />} />
+            <Route path="signup" element={<SignupPage />} />
+          </Route>
+
+          {/* Onboarding */}
+          <Route path="/onboarding" element={<OnboardingLayout />}>
+            <Route index element={<OnboardingPage />} />
+          </Route>
+
+          {/* Dashboard */}
+          <Route path="/dashboard" element={<DashboardLayout />}>
+            <Route index element={<FreshnessPage />} />
+            <Route path="architecture" element={<ArchitecturePage />} />
+            <Route path="trails" element={<FeatureTrailsPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+          </Route>
+
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
