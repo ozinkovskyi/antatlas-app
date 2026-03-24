@@ -1,34 +1,70 @@
+import { useMemo } from "react";
+
 interface SummaryBarProps {
   counts: { green: number; yellow: number; red: number };
   activeFilter: string | null;
   onFilter: (status: string | null) => void;
+  totalPages: number;
+  totalSpaces: number;
 }
 
-const items = [
-  { key: "green", label: "Fresh", color: "bg-success/10 text-success border-success/20" },
-  { key: "yellow", label: "Warning", color: "bg-warning/10 text-warning-foreground border-warning/30" },
-  { key: "red", label: "Stale", color: "bg-destructive/10 text-destructive border-destructive/20" },
-] as const;
+const statuses = [
+  { key: "red" as const, label: "Stale", dotClass: "bg-destructive" },
+  { key: "yellow" as const, label: "Drifting", dotClass: "bg-warning" },
+  { key: "green" as const, label: "Fresh", dotClass: "bg-success" },
+];
 
-export default function SummaryBar({ counts, activeFilter, onFilter }: SummaryBarProps) {
+export default function SummaryBar({ counts, activeFilter, onFilter, totalPages, totalSpaces }: SummaryBarProps) {
+  const total = counts.green + counts.yellow + counts.red;
+  const healthScore = useMemo(() => {
+    if (total === 0) return 100;
+    return Math.round(((counts.green + counts.yellow * 0.5) / total) * 100);
+  }, [counts, total]);
+
   return (
-    <div className="flex gap-3">
-      {items.map(({ key, label, color }) => (
-        <button
-          key={key}
-          onClick={() => onFilter(activeFilter === key ? null : key)}
-          className={`flex items-center gap-2.5 rounded-lg border px-4 py-2.5 text-sm font-medium transition-all active:scale-[0.98] ${
-            activeFilter === key
-              ? `${color} ring-2 ring-offset-1 ring-ring/20`
-              : activeFilter
-              ? "border-border bg-card text-muted-foreground"
-              : `${color}`
-          }`}
-        >
-          <span className="text-lg font-semibold tabular-nums">{counts[key]}</span>
-          <span className="text-xs uppercase tracking-wider">{label}</span>
-        </button>
-      ))}
+    <div className="flex items-center gap-4">
+      {/* Health score */}
+      <div className="flex items-center gap-3 pr-4 border-r border-border">
+        <div className="flex flex-col">
+          <span className="text-2xl font-bold tabular-nums text-foreground leading-none">{healthScore}%</span>
+          <span className="text-2xs text-muted-foreground mt-0.5">health score</span>
+        </div>
+      </div>
+
+      {/* Status filters */}
+      <div className="flex items-center gap-1.5">
+        {statuses.map(({ key, label, dotClass }) => {
+          const isActive = activeFilter === key;
+          const isDimmed = activeFilter !== null && !isActive;
+
+          return (
+            <button
+              key={key}
+              onClick={() => onFilter(isActive ? null : key)}
+              className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-all ${
+                isActive
+                  ? "bg-card border border-border shadow-sm text-foreground"
+                  : isDimmed
+                  ? "text-muted-foreground/50 hover:text-muted-foreground"
+                  : "text-foreground hover:bg-card/50"
+              }`}
+            >
+              <span className={`h-2 w-2 rounded-full ${dotClass} ${isDimmed ? "opacity-30" : ""}`} />
+              <span className="tabular-nums font-semibold">{counts[key]}</span>
+              <span className="text-2xs text-muted-foreground hidden sm:inline">{label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Meta */}
+      <div className="ml-auto flex items-center gap-3 text-2xs text-muted-foreground">
+        <span><strong className="text-foreground font-medium">{totalPages}</strong> pages</span>
+        <span className="text-border">·</span>
+        <span><strong className="text-foreground font-medium">{totalSpaces}</strong> spaces</span>
+        <span className="text-border">·</span>
+        <span>Updated just now</span>
+      </div>
     </div>
   );
 }
