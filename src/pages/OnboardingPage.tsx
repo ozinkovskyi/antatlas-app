@@ -1,0 +1,184 @@
+import { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import { Github, ExternalLink, Check, Loader2 } from "lucide-react";
+
+export default function OnboardingPage() {
+  const navigate = useNavigate();
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [githubConnected, setGithubConnected] = useState(false);
+  const [confluenceConnected, setConfluenceConnected] = useState(false);
+  const [progress, setProgress] = useState({ repos: 0, files: 0, docs: 0, complete: false });
+
+  // Simulate ingestion progress
+  useEffect(() => {
+    if (step !== 3) return;
+
+    const targets = { repos: 4, files: 847, docs: 43 };
+    let frame: number;
+    let startTime: number;
+
+    const animate = (timestamp: number) => {
+      if (!startTime) startTime = timestamp;
+      const elapsed = timestamp - startTime;
+      const duration = 4000;
+      const t = Math.min(elapsed / duration, 1);
+      const ease = 1 - Math.pow(1 - t, 3);
+
+      setProgress({
+        repos: Math.round(targets.repos * ease),
+        files: Math.round(targets.files * ease),
+        docs: Math.round(targets.docs * ease),
+        complete: t >= 1,
+      });
+
+      if (t < 1) {
+        frame = requestAnimationFrame(animate);
+      }
+    };
+
+    frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  }, [step]);
+
+  useEffect(() => {
+    if (progress.complete) {
+      const timer = setTimeout(() => navigate("/dashboard"), 1500);
+      return () => clearTimeout(timer);
+    }
+  }, [progress.complete, navigate]);
+
+  const stepIndicator = (
+    <div className="flex items-center justify-center gap-2 mb-6">
+      {[1, 2, 3].map((s) => (
+        <div key={s} className="flex items-center gap-2">
+          <div
+            className={`h-2 w-2 rounded-full transition-colors ${
+              s <= step ? "bg-primary" : "bg-border"
+            }`}
+          />
+          {s < 3 && <div className={`h-px w-8 transition-colors ${s < step ? "bg-primary" : "bg-border"}`} />}
+        </div>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="rounded-lg border border-border bg-card p-6">
+      {stepIndicator}
+
+      {step === 1 && (
+        <div className="text-center">
+          <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-foreground text-background">
+            <Github className="h-5 w-5" />
+          </div>
+          <h2 className="text-base font-semibold text-card-foreground mb-1">Install our GitHub App</h2>
+          <p className="text-sm text-muted-foreground mb-5">
+            We need read access to your repositories to track code changes and detect when docs go stale.
+          </p>
+
+          {githubConnected ? (
+            <div className="flex items-center justify-center gap-2 text-sm text-success font-medium mb-4">
+              <Check className="h-4 w-4" />
+              GitHub connected
+            </div>
+          ) : (
+            <button
+              onClick={() => setGithubConnected(true)}
+              className="inline-flex items-center gap-2 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 transition-opacity active:scale-[0.98] mb-4"
+            >
+              <Github className="h-4 w-4" />
+              Install GitHub App
+              <ExternalLink className="h-3 w-3" />
+            </button>
+          )}
+
+          <div>
+            <button
+              onClick={() => setStep(2)}
+              disabled={!githubConnected}
+              className="rounded-md bg-primary px-6 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98]"
+            >
+              Continue
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 2 && (
+        <div className="text-center">
+          <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2L2 7v10l10 5 10-5V7L12 2zm0 2.18L19.27 7.5 12 10.82 4.73 7.5 12 4.18zM4 8.82l7 3.5V19l-7-3.5V8.82zm9 10.18v-6.68l7-3.5V15.5l-7 3.5z" />
+            </svg>
+          </div>
+          <h2 className="text-base font-semibold text-card-foreground mb-1">Connect Confluence</h2>
+          <p className="text-sm text-muted-foreground mb-5">
+            We'll scan your Confluence spaces to map documentation to code and detect staleness.
+          </p>
+
+          {confluenceConnected ? (
+            <div className="flex items-center justify-center gap-2 text-sm text-success font-medium mb-4">
+              <Check className="h-4 w-4" />
+              Confluence connected
+            </div>
+          ) : (
+            <button
+              onClick={() => setConfluenceConnected(true)}
+              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity active:scale-[0.98] mb-4"
+            >
+              Connect Confluence
+              <ExternalLink className="h-3 w-3" />
+            </button>
+          )}
+
+          <div className="flex items-center justify-center gap-3">
+            <button
+              onClick={() => setStep(1)}
+              className="rounded-md border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors"
+            >
+              Back
+            </button>
+            <button
+              onClick={() => setStep(3)}
+              disabled={!confluenceConnected}
+              className="rounded-md bg-primary px-6 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98]"
+            >
+              Start analysis
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 3 && (
+        <div className="text-center">
+          <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center">
+            <Loader2 className={`h-5 w-5 text-primary ${progress.complete ? "" : "animate-spin"}`} />
+          </div>
+          <h2 className="text-base font-semibold text-card-foreground mb-1">
+            {progress.complete ? "Analysis complete!" : "Analyzing your codebase..."}
+          </h2>
+          <p className="text-sm text-muted-foreground mb-6">
+            {progress.complete
+              ? "Redirecting to your dashboard..."
+              : "This usually takes a minute or two."}
+          </p>
+
+          <div className="flex justify-center gap-8">
+            <div>
+              <div className="text-2xl font-semibold text-foreground tabular-nums">{progress.repos}</div>
+              <div className="text-xs text-muted-foreground mt-0.5">repos found</div>
+            </div>
+            <div>
+              <div className="text-2xl font-semibold text-foreground tabular-nums">{progress.files.toLocaleString()}</div>
+              <div className="text-xs text-muted-foreground mt-0.5">files indexed</div>
+            </div>
+            <div>
+              <div className="text-2xl font-semibold text-foreground tabular-nums">{progress.docs}</div>
+              <div className="text-xs text-muted-foreground mt-0.5">docs scanned</div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
