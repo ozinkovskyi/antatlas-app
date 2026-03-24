@@ -1,13 +1,8 @@
-import { Map, GitBranch } from "lucide-react";
+import { GitBranch } from "lucide-react";
+import AntColonyHero from "@/components/canvas/colony/AntColonyHero";
 
 export function ArchitecturePage() {
-  return (
-    <PlaceholderPage
-      icon={<Map className="h-5 w-5" />}
-      title="Architecture"
-      description="Service dependency mapping and architecture visualization. Coming soon in beta."
-    />
-  );
+  return <AntColonyHero />;
 }
 
 export function FeatureTrailsPage() {
