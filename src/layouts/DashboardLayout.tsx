@@ -14,7 +14,7 @@ export default function DashboardLayout() {
     <div className="flex h-screen bg-background overflow-hidden">
       <AppSidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
       <div className="flex flex-1 flex-col min-w-0">
-        <TopBar onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)} />
+        <TopBar />
         <main className="flex-1 overflow-hidden">
           {isFullscreen ? (
             <div className="h-full p-4">

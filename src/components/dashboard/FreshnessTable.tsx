@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef, useEffect, useCallback } from "react";
 import {
   useReactTable,
   getCoreRowModel,
@@ -8,16 +8,34 @@ import {
   createColumnHelper,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowUpDown, ArrowUp, ArrowDown, Search, ExternalLink, FileCode, Pencil } from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown, Search, ExternalLink, FileCode, Pencil, ListFilter, X, Check } from "lucide-react";
 import type { FreshnessItem } from "@/data/types";
+import { teamsForFreshnessItem } from "@/data/teamOwners";
 
 const columnHelper = createColumnHelper<FreshnessItem>();
-
 const statusOrder = { red: 0, yellow: 1, green: 2 };
+
+const DRIFT_RANGES = [
+  { label: "> 7 days", value: 7 },
+  { label: "> 14 days", value: 14 },
+  { label: "> 30 days", value: 30 },
+  { label: "> 60 days", value: 60 },
+] as const;
+
+function chipFilterLabel(filterKey: string): string {
+  const kind = filterKey.split(":")[0];
+  switch (kind) {
+    case "space": return "Space";
+    case "repo": return "Repository";
+    case "teamOwner": return "Team owner";
+    case "drift": return "Drift";
+    default: return kind;
+  }
+}
 
 function StatusDot({ status }: { status: FreshnessItem["status"] }) {
   const styles = {
-    red: "bg-destructive",
+    red: "bg-destructive shadow-[0_0_6px_hsl(var(--destructive)/0.4)]",
     yellow: "bg-warning",
     green: "bg-success",
   };
@@ -35,6 +53,116 @@ function StatusDot({ status }: { status: FreshnessItem["status"] }) {
   );
 }
 
+// ── Popover filter ──────────────────────────────────────────────────
+
+interface FilterOption {
+  value: string;
+  count: number;
+}
+
+interface PopoverFilterProps {
+  options: FilterOption[];
+  selected: Set<string>;
+  onToggle: (value: string) => void;
+  onClear: () => void;
+  onClose: () => void;
+  searchable?: boolean;
+  align?: "left" | "right";
+}
+
+function PopoverFilter({ options, selected, onToggle, onClear, onClose, searchable = false, align = "left" }: PopoverFilterProps) {
+  const [query, setQuery] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (searchable) inputRef.current?.focus();
+  }, [searchable]);
+
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [onClose]);
+
+  const filtered = query
+    ? options.filter((o) => o.value.toLowerCase().includes(query.toLowerCase()))
+    : options;
+
+  return (
+    <div
+      ref={ref}
+      className={`absolute top-full mt-1.5 z-40 min-w-[220px] max-w-[280px] rounded-lg border border-border bg-card shadow-lg animate-fade-in ${
+        align === "right" ? "right-0" : "left-0"
+      }`}
+    >
+      {searchable && (
+        <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-2">
+          <Search className="h-3 w-3 text-muted-foreground/50 shrink-0" />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search…"
+            className="flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/40 focus:outline-none"
+          />
+        </div>
+      )}
+
+      <div className="max-h-[200px] overflow-y-auto py-1">
+        {filtered.length === 0 ? (
+          <div className="px-3 py-4 text-center text-2xs text-muted-foreground">No results</div>
+        ) : (
+          filtered.map((opt) => {
+            const isActive = selected.has(opt.value);
+            return (
+              <button
+                key={opt.value}
+                onClick={() => onToggle(opt.value)}
+                className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-xs transition-colors ${
+                  isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                }`}
+              >
+                <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors ${
+                  isActive
+                    ? "border-accent bg-accent text-accent-foreground"
+                    : "border-border"
+                }`}>
+                  {isActive && <Check className="h-2.5 w-2.5" strokeWidth={2.5} />}
+                </span>
+                <span className="flex-1 text-left truncate">{opt.value}</span>
+                <span className="tabular-nums text-2xs text-muted-foreground/60">{opt.count}</span>
+              </button>
+            );
+          })
+        )}
+      </div>
+
+      {selected.size > 0 && (
+        <div className="border-t border-border px-2.5 py-1.5">
+          <button
+            onClick={onClear}
+            className="text-2xs text-muted-foreground hover:text-foreground transition-colors"
+          >
+            Clear selection
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Main table ───────────────────────────────────────────────────────
+
 interface FreshnessTableProps {
   data: FreshnessItem[];
   onRowClick: (item: FreshnessItem) => void;
@@ -43,6 +171,86 @@ interface FreshnessTableProps {
 export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps) {
   const [sorting, setSorting] = useState<SortingState>([{ id: "staleDays", desc: true }]);
   const [globalFilter, setGlobalFilter] = useState("");
+
+  const [selectedSpaces, setSelectedSpaces] = useState<Set<string>>(new Set());
+  const [selectedRepos, setSelectedRepos] = useState<Set<string>>(new Set());
+  const [selectedTeamOwners, setSelectedTeamOwners] = useState<Set<string>>(new Set());
+  const [driftMin, setDriftMin] = useState<number | null>(null);
+
+  const [openFilter, setOpenFilter] = useState<string | null>(null);
+
+  const toggleSet = useCallback((set: Set<string>, value: string): Set<string> => {
+    const next = new Set(set);
+    if (next.has(value)) next.delete(value); else next.add(value);
+    return next;
+  }, []);
+
+  // Compute facet counts from the unfiltered data
+  const spaceFacets = useMemo<FilterOption[]>(() => {
+    const map = new Map<string, number>();
+    data.forEach((d) => map.set(d.space, (map.get(d.space) || 0) + 1));
+    return [...map.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => a.value.localeCompare(b.value));
+  }, [data]);
+
+  const repoFacets = useMemo<FilterOption[]>(() => {
+    const map = new Map<string, number>();
+    data.forEach((d) => {
+      const name = d.repo.split("/").pop()!;
+      map.set(name, (map.get(name) || 0) + 1);
+    });
+    return [...map.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => a.value.localeCompare(b.value));
+  }, [data]);
+
+  const teamOwnerFacets = useMemo<FilterOption[]>(() => {
+    const map = new Map<string, number>();
+    data.forEach((d) => {
+      teamsForFreshnessItem(d).forEach((team) => map.set(team, (map.get(team) || 0) + 1));
+    });
+    return [...map.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count);
+  }, [data]);
+
+  const filteredData = useMemo(() => {
+    let result = data;
+    if (selectedSpaces.size > 0) result = result.filter((d) => selectedSpaces.has(d.space));
+    if (selectedRepos.size > 0) result = result.filter((d) => selectedRepos.has(d.repo.split("/").pop()!));
+    if (selectedTeamOwners.size > 0) {
+      result = result.filter((d) => {
+        const teams = teamsForFreshnessItem(d);
+        return [...selectedTeamOwners].some((t) => teams.has(t));
+      });
+    }
+    if (driftMin !== null) result = result.filter((d) => d.staleDays > driftMin);
+    return result;
+  }, [data, selectedSpaces, selectedRepos, selectedTeamOwners, driftMin]);
+
+  const activeFilters: { key: string; label: string; onRemove: () => void }[] = useMemo(() => {
+    const chips: { key: string; label: string; onRemove: () => void }[] = [];
+    selectedSpaces.forEach((s) => chips.push({
+      key: `space:${s}`, label: s,
+      onRemove: () => setSelectedSpaces((prev) => { const n = new Set(prev); n.delete(s); return n; }),
+    }));
+    selectedRepos.forEach((r) => chips.push({
+      key: `repo:${r}`, label: r,
+      onRemove: () => setSelectedRepos((prev) => { const n = new Set(prev); n.delete(r); return n; }),
+    }));
+    selectedTeamOwners.forEach((t) => chips.push({
+      key: `teamOwner:${t}`, label: t,
+      onRemove: () => setSelectedTeamOwners((prev) => { const n = new Set(prev); n.delete(t); return n; }),
+    }));
+    if (driftMin !== null) {
+      const label = DRIFT_RANGES.find((r) => r.value === driftMin)?.label || `>${driftMin}d`;
+      chips.push({ key: "drift", label, onRemove: () => setDriftMin(null) });
+    }
+    return chips;
+  }, [selectedSpaces, selectedRepos, selectedTeamOwners, driftMin]);
+
+  const clearAllFilters = () => {
+    setSelectedSpaces(new Set());
+    setSelectedRepos(new Set());
+    setSelectedTeamOwners(new Set());
+    setDriftMin(null);
+    setGlobalFilter("");
+  };
 
   const columns = useMemo(
     () => [
@@ -55,16 +263,16 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
       columnHelper.accessor("pageTitle", {
         header: "Page",
         cell: (info) => (
-          <span className="font-medium text-foreground truncate block max-w-[240px]" title={info.getValue()}>
+          <span className="font-medium text-foreground truncate block max-w-[280px]" title={info.getValue()}>
             {info.getValue()}
           </span>
         ),
-        size: 220,
+        size: 240,
       }),
       columnHelper.accessor("space", {
         header: "Space",
         cell: (info) => (
-          <span className="text-xs text-muted-foreground bg-muted rounded px-1.5 py-0.5">{info.getValue()}</span>
+          <span className="text-xs text-text-secondary bg-surface-subtle rounded px-1.5 py-0.5">{info.getValue()}</span>
         ),
         size: 100,
       }),
@@ -82,7 +290,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
           if (days === 0) return <span className="text-xs text-muted-foreground">—</span>;
           return (
             <span className={`text-xs tabular-nums font-medium ${
-              days > 30 ? "text-destructive" : days > 7 ? "text-warning-foreground" : "text-muted-foreground"
+              days > 30 ? "text-accent" : days > 7 ? "text-warning-foreground" : "text-muted-foreground"
             }`}>
               {days}d
             </span>
@@ -128,7 +336,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
         cell: (info) => {
           const item = info.row.original;
           return (
-            <div className="flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity duration-150" onClick={(e) => e.stopPropagation()}>
               <a
                 href={item.confluenceUrl}
                 target="_blank"
@@ -143,7 +351,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Update doc"
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent/10 hover:text-accent transition-colors"
               >
                 <Pencil className="h-3 w-3" />
               </a>
@@ -157,7 +365,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
   );
 
   const table = useReactTable({
-    data,
+    data: filteredData,
     columns,
     state: { sorting, globalFilter },
     onSortingChange: setSorting,
@@ -167,16 +375,23 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
     getFilteredRowModel: getFilteredRowModel(),
   });
 
+  const filterDefs = [
+    { id: "space", label: "Space", count: selectedSpaces.size },
+    { id: "repo", label: "Repository", count: selectedRepos.size },
+    { id: "teamOwner", label: "Team owner", count: selectedTeamOwners.size },
+    { id: "drift", label: "Drift", count: driftMin !== null ? 1 : 0 },
+  ];
+
   return (
-    <div className="rounded-lg border border-border bg-card overflow-hidden">
-      {/* Search */}
-      <div className="flex items-center border-b border-border px-3 py-2">
-        <Search className="h-3.5 w-3.5 text-muted-foreground/60 mr-2" />
+    <div className="surface-card overflow-hidden">
+      {/* Toolbar */}
+      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+        <Search className="h-3.5 w-3.5 text-muted-foreground/50 shrink-0" />
         <input
           value={globalFilter}
           onChange={(e) => setGlobalFilter(e.target.value)}
-          placeholder="Filter pages…"
-          className="flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none"
+          placeholder="Search pages, spaces, repos…"
+          className="flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/40 focus:outline-none min-w-[120px]"
         />
         {globalFilter && (
           <button onClick={() => setGlobalFilter("")} className="text-2xs text-muted-foreground hover:text-foreground transition-colors">
@@ -185,26 +400,134 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
         )}
       </div>
 
+      {/* Filter bar */}
+      <div className="flex items-center gap-1.5 border-b border-border px-3 py-1.5 bg-surface-subtle/30">
+        <ListFilter className="h-3 w-3 text-muted-foreground/50 shrink-0 mr-0.5" />
+
+        {filterDefs.map((fd) => (
+          <div key={fd.id} className="relative">
+            <button
+              onClick={() => setOpenFilter(openFilter === fd.id ? null : fd.id)}
+              className={`flex items-center gap-1 rounded-md px-2 py-1 text-2xs font-medium transition-all ${
+                fd.count > 0
+                  ? "bg-accent/10 text-accent border border-accent/20"
+                  : openFilter === fd.id
+                  ? "bg-muted text-foreground border border-border"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/50 border border-transparent"
+              }`}
+            >
+              {fd.label}
+              {fd.count > 0 && (
+                <span className="flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-accent text-[9px] font-semibold text-accent-foreground px-1">
+                  {fd.count}
+                </span>
+              )}
+            </button>
+
+            {openFilter === fd.id && fd.id === "space" && (
+              <PopoverFilter
+                options={spaceFacets}
+                selected={selectedSpaces}
+                onToggle={(v) => setSelectedSpaces((prev) => toggleSet(prev, v))}
+                onClear={() => setSelectedSpaces(new Set())}
+                onClose={() => setOpenFilter(null)}
+                searchable={spaceFacets.length > 8}
+              />
+            )}
+            {openFilter === fd.id && fd.id === "repo" && (
+              <PopoverFilter
+                options={repoFacets}
+                selected={selectedRepos}
+                onToggle={(v) => setSelectedRepos((prev) => toggleSet(prev, v))}
+                onClear={() => setSelectedRepos(new Set())}
+                onClose={() => setOpenFilter(null)}
+                searchable={repoFacets.length > 8}
+              />
+            )}
+            {openFilter === fd.id && fd.id === "teamOwner" && (
+              <PopoverFilter
+                options={teamOwnerFacets}
+                selected={selectedTeamOwners}
+                onToggle={(v) => setSelectedTeamOwners((prev) => toggleSet(prev, v))}
+                onClear={() => setSelectedTeamOwners(new Set())}
+                onClose={() => setOpenFilter(null)}
+                searchable={teamOwnerFacets.length > 8}
+              />
+            )}
+            {openFilter === fd.id && fd.id === "drift" && (
+              <DriftPopover
+                value={driftMin}
+                onChange={(v) => setDriftMin(v)}
+                onClose={() => setOpenFilter(null)}
+              />
+            )}
+          </div>
+        ))}
+
+        {activeFilters.length > 0 && (
+          <>
+            <div className="h-3.5 w-px bg-border mx-0.5" />
+            <button
+              onClick={clearAllFilters}
+              className="text-2xs text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
+            >
+              Clear all
+            </button>
+          </>
+        )}
+
+        <div className="ml-auto text-2xs text-muted-foreground tabular-nums">
+          {activeFilters.length > 0 && (
+            <span>
+              <strong className="text-foreground font-medium">{table.getRowModel().rows.length}</strong>
+              <span className="mx-0.5">/</span>
+              {data.length}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Active filter chips */}
+      {activeFilters.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 px-3 py-1.5 border-b border-border">
+          {activeFilters.map((f) => (
+            <span
+              key={f.key}
+              className="inline-flex items-center gap-1 rounded-md bg-accent/8 border border-accent/15 px-1.5 py-0.5 text-2xs text-accent"
+            >
+              <span className="text-muted-foreground/60">{chipFilterLabel(f.key)}:</span>
+              <span className="font-medium">{f.label}</span>
+              <button
+                onClick={f.onRemove}
+                className="ml-0.5 rounded hover:bg-accent/15 transition-colors"
+              >
+                <X className="h-2.5 w-2.5" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
       {/* Table */}
       <div className="overflow-x-auto">
         <table className="w-full">
           <thead>
             {table.getHeaderGroups().map((headerGroup) => (
-              <tr key={headerGroup.id} className="border-b border-border bg-muted/30">
+              <tr key={headerGroup.id} className="border-b border-border bg-surface-subtle">
                 {headerGroup.headers.map((header) => {
                   const sorted = header.column.getIsSorted();
                   return (
                     <th
                       key={header.id}
-                      className="px-3 py-1.5 text-left text-2xs font-medium text-muted-foreground uppercase tracking-wider cursor-pointer hover:text-foreground select-none transition-colors"
+                      className="px-3 py-1.5 text-left text-2xs font-medium text-text-secondary uppercase tracking-wider cursor-pointer hover:text-foreground select-none transition-colors"
                       onClick={header.column.getToggleSortingHandler()}
                       style={{ width: header.getSize() }}
                     >
                       <span className="inline-flex items-center gap-1">
                         {flexRender(header.column.columnDef.header, header.getContext())}
                         {header.column.getCanSort() && (
-                          sorted === "asc" ? <ArrowUp className="h-3 w-3 text-foreground" /> :
-                          sorted === "desc" ? <ArrowDown className="h-3 w-3 text-foreground" /> :
+                          sorted === "asc" ? <ArrowUp className="h-3 w-3 text-primary" /> :
+                          sorted === "desc" ? <ArrowDown className="h-3 w-3 text-primary" /> :
                           <ArrowUpDown className="h-2.5 w-2.5 opacity-40" />
                         )}
                       </span>
@@ -217,8 +540,17 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
           <tbody>
             {table.getRowModel().rows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="px-3 py-12 text-center text-xs text-muted-foreground">
-                  No pages match your filters.
+                <td colSpan={columns.length} className="px-3 py-16 text-center">
+                  <div className="flex flex-col items-center gap-2">
+                    <Search className="h-5 w-5 text-muted-foreground/30" />
+                    <span className="text-xs text-muted-foreground">No pages match your filters</span>
+                    <button
+                      onClick={clearAllFilters}
+                      className="text-2xs text-accent hover:underline"
+                    >
+                      Clear all filters
+                    </button>
+                  </div>
                 </td>
               </tr>
             ) : (
@@ -226,7 +558,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
                 <tr
                   key={row.id}
                   onClick={() => onRowClick(row.original)}
-                  className="group/row border-b border-border last:border-0 cursor-pointer hover:bg-muted/40 transition-colors"
+                  className="group/row border-b border-border last:border-0 cursor-pointer hover:bg-surface-subtle/60 transition-all duration-150 relative"
                 >
                   {row.getVisibleCells().map((cell) => (
                     <td key={cell.id} className="px-3 py-2 text-xs">
@@ -242,6 +574,66 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
     </div>
   );
 }
+
+// ── Drift popover ────────────────────────────────────────────────────
+
+function DriftPopover({ value, onChange, onClose }: { value: number | null; onChange: (v: number | null) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [onClose]);
+
+  return (
+    <div ref={ref} className="absolute top-full mt-1.5 left-0 z-40 w-[160px] rounded-lg border border-border bg-card shadow-lg animate-fade-in py-1">
+      <button
+        onClick={() => { onChange(null); onClose(); }}
+        className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-xs transition-colors ${
+          value === null ? "text-foreground" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+        }`}
+      >
+        <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
+          value === null ? "border-accent bg-accent text-accent-foreground" : "border-border"
+        }`}>
+          {value === null && <Check className="h-2.5 w-2.5" strokeWidth={2.5} />}
+        </span>
+        Any drift
+      </button>
+      {DRIFT_RANGES.map((r) => {
+        const isActive = value === r.value;
+        return (
+          <button
+            key={r.value}
+            onClick={() => { onChange(r.value); onClose(); }}
+            className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-xs transition-colors ${
+              isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            }`}
+          >
+            <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
+              isActive ? "border-accent bg-accent text-accent-foreground" : "border-border"
+            }`}>
+              {isActive && <Check className="h-2.5 w-2.5" strokeWidth={2.5} />}
+            </span>
+            {r.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────
 
 function formatRelative(dateStr: string): string {
   const now = new Date("2026-03-24");

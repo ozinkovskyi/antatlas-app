@@ -18,21 +18,26 @@ export default function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
 
   return (
     <aside
-      className={`flex flex-col bg-sidebar transition-[width] duration-200 ease-out ${
+      className={`flex flex-col bg-sidebar border-r border-sidebar-border transition-[width] duration-200 ease-out ${
         collapsed ? "w-12" : "w-[200px]"
       }`}
     >
-      {/* Logo */}
+      {/* Brand mark */}
       <div className="flex h-11 items-center px-3 border-b border-sidebar-border">
         <button
           onClick={onToggle}
-          className="flex items-center gap-2 text-sidebar-accent-foreground hover:text-sidebar-primary-foreground transition-colors"
+          className="flex items-center gap-2 group"
         >
-          <div className="flex h-6 w-6 items-center justify-center rounded bg-sidebar-primary text-sidebar-primary-foreground text-2xs font-bold shrink-0">
+          <div className="flex h-6 w-6 items-center justify-center rounded bg-accent text-accent-foreground text-2xs font-bold shrink-0">
             A
           </div>
           {!collapsed && (
-            <span className="text-xs font-semibold tracking-tight">AntAtlas</span>
+            <span
+              className="text-[13px] font-bold tracking-tight shimmer-text"
+              style={{ fontFamily: "'Clash Display', 'Lexend', system-ui, sans-serif" }}
+            >
+              AntAtlas
+            </span>
           )}
         </button>
       </div>
@@ -49,7 +54,7 @@ export default function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
             <NavLink
               key={item.to}
               to={item.to}
-              className={`group flex items-center gap-2 rounded-md px-2 py-[6px] text-xs font-medium transition-colors ${
+              className={`group flex items-center gap-2 rounded-md px-2 py-[5px] text-xs font-medium transition-colors ${
                 isActive
                   ? "bg-sidebar-accent text-sidebar-accent-foreground"
                   : "text-sidebar-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground"

@@ -26,7 +26,8 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
           animate={{ x: 0 }}
           exit={{ x: "100%" }}
           transition={{ type: "spring", damping: 30, stiffness: 350 }}
-          className="relative w-full max-w-[480px] bg-card border-l border-border overflow-y-auto shadow-2xl"
+          className="relative w-full max-w-[480px] bg-card border-l border-border overflow-y-auto"
+          style={{ boxShadow: "var(--card-shadow-hover)" }}
         >
           {/* Header */}
           <div className="sticky top-0 z-10 border-b border-border bg-card px-5 py-3">
@@ -34,7 +35,7 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
               <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-foreground leading-snug truncate">{item.pageTitle}</h2>
                 <div className="flex items-center gap-2 mt-1">
-                  <span className="text-2xs text-muted-foreground bg-muted rounded px-1.5 py-0.5">{item.space}</span>
+                  <span className="text-2xs text-text-secondary bg-surface-subtle rounded px-1.5 py-0.5">{item.space}</span>
                   <span className="text-2xs font-mono text-muted-foreground">{item.repo}</span>
                 </div>
               </div>
@@ -48,16 +49,16 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
           </div>
 
           <div className="p-5 space-y-5">
-            {/* Why stale — trust layer */}
+            {/* Why stale */}
             {item.staleDays > 0 && (
-              <div className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2.5">
+              <div className="rounded-lg border border-destructive/15 bg-destructive/5 px-3 py-2.5">
                 <div className="flex items-center gap-2 mb-1">
                   <Clock className="h-3.5 w-3.5 text-destructive" />
                   <span className="text-xs font-semibold text-destructive">
                     {item.staleDays} days behind code
                   </span>
                 </div>
-                <p className="text-2xs text-muted-foreground leading-relaxed">
+                <p className="text-2xs text-text-secondary leading-relaxed">
                   Code in <span className="font-mono font-medium text-foreground">{item.repo}</span> was updated on {formatDate(item.lastCodeChange)}, 
                   but the documentation was last touched on {formatDate(item.lastDocUpdate)}.
                   {item.commits.length > 0 && (
@@ -68,7 +69,7 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
             )}
 
             {item.staleDays === 0 && (
-              <div className="rounded-md border border-success/20 bg-success/5 px-3 py-2.5">
+              <div className="rounded-lg border border-success/15 bg-success/5 px-3 py-2.5">
                 <span className="text-xs font-medium text-success">Documentation is up to date.</span>
               </div>
             )}
@@ -86,7 +87,7 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
                 href={`${item.confluenceUrl}#action=edit`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex-1 flex items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+                className="flex-1 flex items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-xs font-medium text-accent-foreground hover:opacity-90 transition-opacity"
               >
                 <Pencil className="h-3.5 w-3.5" />
                 Update doc
@@ -95,7 +96,7 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
                 href={item.confluenceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-1.5 rounded-md border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                className="flex items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 View
@@ -105,19 +106,22 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
             {/* Commits */}
             {item.commits.length > 0 && (
               <div>
-                <h3 className="text-2xs font-medium text-muted-foreground uppercase tracking-wider mb-2.5">
+                <h3 className="text-2xs font-medium text-text-secondary uppercase tracking-wider mb-2.5">
                   What changed
                 </h3>
                 <div className="space-y-2">
-                  {item.commits.map((commit, i) => (
-                    <div key={commit.sha} className="rounded-md border border-border p-3 hover:border-border/80 transition-colors">
+                  {item.commits.map((commit) => (
+                    <div
+                      key={commit.sha}
+                      className="rounded-lg border border-border p-3 transition-shadow duration-150 hover:shadow-sm"
+                    >
                       {/* Commit header */}
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <a
                           href={commit.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-xs font-medium text-foreground hover:text-primary transition-colors leading-snug"
+                          className="text-xs font-medium text-foreground hover:text-accent transition-colors leading-snug"
                         >
                           {commit.message}
                         </a>
@@ -125,7 +129,7 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
                           href={commit.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="shrink-0 flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-2xs font-mono text-muted-foreground hover:text-foreground transition-colors"
+                          className="shrink-0 flex items-center gap-1 rounded bg-surface-subtle px-1.5 py-0.5 text-2xs font-mono text-muted-foreground hover:text-foreground transition-colors"
                         >
                           <GitCommit className="h-2.5 w-2.5" />
                           {commit.sha}
@@ -166,9 +170,9 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
 
 function StatBlock({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-border px-2.5 py-2 text-center">
+    <div className="rounded-lg border border-border px-2.5 py-2 text-center">
       <div className="text-sm font-semibold text-foreground tabular-nums">{value}</div>
-      <div className="text-2xs text-muted-foreground mt-0.5">{label}</div>
+      <div className="text-2xs text-text-tertiary mt-0.5">{label}</div>
     </div>
   );
 }

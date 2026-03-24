@@ -26,12 +26,10 @@ export default function FreshnessPage() {
 
   return (
     <div className="space-y-4">
-      {/* Page header */}
       <div className="flex items-baseline justify-between">
         <h1 className="text-base font-semibold text-foreground tracking-tight">Freshness</h1>
       </div>
 
-      {/* Summary */}
       <SummaryBar
         counts={counts}
         activeFilter={statusFilter}
@@ -40,10 +38,8 @@ export default function FreshnessPage() {
         totalSpaces={totalSpaces}
       />
 
-      {/* Table */}
       <FreshnessTable data={filtered} onRowClick={setSelectedItem} />
 
-      {/* Detail panel */}
       {selectedItem && (
         <DetailPanel item={selectedItem} onClose={() => setSelectedItem(null)} />
       )}
