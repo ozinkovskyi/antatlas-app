@@ -12,6 +12,7 @@ export interface FreshnessItem {
   status: "red" | "yellow" | "green";
   pageTitle: string;
   space: string;
+  repo: string;
   staleDays: number;
   lastCodeChange: string;
   lastDocUpdate: string;
