@@ -1,0 +1,42 @@
+export interface CommitDetail {
+  sha: string;
+  message: string;
+  author: string;
+  date: string;
+  filesChanged: string[];
+  url: string;
+}
+
+export interface FreshnessItem {
+  id: string;
+  status: "red" | "yellow" | "green";
+  pageTitle: string;
+  space: string;
+  staleDays: number;
+  lastCodeChange: string;
+  lastDocUpdate: string;
+  confluenceUrl: string;
+  commits: CommitDetail[];
+}
+
+export type OnboardingStep = 1 | 2 | 3;
+
+export interface IntegrationStatus {
+  github: {
+    connected: boolean;
+    org?: string;
+    repos?: number;
+  };
+  confluence: {
+    connected: boolean;
+    site?: string;
+    spaces?: number;
+  };
+}
+
+export interface IngestionProgress {
+  repos: number;
+  files: number;
+  docs: number;
+  complete: boolean;
+}
