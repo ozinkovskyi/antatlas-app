@@ -11,13 +11,13 @@ export default function FreshnessPage() {
 
   const data = mockFreshnessData;
 
-  const counts = useMemo(() => {
-    return {
-      green: data.filter((d) => d.status === "green").length,
-      yellow: data.filter((d) => d.status === "yellow").length,
-      red: data.filter((d) => d.status === "red").length,
-    };
-  }, [data]);
+  const counts = useMemo(() => ({
+    green: data.filter((d) => d.status === "green").length,
+    yellow: data.filter((d) => d.status === "yellow").length,
+    red: data.filter((d) => d.status === "red").length,
+  }), [data]);
+
+  const totalSpaces = useMemo(() => new Set(data.map((d) => d.space)).size, [data]);
 
   const filtered = useMemo(() => {
     if (!statusFilter) return data;
@@ -26,17 +26,24 @@ export default function FreshnessPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-lg font-semibold text-foreground tracking-tight">Freshness</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          {data.length} Confluence pages tracked across {new Set(data.map((d) => d.space)).size} spaces
-        </p>
+      {/* Page header */}
+      <div className="flex items-baseline justify-between">
+        <h1 className="text-base font-semibold text-foreground tracking-tight">Freshness</h1>
       </div>
 
-      <SummaryBar counts={counts} activeFilter={statusFilter} onFilter={setStatusFilter} />
+      {/* Summary */}
+      <SummaryBar
+        counts={counts}
+        activeFilter={statusFilter}
+        onFilter={setStatusFilter}
+        totalPages={data.length}
+        totalSpaces={totalSpaces}
+      />
 
+      {/* Table */}
       <FreshnessTable data={filtered} onRowClick={setSelectedItem} />
 
+      {/* Detail panel */}
       {selectedItem && (
         <DetailPanel item={selectedItem} onClose={() => setSelectedItem(null)} />
       )}
