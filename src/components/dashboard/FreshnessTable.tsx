@@ -8,7 +8,7 @@ import {
   createColumnHelper,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowUpDown, ArrowUp, ArrowDown, Search, ExternalLink, FileCode, Pencil, ListFilter, X, Check } from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown, Search, ExternalLink, Pencil, ListFilter, X, Check } from "lucide-react";
 import type { FreshnessItem } from "@/data/types";
 import { teamsForFreshnessItem } from "@/data/teamOwners";
 
@@ -290,7 +290,11 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
           if (days === 0) return <span className="text-xs text-muted-foreground">—</span>;
           return (
             <span className={`text-xs tabular-nums font-medium ${
-              days > 30 ? "text-accent" : days > 7 ? "text-warning-foreground" : "text-muted-foreground"
+              days > 30
+                ? "text-accent"
+                : days > 7
+                  ? "text-warning-foreground"
+                  : "text-muted-foreground"
             }`}>
               {days}d
             </span>
@@ -310,8 +314,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
           const extra = dirs.length - shown.length;
           return (
             <div className="flex items-center gap-1">
-              <FileCode className="h-3 w-3 text-muted-foreground/60 shrink-0" />
-              <span className="text-xs font-mono text-muted-foreground truncate max-w-[160px]">
+              <span className="text-xs font-mono text-muted-foreground truncate max-w-[180px]">
                 {shown.join(", ")}
               </span>
               {extra > 0 && <span className="text-2xs text-muted-foreground/40">+{extra}</span>}
@@ -385,7 +388,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
   return (
     <div className="surface-card overflow-hidden">
       {/* Toolbar */}
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+      <div className="flex items-center gap-2 border-b border-border px-3" style={{ paddingBlock: 'var(--density-card-py)' }}>
         <Search className="h-3.5 w-3.5 text-muted-foreground/50 shrink-0" />
         <input
           value={globalFilter}
@@ -401,7 +404,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
       </div>
 
       {/* Filter bar */}
-      <div className="flex items-center gap-1.5 border-b border-border px-3 py-1.5 bg-surface-subtle/30">
+      <div className="flex items-center gap-1.5 border-b border-border px-3 bg-surface-subtle/30" style={{ paddingBlock: 'var(--density-nav-py)' }}>
         <ListFilter className="h-3 w-3 text-muted-foreground/50 shrink-0 mr-0.5" />
 
         {filterDefs.map((fd) => (
@@ -489,7 +492,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
 
       {/* Active filter chips */}
       {activeFilters.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1 px-3 py-1.5 border-b border-border">
+        <div className="flex flex-wrap items-center gap-1 px-3 border-b border-border" style={{ paddingBlock: 'var(--density-nav-py)' }}>
           {activeFilters.map((f) => (
             <span
               key={f.key}
@@ -519,7 +522,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
                   return (
                     <th
                       key={header.id}
-                      className="px-3 py-1.5 text-left text-2xs font-medium text-text-secondary uppercase tracking-wider cursor-pointer hover:text-foreground select-none transition-colors"
+                      className="px-3 py-1.5 text-left font-semibold text-text-secondary uppercase tracking-wider cursor-pointer hover:text-foreground select-none transition-colors"
                       onClick={header.column.getToggleSortingHandler()}
                       style={{ width: header.getSize() }}
                     >
@@ -558,10 +561,11 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
                 <tr
                   key={row.id}
                   onClick={() => onRowClick(row.original)}
-                  className="group/row border-b border-border last:border-0 cursor-pointer hover:bg-surface-subtle/60 transition-all duration-150 relative"
+                  className="group/row border-b border-border last:border-0 cursor-pointer hover:bg-muted/50 transition-all duration-150 relative focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+                  tabIndex={0}
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-3 py-2 text-xs">
+                    <td key={cell.id} className="px-3">
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </td>
                   ))}

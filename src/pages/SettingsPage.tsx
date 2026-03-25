@@ -1,12 +1,69 @@
-import { Check, RefreshCw, Users, Github, ExternalLink } from "lucide-react";
+import { Check, RefreshCw, Users, Github } from "lucide-react";
+import { useDensity, type Density } from "@/hooks/useDensity";
+
+const densityOptions: { value: Density; label: string; description: string; lineCount: number; gap: string }[] = [
+  { value: "compact",     label: "Compact",     description: "More rows visible",   lineCount: 5, gap: "gap-[3px]" },
+  { value: "default",     label: "Default",     description: "Balanced",            lineCount: 4, gap: "gap-[5px]" },
+  { value: "comfortable", label: "Comfortable", description: "More breathing room", lineCount: 3, gap: "gap-[7px]" },
+];
 
 export default function SettingsPage() {
+  const { density, setDensity } = useDensity();
+
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="max-w-2xl space-y-5">
       <div>
-        <h1 className="text-lg font-semibold text-foreground tracking-tight">Settings</h1>
+        <h1 className="text-lg font-bold text-foreground tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground mt-0.5">Manage integrations and sync</p>
       </div>
+
+      {/* Appearance */}
+      <section className="rounded-lg border border-border bg-card">
+        <div className="border-b border-border px-4 py-3">
+          <h2 className="text-sm font-semibold text-foreground">Appearance</h2>
+        </div>
+        <div className="px-4 py-4">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <div className="text-sm text-foreground">Interface density</div>
+              <div className="text-xs text-muted-foreground mt-0.5">Controls text size and table row height</div>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {densityOptions.map((opt) => {
+              const isActive = density === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setDensity(opt.value)}
+                  className={`group flex flex-col items-start gap-2.5 rounded-lg border px-3 py-3 text-left transition-all ${
+                    isActive
+                      ? "border-accent bg-accent/5 text-foreground"
+                      : "border-border hover:border-muted-foreground/30 hover:bg-muted/40 text-muted-foreground"
+                  }`}
+                >
+                  {/* Visual preview */}
+                  <div className={`w-full flex flex-col ${opt.gap}`}>
+                    {Array.from({ length: opt.lineCount }).map((_, i) => (
+                      <div
+                        key={i}
+                        className={`w-full h-[3px] rounded-sm ${isActive ? "bg-accent/25" : "bg-muted-foreground/15"}`}
+                      />
+                    ))}
+                  </div>
+                  <div>
+                    <div className={`text-xs font-medium ${isActive ? "text-foreground" : "text-muted-foreground"}`}>
+                      {opt.label}
+                    </div>
+                    <div className="text-2xs text-muted-foreground/70 mt-0.5">{opt.description}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
 
       {/* Integrations */}
       <section className="rounded-lg border border-border bg-card">

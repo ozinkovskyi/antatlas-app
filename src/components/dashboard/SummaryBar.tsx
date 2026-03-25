@@ -22,7 +22,7 @@ export default function SummaryBar({ counts, activeFilter, onFilter, totalPages,
   }, [counts, total]);
 
   return (
-    <div className="surface-card px-4 py-3">
+    <div className="surface-card px-4" style={{ paddingBlock: 'var(--density-card-py)' }}>
       <div className="flex items-center gap-4">
         {/* Health score */}
         <div className="flex items-center gap-3 pr-4 border-r border-border">
@@ -42,13 +42,14 @@ export default function SummaryBar({ counts, activeFilter, onFilter, totalPages,
               <button
                 key={key}
                 onClick={() => onFilter(isActive ? null : key)}
-                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all duration-150 ${
+                className={`flex items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-all duration-150 ${
                   isActive
                     ? `bg-card border border-border shadow-sm text-foreground ring-2 ${activeRing}`
                     : isDimmed
                     ? "text-muted-foreground/50 hover:text-muted-foreground"
                     : "text-foreground hover:bg-surface-elevated"
                 }`}
+                style={{ paddingBlock: 'var(--density-nav-py)' }}
               >
                 <span className={`h-2 w-2 rounded-full ${dotClass} ${isDimmed ? "opacity-30" : ""}`} />
                 <span className="tabular-nums font-semibold">{counts[key]}</span>

@@ -1,5 +1,6 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { Activity, Map, GitBranch, Settings } from "lucide-react";
+import { Activity, ChevronsRight, Map, GitBranch, Settings } from "lucide-react";
+import { AntAtlasWordmark } from "@/components/brand/AntAtlasLogoMark";
 
 const navItems = [
   { to: "/dashboard", label: "Freshness", icon: Activity },
@@ -19,25 +20,23 @@ export default function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
   return (
     <aside
       className={`flex flex-col bg-sidebar border-r border-sidebar-border transition-[width] duration-200 ease-out ${
-        collapsed ? "w-12" : "w-[200px]"
+        collapsed ? "w-12" : "w-[220px]"
       }`}
     >
-      {/* Brand mark */}
-      <div className="flex h-11 items-center px-3 border-b border-sidebar-border">
+      {/* Brand */}
+      <div className="flex h-11 items-center border-b border-sidebar-border px-2">
         <button
+          type="button"
           onClick={onToggle}
-          className="flex items-center gap-2 group"
+          className={`group flex w-full items-center rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-sidebar-accent/50 ${
+            collapsed ? "justify-center" : "justify-start"
+          }`}
+          aria-label={collapsed ? "AntAtlas — expand sidebar" : "Collapse sidebar"}
         >
-          <div className="flex h-6 w-6 items-center justify-center rounded bg-accent text-accent-foreground text-2xs font-bold shrink-0">
-            A
-          </div>
-          {!collapsed && (
-            <span
-              className="text-[13px] font-bold tracking-tight shimmer-text"
-              style={{ fontFamily: "'Clash Display', 'Lexend', system-ui, sans-serif" }}
-            >
-              AntAtlas
-            </span>
+          {collapsed ? (
+            <ChevronsRight className="h-4 w-4 shrink-0 text-sidebar-foreground" strokeWidth={1.75} />
+          ) : (
+            <AntAtlasWordmark className="text-sm" />
           )}
         </button>
       </div>
@@ -54,14 +53,14 @@ export default function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
             <NavLink
               key={item.to}
               to={item.to}
-              className={`group flex items-center gap-2 rounded-md px-2 py-[5px] text-xs font-medium transition-colors ${
+              className={`group flex items-center gap-2 rounded-md px-2 text-xs font-medium transition-colors ${
                 isActive
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                  : "text-sidebar-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground"
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground border-l-2 border-accent"
+                  : "text-sidebar-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground border-l-2 border-transparent"
               }`}
               title={collapsed ? item.label : undefined}
             >
-              <item.icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              <item.icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               {!collapsed && (
                 <span className="flex items-center gap-1.5 truncate">
                   {item.label}

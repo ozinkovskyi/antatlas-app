@@ -30,7 +30,7 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
           style={{ boxShadow: "var(--card-shadow-hover)" }}
         >
           {/* Header */}
-          <div className="sticky top-0 z-10 border-b border-border bg-card px-5 py-3">
+          <div className="sticky top-0 z-10 border-b border-border bg-card px-4" style={{ paddingBlock: 'var(--density-card-py)' }}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-foreground leading-snug truncate">{item.pageTitle}</h2>
@@ -48,10 +48,10 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
             </div>
           </div>
 
-          <div className="p-5 space-y-5">
+          <div className="px-4 space-y-4" style={{ paddingBlock: 'var(--density-card-py)' }}>
             {/* Why stale */}
             {item.staleDays > 0 && (
-              <div className="rounded-lg border border-destructive/15 bg-destructive/5 px-3 py-2.5">
+              <div className="rounded-lg border border-destructive/15 bg-destructive/5 px-3" style={{ paddingBlock: 'var(--density-card-py)' }}>
                 <div className="flex items-center gap-2 mb-1">
                   <Clock className="h-3.5 w-3.5 text-destructive" />
                   <span className="text-xs font-semibold text-destructive">
@@ -69,7 +69,7 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
             )}
 
             {item.staleDays === 0 && (
-              <div className="rounded-lg border border-success/15 bg-success/5 px-3 py-2.5">
+              <div className="rounded-lg border border-success/15 bg-success/5 px-3" style={{ paddingBlock: 'var(--density-card-py)' }}>
                 <span className="text-xs font-medium text-success">Documentation is up to date.</span>
               </div>
             )}
@@ -87,7 +87,8 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
                 href={`${item.confluenceUrl}#action=edit`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex-1 flex items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-xs font-medium text-accent-foreground hover:opacity-90 transition-opacity"
+                className="flex-1 flex items-center justify-center gap-2 rounded-lg bg-accent px-3 text-xs font-medium text-accent-foreground hover:brightness-110 transition-all"
+                style={{ paddingBlock: 'var(--density-nav-py)' }}
               >
                 <Pencil className="h-3.5 w-3.5" />
                 Update doc
@@ -96,7 +97,8 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
                 href={item.confluenceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                className="flex items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                style={{ paddingBlock: 'var(--density-nav-py)' }}
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 View
@@ -113,7 +115,8 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
                   {item.commits.map((commit) => (
                     <div
                       key={commit.sha}
-                      className="rounded-lg border border-border p-3 transition-shadow duration-150 hover:shadow-sm"
+                      className="rounded-lg border border-border px-3 transition-shadow duration-150 hover:shadow-sm"
+                      style={{ paddingBlock: 'var(--density-card-py)' }}
                     >
                       {/* Commit header */}
                       <div className="flex items-start justify-between gap-2 mb-2">
@@ -170,7 +173,7 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
 
 function StatBlock({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-border px-2.5 py-2 text-center">
+    <div className="rounded-lg border border-border px-2.5" style={{ paddingBlock: 'var(--density-nav-py)' }}>
       <div className="text-sm font-semibold text-foreground tabular-nums">{value}</div>
       <div className="text-2xs text-text-tertiary mt-0.5">{label}</div>
     </div>

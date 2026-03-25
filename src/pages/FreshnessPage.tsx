@@ -25,9 +25,9 @@ export default function FreshnessPage() {
   }, [data, statusFilter]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex items-baseline justify-between">
-        <h1 className="text-base font-semibold text-foreground tracking-tight">Freshness</h1>
+        <h1 className="text-base font-bold text-foreground tracking-tight">Freshness</h1>
       </div>
 
       <SummaryBar
