@@ -6,6 +6,7 @@ import {
   getFilteredRowModel,
   flexRender,
   createColumnHelper,
+  type FilterFn,
   type SortingState,
 } from "@tanstack/react-table";
 import { ArrowUpDown, ArrowUp, ArrowDown, Search, ExternalLink, Pencil, ListFilter, X, Check } from "lucide-react";
@@ -14,6 +15,15 @@ import { teamsForFreshnessItem } from "@/data/teamOwners";
 
 const columnHelper = createColumnHelper<FreshnessItem>();
 const statusOrder = { red: 0, yellow: 1, green: 2 };
+
+const freshnessGlobalFilterFn: FilterFn<FreshnessItem> = (row, _columnId, filterValue) => {
+  const q = String(filterValue ?? "").trim().toLowerCase();
+  if (!q) return true;
+  const item = row.original;
+  const teamText = [...teamsForFreshnessItem(item)].join(" ").toLowerCase();
+  const blob = [item.pageTitle, item.space, item.repo, teamText].join(" ").toLowerCase();
+  return blob.includes(q);
+};
 
 const DRIFT_RANGES = [
   { label: "> 7 days", value: 7 },
@@ -283,6 +293,28 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
         ),
         size: 100,
       }),
+      columnHelper.display({
+        id: "teamOwner",
+        header: "Team owner",
+        sortingFn: (a, b) => {
+          const label = (row: FreshnessItem) =>
+            [...teamsForFreshnessItem(row)].sort((x, y) => x.localeCompare(y)).join(", ");
+          return label(a.original).localeCompare(label(b.original));
+        },
+        cell: (info) => {
+          const teams = [...teamsForFreshnessItem(info.row.original)].sort((x, y) => x.localeCompare(y));
+          if (teams.length === 0) {
+            return <span className="text-xs text-muted-foreground">—</span>;
+          }
+          const text = teams.join(", ");
+          return (
+            <span className="text-xs text-text-secondary truncate block max-w-[200px]" title={text}>
+              {text}
+            </span>
+          );
+        },
+        size: 160,
+      }),
       columnHelper.accessor("staleDays", {
         header: "Drift",
         cell: (info) => {
@@ -373,6 +405,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
     state: { sorting, globalFilter },
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,
+    globalFilterFn: freshnessGlobalFilterFn,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
@@ -393,7 +426,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
         <input
           value={globalFilter}
           onChange={(e) => setGlobalFilter(e.target.value)}
-          placeholder="Search pages, spaces, repos…"
+          placeholder="Search pages, spaces, repos, teams…"
           className="flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/40 focus:outline-none min-w-[120px]"
         />
         {globalFilter && (

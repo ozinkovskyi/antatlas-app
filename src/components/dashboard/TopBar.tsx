@@ -1,5 +1,6 @@
 import { LogOut, Settings, ChevronDown } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { TriumphIncMark } from "@/components/brand/TriumphIncMark";
 import ThemeToggle from "@/components/ThemeToggle";
 import {
   DropdownMenu,
@@ -18,8 +19,12 @@ export default function TopBar() {
   };
 
   return (
-    <header className="flex items-center justify-end border-b border-border bg-card px-4" style={{ height: 'calc(2rem + var(--density-card-py) * 2)' }}>
-      <div className="flex items-center gap-1.5">
+    <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4">
+      <div className="flex min-w-0 items-center gap-2">
+        <TriumphIncMark className="size-7" />
+        <span className="truncate text-sm font-semibold tracking-tight text-foreground">Triumph Inc.</span>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
         <ThemeToggle />
         <button
           type="button"

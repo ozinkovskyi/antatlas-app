@@ -75,7 +75,7 @@ export default function SettingsPage() {
             icon={<Github className="h-4 w-4" />}
             name="GitHub"
             status="Connected"
-            detail="acme-corp · 4 repos"
+            detail="Triumph Inc. · 4 repos"
             connected
           />
           <IntegrationRow
@@ -86,7 +86,7 @@ export default function SettingsPage() {
             }
             name="Confluence"
             status="Connected"
-            detail="acme.atlassian.net · 6 spaces"
+            detail="triumph.atlassian.net · 6 spaces"
             connected
           />
         </div>
