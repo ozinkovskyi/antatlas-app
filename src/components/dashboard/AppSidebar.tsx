@@ -79,7 +79,7 @@ export default function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
       {/* Footer */}
       {!collapsed && (
         <div className="border-t border-sidebar-border px-3 py-2">
-          <span className="text-2xs text-sidebar-muted">Pilot · v0.1</span>
+          <span className="text-2xs text-sidebar-muted">v0.1.0</span>
         </div>
       )}
     </aside>

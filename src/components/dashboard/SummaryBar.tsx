@@ -6,6 +6,7 @@ interface SummaryBarProps {
   onFilter: (status: string | null) => void;
   totalPages: number;
   totalSpaces: number;
+  needsReviewCount: number;
 }
 
 const statuses = [
@@ -14,7 +15,7 @@ const statuses = [
   { key: "green" as const, label: "Fresh", dotClass: "bg-success", activeRing: "ring-success/20" },
 ];
 
-export default function SummaryBar({ counts, activeFilter, onFilter, totalPages, totalSpaces }: SummaryBarProps) {
+export default function SummaryBar({ counts, activeFilter, onFilter, totalPages, totalSpaces, needsReviewCount }: SummaryBarProps) {
   const total = counts.green + counts.yellow + counts.red;
   const healthScore = useMemo(() => {
     if (total === 0) return 100;
@@ -65,7 +66,7 @@ export default function SummaryBar({ counts, activeFilter, onFilter, totalPages,
           <span className="text-border">·</span>
           <span><strong className="text-foreground font-medium">{totalSpaces}</strong> spaces</span>
           <span className="text-border">·</span>
-          <span>Updated just now</span>
+          <span><strong className="text-foreground font-medium">{needsReviewCount}</strong> need review</span>
         </div>
       </div>
     </div>

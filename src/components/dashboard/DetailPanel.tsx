@@ -1,6 +1,98 @@
-import { X, ExternalLink, GitCommit, FileText, User, Clock, ArrowRight, Pencil, FolderOpen } from "lucide-react";
+import { useEffect } from "react";
+import { X, ExternalLink, GitCommit, User, Clock, Pencil, FolderOpen } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import type { FreshnessItem } from "@/data/types";
+import type { FreshnessItem, CommitDetail } from "@/data/types";
+import {
+  parseCommitType,
+  commitTypeColor,
+  computePriority,
+  PRIORITY_CONFIG,
+  TYPE_SIGNIFICANCE,
+  type CommitType,
+} from "@/lib/freshness";
+
+// ── Change type grouping ────────────────────────────────────────────
+
+interface CommitGroup {
+  type: CommitType;
+  heading: string;
+  action: string;
+  commits: CommitDetail[];
+}
+
+const CHANGE_GROUP_CONFIG: Record<CommitType, { heading: string; action: string }> = {
+  feat: {
+    heading: "New features",
+    action: "Document new capabilities, APIs, or configuration options",
+  },
+  fix: {
+    heading: "Bug fixes",
+    action: "Verify documented behavior is still accurate",
+  },
+  refactor: {
+    heading: "Refactoring",
+    action: "Check if documented patterns or APIs changed",
+  },
+  perf: {
+    heading: "Performance",
+    action: "Update any performance-related guidance",
+  },
+  test: {
+    heading: "Tests",
+    action: "Usually no documentation impact unless testing guides exist",
+  },
+  other: {
+    heading: "Other changes",
+    action: "Review to assess documentation impact",
+  },
+  chore: {
+    heading: "Maintenance",
+    action: "Usually no documentation impact",
+  },
+  ci: {
+    heading: "CI / Build",
+    action: "Usually no documentation impact",
+  },
+  docs: {
+    heading: "Documentation",
+    action: "These commits may already address the drift",
+  },
+};
+
+const CALLOUT_STYLE: Record<string, { border: string; bg: string; text: string }> = {
+  critical: { border: "border-destructive/15", bg: "bg-destructive/5", text: "text-destructive" },
+  high: { border: "border-destructive/15", bg: "bg-destructive/5", text: "text-destructive" },
+  medium: { border: "border-warning/15", bg: "bg-warning/5", text: "text-warning-foreground" },
+  low: { border: "border-border", bg: "bg-surface-subtle", text: "text-muted-foreground" },
+};
+
+function groupCommitsByType(commits: CommitDetail[]): CommitGroup[] {
+  const groups = new Map<CommitType, CommitDetail[]>();
+  commits.forEach((c) => {
+    const type = parseCommitType(c.message);
+    const list = groups.get(type) ?? [];
+    list.push(c);
+    groups.set(type, list);
+  });
+
+  return [...groups.entries()]
+    .map(([type, groupCommits]) => ({
+      type,
+      ...CHANGE_GROUP_CONFIG[type],
+      commits: groupCommits,
+    }))
+    .sort((a, b) => (TYPE_SIGNIFICANCE[a.type] ?? 5) - (TYPE_SIGNIFICANCE[b.type] ?? 5));
+}
+
+function describeChangeTypes(groups: CommitGroup[]): string {
+  const labels = groups.map((g) => g.heading.toLowerCase());
+  if (labels.length === 0) return "changes";
+  if (labels.length === 1) return labels[0];
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return labels.slice(0, -1).join(", ") + ", and " + labels[labels.length - 1];
+}
+
+// ── Panel ───────────────────────────────────────────────────────────
 
 interface DetailPanelProps {
   item: FreshnessItem;
@@ -8,7 +100,18 @@ interface DetailPanelProps {
 }
 
 export default function DetailPanel({ item, onClose }: DetailPanelProps) {
-  const totalFiles = item.commits.reduce((acc, c) => acc + c.filesChanged.length, 0);
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); onClose(); }
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, [onClose]);
+
+  const uniqueFiles = new Set(item.commits.flatMap((c) => c.filesChanged)).size;
+  const { level } = computePriority(item);
+  const groups = groupCommitsByType(item.commits);
+  const callout = CALLOUT_STYLE[level] ?? CALLOUT_STYLE.low;
 
   return (
     <AnimatePresence>
@@ -49,26 +152,25 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
           </div>
 
           <div className="px-4 space-y-4" style={{ paddingBlock: 'var(--density-card-py)' }}>
-            {/* Why stale */}
-            {item.staleDays > 0 && (
-              <div className="rounded-lg border border-destructive/15 bg-destructive/5 px-3" style={{ paddingBlock: 'var(--density-card-py)' }}>
+            {/* Why flagged */}
+            {item.staleDays > 0 ? (
+              <div className={`rounded-lg border ${callout.border} ${callout.bg} px-3`} style={{ paddingBlock: 'var(--density-card-py)' }}>
                 <div className="flex items-center gap-2 mb-1">
-                  <Clock className="h-3.5 w-3.5 text-destructive" />
-                  <span className="text-xs font-semibold text-destructive">
-                    {item.staleDays} days behind code
+                  <Clock className={`h-3.5 w-3.5 ${callout.text}`} />
+                  <span className={`text-xs font-semibold ${callout.text}`}>
+                    {PRIORITY_CONFIG[level].label} — {item.staleDays} days behind code
                   </span>
                 </div>
                 <p className="text-2xs text-text-secondary leading-relaxed">
-                  Code in <span className="font-mono font-medium text-foreground">{item.repo}</span> was updated on {formatDate(item.lastCodeChange)}, 
-                  but the documentation was last touched on {formatDate(item.lastDocUpdate)}.
+                  Code in <span className="font-mono font-medium text-foreground">{item.repo}</span> changed
+                  with {describeChangeTypes(groups)}.
                   {item.commits.length > 0 && (
-                    <> {item.commits.length} commit{item.commits.length > 1 ? "s" : ""} affected {totalFiles} file{totalFiles > 1 ? "s" : ""}.</>
+                    <> {item.commits.length} commit{item.commits.length > 1 ? "s" : ""} affected {uniqueFiles} file{uniqueFiles !== 1 ? "s" : ""}</>
                   )}
+                  {" "}since {formatDate(item.lastDocUpdate)}.
                 </p>
               </div>
-            )}
-
-            {item.staleDays === 0 && (
+            ) : (
               <div className="rounded-lg border border-success/15 bg-success/5 px-3" style={{ paddingBlock: 'var(--density-card-py)' }}>
                 <span className="text-xs font-medium text-success">Documentation is up to date.</span>
               </div>
@@ -78,7 +180,7 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
             <div className="grid grid-cols-3 gap-2">
               <StatBlock label="Drift" value={item.staleDays === 0 ? "—" : `${item.staleDays}d`} />
               <StatBlock label="Commits" value={`${item.commits.length}`} />
-              <StatBlock label="Files" value={`${totalFiles}`} />
+              <StatBlock label="Files" value={`${uniqueFiles}`} />
             </div>
 
             {/* Actions */}
@@ -105,63 +207,80 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
               </a>
             </div>
 
-            {/* Commits */}
-            {item.commits.length > 0 && (
-              <div>
-                <h3 className="text-2xs font-medium text-text-secondary uppercase tracking-wider mb-2.5">
-                  What changed
+            {/* Grouped changes */}
+            {groups.length > 0 && (
+              <div className="space-y-4">
+                <h3 className="text-2xs font-medium text-text-secondary uppercase tracking-wider">
+                  What to review
                 </h3>
-                <div className="space-y-2">
-                  {item.commits.map((commit) => (
-                    <div
-                      key={commit.sha}
-                      className="rounded-lg border border-border px-3 transition-shadow duration-150 hover:shadow-sm"
-                      style={{ paddingBlock: 'var(--density-card-py)' }}
-                    >
-                      {/* Commit header */}
-                      <div className="flex items-start justify-between gap-2 mb-2">
-                        <a
-                          href={commit.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs font-medium text-foreground hover:text-accent transition-colors leading-snug"
-                        >
-                          {commit.message}
-                        </a>
-                        <a
-                          href={commit.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="shrink-0 flex items-center gap-1 rounded bg-surface-subtle px-1.5 py-0.5 text-2xs font-mono text-muted-foreground hover:text-foreground transition-colors"
-                        >
-                          <GitCommit className="h-2.5 w-2.5" />
-                          {commit.sha}
-                        </a>
-                      </div>
 
-                      {/* Meta */}
-                      <div className="flex items-center gap-3 text-2xs text-muted-foreground mb-2">
-                        <span className="flex items-center gap-1">
-                          <User className="h-2.5 w-2.5" />
-                          {commit.author}
-                        </span>
-                        <span>{formatRelative(commit.date)}</span>
-                      </div>
-
-                      {/* Files */}
-                      <div className="flex items-start gap-1.5">
-                        <FolderOpen className="h-2.5 w-2.5 text-muted-foreground/50 mt-0.5 shrink-0" />
-                        <div className="space-y-px">
-                          {commit.filesChanged.map((file) => (
-                            <div key={file} className="text-2xs font-mono text-muted-foreground leading-relaxed">
-                              {file}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
+                {groups.map((group) => (
+                  <div key={group.type}>
+                    {/* Group header */}
+                    <div className="mb-2">
+                      <span className={`text-xs font-semibold ${commitTypeColor(group.type)}`}>
+                        {group.heading}
+                      </span>
+                      <span className="text-muted-foreground/50 text-xs"> · </span>
+                      <span className="text-2xs text-muted-foreground">
+                        {group.commits.length} commit{group.commits.length > 1 ? "s" : ""}
+                      </span>
+                      <p className="text-2xs text-muted-foreground/70 mt-0.5 italic">
+                        {group.action}
+                      </p>
                     </div>
-                  ))}
-                </div>
+
+                    {/* Commits */}
+                    <div className="space-y-2">
+                      {group.commits.map((commit) => (
+                        <div
+                          key={commit.sha}
+                          className="rounded-lg border border-border px-3 transition-shadow duration-150 hover:shadow-sm"
+                          style={{ paddingBlock: 'var(--density-card-py)' }}
+                        >
+                          <div className="flex items-start justify-between gap-2 mb-2">
+                            <a
+                              href={commit.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs font-medium text-foreground hover:text-accent transition-colors leading-snug"
+                            >
+                              {commit.message}
+                            </a>
+                            <a
+                              href={commit.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="shrink-0 flex items-center gap-1 rounded bg-surface-subtle px-1.5 py-0.5 text-2xs font-mono text-muted-foreground hover:text-foreground transition-colors"
+                            >
+                              <GitCommit className="h-2.5 w-2.5" />
+                              {commit.sha}
+                            </a>
+                          </div>
+
+                          <div className="flex items-center gap-3 text-2xs text-muted-foreground mb-2">
+                            <span className="flex items-center gap-1">
+                              <User className="h-2.5 w-2.5" />
+                              {commit.author}
+                            </span>
+                            <span>{formatRelative(commit.date)}</span>
+                          </div>
+
+                          <div className="flex items-start gap-1.5">
+                            <FolderOpen className="h-2.5 w-2.5 text-muted-foreground/50 mt-0.5 shrink-0" />
+                            <div className="space-y-px">
+                              {commit.filesChanged.map((file) => (
+                                <div key={file} className="text-2xs font-mono text-muted-foreground leading-relaxed">
+                                  {file}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -170,6 +289,8 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
     </AnimatePresence>
   );
 }
+
+// ── Helpers ──────────────────────────────────────────────────────────
 
 function StatBlock({ label, value }: { label: string; value: string }) {
   return (

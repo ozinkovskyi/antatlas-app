@@ -9,12 +9,19 @@ import {
   type FilterFn,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowUpDown, ArrowUp, ArrowDown, Search, ExternalLink, Pencil, ListFilter, X, Check } from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown, Search, ExternalLink, Pencil, ListFilter, X, Check, Minus } from "lucide-react";
 import type { FreshnessItem } from "@/data/types";
 import { teamsForFreshnessItem } from "@/data/teamOwners";
+import { summarizeImpact, commitTypeColor, computePriority, PRIORITY_CONFIG } from "@/lib/freshness";
+import { type ReviewState, nextReviewState, REVIEW_STATE_DISPLAY } from "@/lib/reviewState";
 
 const columnHelper = createColumnHelper<FreshnessItem>();
-const statusOrder = { red: 0, yellow: 1, green: 2 };
+
+const STATUS_DOT_STYLE = {
+  red: "bg-destructive shadow-[0_0_6px_hsl(var(--destructive)/0.4)]",
+  yellow: "bg-warning",
+  green: "bg-success",
+} as const;
 
 const freshnessGlobalFilterFn: FilterFn<FreshnessItem> = (row, _columnId, filterValue) => {
   const q = String(filterValue ?? "").trim().toLowerCase();
@@ -39,28 +46,14 @@ function chipFilterLabel(filterKey: string): string {
     case "repo": return "Repository";
     case "teamOwner": return "Team owner";
     case "drift": return "Drift";
+    case "review": return "Review";
     default: return kind;
   }
 }
 
-function StatusDot({ status }: { status: FreshnessItem["status"] }) {
-  const styles = {
-    red: "bg-destructive shadow-[0_0_6px_hsl(var(--destructive)/0.4)]",
-    yellow: "bg-warning",
-    green: "bg-success",
-  };
-  const labels = { red: "Stale", yellow: "Drifting", green: "Fresh" };
-
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className={`h-2 w-2 rounded-full ${styles[status]}`} />
-      <span className={`text-xs font-medium ${
-        status === "red" ? "text-destructive" : status === "yellow" ? "text-warning-foreground" : "text-muted-foreground"
-      }`}>
-        {labels[status]}
-      </span>
-    </span>
-  );
+interface FreshnessTableMeta {
+  reviewState: Record<string, ReviewState>;
+  onReviewStateChange: (id: string, state: ReviewState) => void;
 }
 
 // ── Popover filter ──────────────────────────────────────────────────
@@ -176,16 +169,24 @@ function PopoverFilter({ options, selected, onToggle, onClear, onClose, searchab
 interface FreshnessTableProps {
   data: FreshnessItem[];
   onRowClick: (item: FreshnessItem) => void;
+  reviewState: Record<string, ReviewState>;
+  onReviewStateChange: (id: string, state: ReviewState) => void;
 }
 
-export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps) {
-  const [sorting, setSorting] = useState<SortingState>([{ id: "staleDays", desc: true }]);
+export default function FreshnessTable({ data, onRowClick, reviewState, onReviewStateChange }: FreshnessTableProps) {
+  const [sorting, setSorting] = useState<SortingState>([{ id: "status", desc: true }]);
   const [globalFilter, setGlobalFilter] = useState("");
 
   const [selectedSpaces, setSelectedSpaces] = useState<Set<string>>(new Set());
   const [selectedRepos, setSelectedRepos] = useState<Set<string>>(new Set());
   const [selectedTeamOwners, setSelectedTeamOwners] = useState<Set<string>>(new Set());
   const [driftMin, setDriftMin] = useState<number | null>(null);
+  const [selectedReviewFilter, setSelectedReviewFilter] = useState<ReviewState | null>(null);
+
+  const [focusedRowIndex, setFocusedRowIndex] = useState<number | null>(null);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const tbodyRef = useRef<HTMLTableSectionElement>(null);
 
   const [openFilter, setOpenFilter] = useState<string | null>(null);
 
@@ -219,6 +220,15 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
     return [...map.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count);
   }, [data]);
 
+  const reviewFacets = useMemo(() => {
+    const map = new Map<ReviewState, number>();
+    data.forEach((d) => {
+      const state = reviewState[d.id] ?? "needs_review";
+      map.set(state, (map.get(state) || 0) + 1);
+    });
+    return map;
+  }, [data, reviewState]);
+
   const filteredData = useMemo(() => {
     let result = data;
     if (selectedSpaces.size > 0) result = result.filter((d) => selectedSpaces.has(d.space));
@@ -230,8 +240,9 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
       });
     }
     if (driftMin !== null) result = result.filter((d) => d.staleDays > driftMin);
+    if (selectedReviewFilter !== null) result = result.filter((d) => (reviewState[d.id] ?? "needs_review") === selectedReviewFilter);
     return result;
-  }, [data, selectedSpaces, selectedRepos, selectedTeamOwners, driftMin]);
+  }, [data, selectedSpaces, selectedRepos, selectedTeamOwners, driftMin, selectedReviewFilter, reviewState]);
 
   const activeFilters: { key: string; label: string; onRemove: () => void }[] = useMemo(() => {
     const chips: { key: string; label: string; onRemove: () => void }[] = [];
@@ -251,24 +262,53 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
       const label = DRIFT_RANGES.find((r) => r.value === driftMin)?.label || `>${driftMin}d`;
       chips.push({ key: "drift", label, onRemove: () => setDriftMin(null) });
     }
+    if (selectedReviewFilter !== null) {
+      chips.push({
+        key: `review:${selectedReviewFilter}`,
+        label: REVIEW_STATE_DISPLAY[selectedReviewFilter],
+        onRemove: () => setSelectedReviewFilter(null),
+      });
+    }
     return chips;
-  }, [selectedSpaces, selectedRepos, selectedTeamOwners, driftMin]);
+  }, [selectedSpaces, selectedRepos, selectedTeamOwners, driftMin, selectedReviewFilter]);
 
   const clearAllFilters = () => {
     setSelectedSpaces(new Set());
     setSelectedRepos(new Set());
     setSelectedTeamOwners(new Set());
     setDriftMin(null);
+    setSelectedReviewFilter(null);
     setGlobalFilter("");
   };
 
   const columns = useMemo(
     () => [
       columnHelper.accessor("status", {
-        header: "Status",
-        cell: (info) => <StatusDot status={info.getValue()} />,
-        sortingFn: (a, b) => statusOrder[a.original.status] - statusOrder[b.original.status],
-        size: 90,
+        header: "Priority",
+        cell: (info) => {
+          const status = info.getValue();
+          const { level } = computePriority(info.row.original);
+
+          if (status === "green") {
+            return (
+              <span className="inline-flex items-center gap-1.5">
+                <span className={`h-2 w-2 rounded-full ${STATUS_DOT_STYLE.green}`} />
+                <span className="text-xs text-muted-foreground">Fresh</span>
+              </span>
+            );
+          }
+
+          const config = PRIORITY_CONFIG[level];
+          return (
+            <span className="inline-flex items-center gap-1.5">
+              <span className={`h-2 w-2 rounded-full ${STATUS_DOT_STYLE[status]}`} />
+              <span className={`text-xs font-medium ${config.className}`}>{config.label}</span>
+            </span>
+          );
+        },
+        sortingFn: (a, b) =>
+          computePriority(a.original).score - computePriority(b.original).score,
+        size: 100,
       }),
       columnHelper.accessor("pageTitle", {
         header: "Page",
@@ -277,7 +317,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
             {info.getValue()}
           </span>
         ),
-        size: 240,
+        size: 280,
       }),
       columnHelper.accessor("space", {
         header: "Space",
@@ -335,30 +375,39 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
         size: 60,
       }),
       columnHelper.display({
-        id: "changedAreas",
-        header: "Changed areas",
+        id: "impact",
+        header: "Impact",
+        sortingFn: (a, b) => {
+          const aFiles = new Set(a.original.commits.flatMap((c) => c.filesChanged)).size;
+          const bFiles = new Set(b.original.commits.flatMap((c) => c.filesChanged)).size;
+          return aFiles - bFiles;
+        },
         cell: (info) => {
-          const commits = info.row.original.commits;
-          if (commits.length === 0) return <span className="text-xs text-muted-foreground">—</span>;
-          const allFiles = commits.flatMap((c) => c.filesChanged);
-          const dirs = [...new Set(allFiles.map((f) => f.split("/").slice(0, -1).join("/")))];
-          const shown = dirs.slice(0, 2);
-          const extra = dirs.length - shown.length;
+          const impact = summarizeImpact(info.row.original.commits);
+          if (impact.types.length === 0) {
+            return <span className="text-xs text-muted-foreground">—</span>;
+          }
+          const parts = impact.types.slice(0, 2);
+          const extra = impact.types.length - 2;
           return (
-            <div className="flex items-center gap-1">
-              <span className="text-xs font-mono text-muted-foreground truncate max-w-[180px]">
-                {shown.join(", ")}
+            <span className="text-xs whitespace-nowrap">
+              {parts.map(({ type, count }, i) => (
+                <span key={type}>
+                  {i > 0 && <span className="text-muted-foreground/40">, </span>}
+                  <span className={`font-medium ${commitTypeColor(type)}`}>
+                    {count > 1 ? `${count} ${type}` : type}
+                  </span>
+                </span>
+              ))}
+              {extra > 0 && <span className="text-muted-foreground/40"> +{extra}</span>}
+              <span className="text-muted-foreground/40"> · </span>
+              <span className="tabular-nums text-muted-foreground">
+                {impact.fileCount} {impact.fileCount === 1 ? "file" : "files"}
               </span>
-              {extra > 0 && <span className="text-2xs text-muted-foreground/40">+{extra}</span>}
-            </div>
+            </span>
           );
         },
-        size: 180,
-      }),
-      columnHelper.accessor("lastCodeChange", {
-        header: "Code changed",
-        cell: (info) => <span className="text-xs text-muted-foreground tabular-nums">{formatRelative(info.getValue())}</span>,
-        size: 100,
+        size: 150,
       }),
       columnHelper.accessor("lastDocUpdate", {
         header: "Doc updated",
@@ -370,34 +419,60 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
         header: "",
         cell: (info) => {
           const item = info.row.original;
+          const meta = info.table.options.meta as FreshnessTableMeta;
+          const state = meta.reviewState[item.id] ?? "needs_review";
+
           return (
-            <div className="flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity duration-150" onClick={(e) => e.stopPropagation()}>
-              <a
-                href={item.confluenceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="View doc"
+            <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+              <button
+                onClick={() => meta.onReviewStateChange(item.id, nextReviewState(state))}
+                title={
+                  state === "needs_review" ? "Mark as reviewed"
+                    : state === "reviewed" ? "Dismiss"
+                    : "Reset to needs review"
+                }
                 className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
               >
-                <ExternalLink className="h-3 w-3" />
-              </a>
-              <a
-                href={`${item.confluenceUrl}#action=edit`}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Update doc"
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent/10 hover:text-accent transition-colors"
-              >
-                <Pencil className="h-3 w-3" />
-              </a>
+                {state === "needs_review" && (
+                  <span className="h-3 w-3 rounded-full border border-border transition-colors" />
+                )}
+                {state === "reviewed" && <Check className="h-3 w-3 text-success" />}
+                {state === "dismissed" && <Minus className="h-3 w-3 text-muted-foreground/50" />}
+              </button>
+
+              <div className="flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity duration-150">
+                <a
+                  href={item.confluenceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="View doc"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+                <a
+                  href={`${item.confluenceUrl}#action=edit`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Update doc"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent/10 hover:text-accent transition-colors"
+                >
+                  <Pencil className="h-3 w-3" />
+                </a>
+              </div>
             </div>
           );
         },
-        size: 60,
+        size: 80,
       }),
     ],
     []
   );
+
+  const tableMeta = useMemo<FreshnessTableMeta>(() => ({
+    reviewState,
+    onReviewStateChange,
+  }), [reviewState, onReviewStateChange]);
 
   const table = useReactTable({
     data: filteredData,
@@ -406,6 +481,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,
     globalFilterFn: freshnessGlobalFilterFn,
+    meta: tableMeta,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
@@ -416,7 +492,73 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
     { id: "repo", label: "Repository", count: selectedRepos.size },
     { id: "teamOwner", label: "Team owner", count: selectedTeamOwners.size },
     { id: "drift", label: "Drift", count: driftMin !== null ? 1 : 0 },
+    { id: "review", label: "Review", count: selectedReviewFilter !== null ? 1 : 0 },
   ];
+
+  // ── Keyboard navigation ───────────────────────────────────────────
+
+  const focusedRowIndexRef = useRef<number | null>(null);
+  focusedRowIndexRef.current = focusedRowIndex;
+  const tableRowsRef = useRef(table.getRowModel().rows);
+  tableRowsRef.current = table.getRowModel().rows;
+  const openFilterRef = useRef(openFilter);
+  openFilterRef.current = openFilter;
+
+  useEffect(() => { setFocusedRowIndex(null); }, [filteredData, globalFilter]);
+
+  useEffect(() => {
+    if (focusedRowIndex === null) return;
+    const el = tbodyRef.current?.children[focusedRowIndex] as HTMLElement | undefined;
+    el?.scrollIntoView({ block: "nearest" });
+  }, [focusedRowIndex]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const active = document.activeElement;
+      const isTyping = active?.tagName === "INPUT" || active?.tagName === "TEXTAREA";
+
+      if (isTyping) {
+        if (e.key === "Escape") {
+          (active as HTMLElement).blur();
+          e.preventDefault();
+        }
+        return;
+      }
+
+      if (openFilterRef.current !== null) return;
+
+      const rows = tableRowsRef.current;
+      if (rows.length === 0) return;
+
+      switch (e.key) {
+        case "j":
+        case "ArrowDown":
+          e.preventDefault();
+          setFocusedRowIndex((prev) => (prev === null ? 0 : Math.min(prev + 1, rows.length - 1)));
+          break;
+        case "k":
+        case "ArrowUp":
+          e.preventDefault();
+          setFocusedRowIndex((prev) => (prev === null ? 0 : Math.max(prev - 1, 0)));
+          break;
+        case "Enter": {
+          const idx = focusedRowIndexRef.current;
+          if (idx !== null && rows[idx]) {
+            e.preventDefault();
+            onRowClick(rows[idx].original);
+          }
+          break;
+        }
+        case "/":
+          e.preventDefault();
+          searchInputRef.current?.focus();
+          break;
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [onRowClick]);
 
   return (
     <div className="surface-card overflow-hidden">
@@ -424,16 +566,21 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
       <div className="flex items-center gap-2 border-b border-border px-3" style={{ paddingBlock: 'var(--density-card-py)' }}>
         <Search className="h-3.5 w-3.5 text-muted-foreground/50 shrink-0" />
         <input
+          ref={searchInputRef}
           value={globalFilter}
           onChange={(e) => setGlobalFilter(e.target.value)}
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => setSearchFocused(false)}
           placeholder="Search pages, spaces, repos, teams…"
           className="flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/40 focus:outline-none min-w-[120px]"
         />
-        {globalFilter && (
+        {globalFilter ? (
           <button onClick={() => setGlobalFilter("")} className="text-2xs text-muted-foreground hover:text-foreground transition-colors">
             Clear
           </button>
-        )}
+        ) : !searchFocused ? (
+          <kbd className="rounded border border-border bg-surface-subtle px-1.5 py-0.5 text-2xs font-mono text-muted-foreground/40 leading-none">/</kbd>
+        ) : null}
       </div>
 
       {/* Filter bar */}
@@ -497,6 +644,14 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
                 onClose={() => setOpenFilter(null)}
               />
             )}
+            {openFilter === fd.id && fd.id === "review" && (
+              <ReviewPopover
+                value={selectedReviewFilter}
+                onChange={(v) => setSelectedReviewFilter(v)}
+                onClose={() => setOpenFilter(null)}
+                counts={reviewFacets}
+              />
+            )}
           </div>
         ))}
 
@@ -513,12 +668,14 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
         )}
 
         <div className="ml-auto text-2xs text-muted-foreground tabular-nums">
-          {activeFilters.length > 0 && (
+          {activeFilters.length > 0 ? (
             <span>
               <strong className="text-foreground font-medium">{table.getRowModel().rows.length}</strong>
               <span className="mx-0.5">/</span>
               {data.length}
             </span>
+          ) : (
+            <span>{data.length} pages</span>
           )}
         </div>
       </div>
@@ -573,7 +730,7 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
               </tr>
             ))}
           </thead>
-          <tbody>
+          <tbody ref={tbodyRef}>
             {table.getRowModel().rows.length === 0 ? (
               <tr>
                 <td colSpan={columns.length} className="px-3 py-16 text-center">
@@ -590,11 +747,14 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
                 </td>
               </tr>
             ) : (
-              table.getRowModel().rows.map((row) => (
+              table.getRowModel().rows.map((row, rowIdx) => {
+                const isResolved = (reviewState[row.original.id] ?? "needs_review") !== "needs_review";
+                const isFocused = focusedRowIndex === rowIdx;
+                return (
                 <tr
                   key={row.id}
-                  onClick={() => onRowClick(row.original)}
-                  className="group/row border-b border-border last:border-0 cursor-pointer hover:bg-muted/50 transition-all duration-150 relative focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+                  onClick={() => { setFocusedRowIndex(rowIdx); onRowClick(row.original); }}
+                  className={`group/row border-b border-border last:border-0 cursor-pointer transition-all duration-150 relative focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset${isResolved ? " opacity-50" : ""}${isFocused ? " bg-accent/5 ring-1 ring-inset ring-accent/25" : " hover:bg-muted/50"}`}
                   tabIndex={0}
                 >
                   {row.getVisibleCells().map((cell) => (
@@ -603,7 +763,8 @@ export default function FreshnessTable({ data, onRowClick }: FreshnessTableProps
                     </td>
                   ))}
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>
@@ -663,6 +824,69 @@ function DriftPopover({ value, onChange, onClose }: { value: number | null; onCh
               {isActive && <Check className="h-2.5 w-2.5" strokeWidth={2.5} />}
             </span>
             {r.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── Review popover ──────────────────────────────────────────────────
+
+const REVIEW_FILTER_OPTIONS: (ReviewState | null)[] = [null, "needs_review", "reviewed", "dismissed"];
+
+function ReviewPopover({
+  value,
+  onChange,
+  onClose,
+  counts,
+}: {
+  value: ReviewState | null;
+  onChange: (v: ReviewState | null) => void;
+  onClose: () => void;
+  counts: Map<ReviewState, number>;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [onClose]);
+
+  return (
+    <div ref={ref} className="absolute top-full mt-1.5 left-0 z-40 w-[180px] rounded-lg border border-border bg-card shadow-lg animate-fade-in py-1">
+      {REVIEW_FILTER_OPTIONS.map((opt) => {
+        const isActive = value === opt;
+        const label = opt === null ? "All" : REVIEW_STATE_DISPLAY[opt];
+        const count = opt === null ? undefined : counts.get(opt) ?? 0;
+
+        return (
+          <button
+            key={opt ?? "all"}
+            onClick={() => { onChange(opt); onClose(); }}
+            className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-xs transition-colors ${
+              isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            }`}
+          >
+            <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
+              isActive ? "border-accent bg-accent text-accent-foreground" : "border-border"
+            }`}>
+              {isActive && <Check className="h-2.5 w-2.5" strokeWidth={2.5} />}
+            </span>
+            <span className="flex-1 text-left">{label}</span>
+            {count !== undefined && (
+              <span className="tabular-nums text-2xs text-muted-foreground/60">{count}</span>
+            )}
           </button>
         );
       })}
