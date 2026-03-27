@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { mockFreshnessData } from "@/data/mockData";
 import SummaryBar from "@/components/dashboard/SummaryBar";
 import FreshnessTable from "@/components/dashboard/FreshnessTable";
@@ -10,6 +10,11 @@ import { useReviewState, type ReviewState } from "@/lib/reviewState";
 export default function FreshnessPage() {
   const [selectedItem, setSelectedItem] = useState<FreshnessItem | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const [undoToast, setUndoToast] = useState<{
+    message: string;
+    undo: () => void;
+  } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
 
   const data = mockFreshnessData;
   const { stored, setItemState } = useReviewState();
@@ -45,6 +50,40 @@ export default function FreshnessPage() {
     return data.filter((d) => d.status === statusFilter);
   }, [data, statusFilter]);
 
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current !== null) {
+        window.clearTimeout(undoTimerRef.current);
+      }
+    };
+  }, []);
+
+  const setItemStateWithUndo = (id: string, next: ReviewState) => {
+    const prev = reviewStateMap[id] ?? "needs_review";
+    if (prev === next) return;
+
+    setItemState(id, next);
+
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+
+    setUndoToast({
+      message: next === "reviewed"
+        ? "Marked reviewed"
+        : next === "dismissed"
+          ? "Dismissed"
+          : "Restored to needs review",
+      undo: () => setItemState(id, prev),
+    });
+
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoToast(null);
+      undoTimerRef.current = null;
+    }, 5000);
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex items-baseline justify-between">
@@ -64,11 +103,30 @@ export default function FreshnessPage() {
         data={filtered}
         onRowClick={setSelectedItem}
         reviewState={reviewStateMap}
-        onReviewStateChange={setItemState}
+        onReviewStateChange={setItemStateWithUndo}
       />
 
       {selectedItem && (
         <DetailPanel item={selectedItem} onClose={() => setSelectedItem(null)} />
+      )}
+
+      {undoToast && (
+        <div className="fixed bottom-4 left-4 z-50 flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 shadow-lg">
+          <span className="text-xs text-foreground">{undoToast.message}</span>
+          <button
+            onClick={() => {
+              undoToast.undo();
+              setUndoToast(null);
+              if (undoTimerRef.current !== null) {
+                window.clearTimeout(undoTimerRef.current);
+                undoTimerRef.current = null;
+              }
+            }}
+            className="text-2xs font-medium text-accent hover:underline"
+          >
+            Undo
+          </button>
+        </div>
       )}
     </div>
   );
