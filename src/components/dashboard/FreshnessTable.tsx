@@ -9,7 +9,7 @@ import {
   type FilterFn,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowUpDown, ArrowUp, ArrowDown, Search, ExternalLink, Pencil, ListFilter, X, Check, Minus, ChevronDown } from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown, Search, Pencil, ListFilter, X, Check, Minus, ChevronDown } from "lucide-react";
 import type { FreshnessItem } from "@/data/types";
 import { teamsForFreshnessItem } from "@/data/teamOwners";
 import { summarizeImpact, commitTypeColor, computePriority, PRIORITY_CONFIG } from "@/lib/freshness";
@@ -135,21 +135,12 @@ function ReviewActions({
         )}
       </div>
 
-      <div className="flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity duration-150">
-        <a
-          href={item.confluenceUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="View doc"
-          className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-        >
-          <ExternalLink className="h-3 w-3" />
-        </a>
+      <div className="flex items-center opacity-0 group-hover/row:opacity-100 transition-opacity duration-150">
         <a
           href={`${item.confluenceUrl}#action=edit`}
           target="_blank"
           rel="noopener noreferrer"
-          title="Update doc"
+          title="Edit doc"
           className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent/10 hover:text-accent transition-colors"
         >
           <Pencil className="h-3 w-3" />
