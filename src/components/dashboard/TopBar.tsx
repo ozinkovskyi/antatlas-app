@@ -1,5 +1,6 @@
 import { LogOut, Settings, ChevronDown } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useUser, useClerk } from "@clerk/clerk-react";
 import { TriumphIncMark } from "@/components/brand/TriumphIncMark";
 import ThemeToggle from "@/components/ThemeToggle";
 import {
@@ -13,8 +14,15 @@ import {
 
 export default function TopBar() {
   const navigate = useNavigate();
+  const { user } = useUser();
+  const { signOut } = useClerk();
 
-  const handleLogout = () => {
+  const initials = user
+    ? (user.firstName?.[0] ?? "") + (user.lastName?.[0] ?? user.primaryEmailAddress?.emailAddress[0] ?? "")
+    : "??";
+
+  const handleLogout = async () => {
+    await signOut();
     navigate("/auth/login", { replace: true });
   };
 
@@ -40,7 +48,7 @@ export default function TopBar() {
               className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-muted transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-medium">
-                SC
+                {initials.toUpperCase()}
               </div>
               <ChevronDown className="h-3 w-3 text-muted-foreground" />
             </button>

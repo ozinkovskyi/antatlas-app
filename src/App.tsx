@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
+import { SignedIn, SignedOut, RedirectToSignIn, useAuth } from "@clerk/clerk-react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import AuthLayout from "@/layouts/AuthLayout";
@@ -8,12 +9,26 @@ import DashboardLayout from "@/layouts/DashboardLayout";
 import LoginPage from "@/pages/LoginPage";
 import SignupPage from "@/pages/SignupPage";
 import OnboardingPage from "@/pages/OnboardingPage";
+import GitHubCallbackPage from "@/pages/GitHubCallbackPage";
 import FreshnessPage from "@/pages/FreshnessPage";
 import SettingsPage from "@/pages/SettingsPage";
 import { ArchitecturePage, FeatureTrailsPage } from "@/pages/PlaceholderPages";
 import NotFound from "@/pages/NotFound";
 
 const queryClient = new QueryClient();
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { isLoaded } = useAuth();
+  if (!isLoaded) return null; // Wait for Clerk to initialize before redirecting
+  return (
+    <>
+      <SignedIn>{children}</SignedIn>
+      <SignedOut>
+        <RedirectToSignIn />
+      </SignedOut>
+    </>
+  );
+}
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -30,13 +45,37 @@ const App = () => (
             <Route path="signup" element={<SignupPage />} />
           </Route>
 
+          {/* GitHub App install callback */}
+          <Route
+            path="/github/callback"
+            element={
+              <ProtectedRoute>
+                <GitHubCallbackPage />
+              </ProtectedRoute>
+            }
+          />
+
           {/* Onboarding */}
-          <Route path="/onboarding" element={<OnboardingLayout />}>
+          <Route
+            path="/onboarding"
+            element={
+              <ProtectedRoute>
+                <OnboardingLayout />
+              </ProtectedRoute>
+            }
+          >
             <Route index element={<OnboardingPage />} />
           </Route>
 
           {/* Dashboard */}
-          <Route path="/dashboard" element={<DashboardLayout />}>
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <DashboardLayout />
+              </ProtectedRoute>
+            }
+          >
             <Route index element={<FreshnessPage />} />
             <Route path="architecture" element={<ArchitecturePage />} />
             <Route path="trails" element={<FeatureTrailsPage />} />

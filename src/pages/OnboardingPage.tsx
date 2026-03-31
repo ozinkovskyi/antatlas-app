@@ -1,13 +1,69 @@
 import { useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Github, ExternalLink, Check, Loader2 } from "lucide-react";
+import { useApi } from "@/hooks/useApi";
 
 export default function OnboardingPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const api = useApi();
+
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [githubConnected, setGithubConnected] = useState(false);
   const [confluenceConnected, setConfluenceConnected] = useState(false);
+  const [githubLoading, setGithubLoading] = useState(false);
   const [progress, setProgress] = useState({ repos: 0, files: 0, docs: 0, complete: false });
+
+  // Step 1: ensure org exists
+  useEffect(() => {
+    const orgName =
+      searchParams.get("org") ??
+      localStorage.getItem("pendingOrgName") ??
+      "My Organization";
+    api.post("/api/v1/orgs", { name: orgName }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Step 2: handle GitHub installation redirect (?installation_id=xxx from GitHub setup_url)
+  useEffect(() => {
+    const installationId = searchParams.get("installation_id");
+    if (!installationId) return;
+
+    setGithubLoading(true);
+    setSearchParams({}, { replace: true });
+
+    api
+      .post("/api/v1/github/callback", { installationId: Number(installationId) })
+      .then(() => {
+        setGithubConnected(true);
+        setGithubLoading(false);
+      })
+      .catch(() => setGithubLoading(false));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Step 3: fetch current connection status from backend (previous sessions)
+  useEffect(() => {
+    Promise.allSettled([
+      api.get<{ connected: boolean }>("/api/v1/github/status"),
+      api.get<{ connected: boolean }>("/api/v1/confluence/status"),
+    ]).then(([github, confluence]) => {
+      if (github.status === "fulfilled" && github.value.connected) setGithubConnected(true);
+      if (confluence.status === "fulfilled" && confluence.value.connected) setConfluenceConnected(true);
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleInstallGitHub = useCallback(async () => {
+    setGithubLoading(true);
+    try {
+      const { url } = await api.get<{ url: string }>("/api/v1/github/install-url");
+      window.location.href = url;
+    } catch {
+      setGithubLoading(false);
+    }
+  }, [api]);
+
+  const handleConnectConfluence = useCallback(() => {
+    setConfluenceConnected(true);
+  }, []);
 
   // Simulate ingestion progress
   useEffect(() => {
@@ -83,12 +139,13 @@ export default function OnboardingPage() {
             </div>
           ) : (
             <button
-              onClick={() => setGithubConnected(true)}
-              className="inline-flex items-center gap-2 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 transition-opacity active:scale-[0.98] mb-4"
+              onClick={handleInstallGitHub}
+              disabled={githubLoading}
+              className="inline-flex items-center gap-2 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 transition-opacity active:scale-[0.98] mb-4 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Github className="h-4 w-4" />
+              {githubLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Github className="h-4 w-4" />}
               Install GitHub App
-              <ExternalLink className="h-3 w-3" />
+              {!githubLoading && <ExternalLink className="h-3 w-3" />}
             </button>
           )}
 
@@ -123,7 +180,7 @@ export default function OnboardingPage() {
             </div>
           ) : (
             <button
-              onClick={() => setConfluenceConnected(true)}
+              onClick={handleConnectConfluence}
               className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity active:scale-[0.98] mb-4"
             >
               Connect Confluence
