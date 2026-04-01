@@ -1,5 +1,8 @@
-import { Check, RefreshCw, Users, Github } from "lucide-react";
+import { Check, RefreshCw, Users, Github, X } from "lucide-react";
 import { useDensity, type Density } from "@/hooks/useDensity";
+import { useSettings } from "@/hooks/useSettings";
+import { useApi } from "@/hooks/useApi";
+import { useState } from "react";
 
 const densityOptions: { value: Density; label: string; description: string; lineCount: number; gap: string }[] = [
   { value: "compact",     label: "Compact",     description: "More rows visible",   lineCount: 5, gap: "gap-[3px]" },
@@ -9,6 +12,18 @@ const densityOptions: { value: Density; label: string; description: string; line
 
 export default function SettingsPage() {
   const { density, setDensity } = useDensity();
+  const { data: settings } = useSettings();
+  const api = useApi();
+  const [syncing, setSyncing] = useState(false);
+
+  const handleSync = async () => {
+    setSyncing(true);
+    try {
+      await api.post("/api/v1/sync", {});
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   return (
     <div className="max-w-2xl space-y-5">
@@ -74,9 +89,8 @@ export default function SettingsPage() {
           <IntegrationRow
             icon={<Github className="h-4 w-4" />}
             name="GitHub"
-            status="Connected"
-            detail="Triumph Inc. · 4 repos"
-            connected
+            connected={!!settings?.github.connected}
+            detail={settings?.github.connected ? settings.github.accountLogin ?? "Connected" : "Not connected"}
           />
           <IntegrationRow
             icon={
@@ -85,9 +99,8 @@ export default function SettingsPage() {
               </svg>
             }
             name="Confluence"
-            status="Connected"
-            detail="triumph.atlassian.net · 6 spaces"
-            connected
+            connected={!!settings?.confluence.connected}
+            detail={settings?.confluence.connected ? settings.confluence.siteUrl ?? "Connected" : "Not connected"}
           />
         </div>
       </section>
@@ -101,15 +114,20 @@ export default function SettingsPage() {
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm text-foreground">Last synced</div>
-              <div className="text-xs text-muted-foreground">March 24, 2026 at 2:15 PM</div>
+              <div className="text-xs text-muted-foreground">
+                {settings?.confluence.lastSyncedAt
+                  ? new Date(settings.confluence.lastSyncedAt).toLocaleString()
+                  : "Never"}
+              </div>
             </div>
-            <button className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted transition-colors active:scale-[0.98]">
-              <RefreshCw className="h-3.5 w-3.5" />
-              Re-sync now
+            <button
+              onClick={handleSync}
+              disabled={syncing}
+              className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted transition-colors active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+              {syncing ? "Syncing..." : "Re-sync now"}
             </button>
-          </div>
-          <div className="text-xs text-muted-foreground">
-            4 repos · 847 files · 43 docs tracked
           </div>
         </div>
       </section>
@@ -133,13 +151,11 @@ export default function SettingsPage() {
 function IntegrationRow({
   icon,
   name,
-  status,
   detail,
   connected,
 }: {
   icon: React.ReactNode;
   name: string;
-  status: string;
   detail: string;
   connected: boolean;
 }) {
@@ -154,10 +170,17 @@ function IntegrationRow({
           <div className="text-xs text-muted-foreground">{detail}</div>
         </div>
       </div>
-      <div className="flex items-center gap-1.5 text-xs font-medium text-success">
-        <Check className="h-3.5 w-3.5" />
-        {status}
-      </div>
+      {connected ? (
+        <div className="flex items-center gap-1.5 text-xs font-medium text-success">
+          <Check className="h-3.5 w-3.5" />
+          Connected
+        </div>
+      ) : (
+        <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <X className="h-3.5 w-3.5" />
+          Not connected
+        </div>
+      )}
     </div>
   );
 }

@@ -12,6 +12,7 @@ export default function OnboardingPage() {
   const [githubConnected, setGithubConnected] = useState(false);
   const [confluenceConnected, setConfluenceConnected] = useState(false);
   const [githubLoading, setGithubLoading] = useState(false);
+  const [confluenceLoading, setConfluenceLoading] = useState(false);
   const [progress, setProgress] = useState({ repos: 0, files: 0, docs: 0, complete: false });
 
   // Step 1: ensure org exists
@@ -23,7 +24,7 @@ export default function OnboardingPage() {
     api.post("/api/v1/orgs", { name: orgName }).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Step 2: handle GitHub installation redirect (?installation_id=xxx from GitHub setup_url)
+  // Step 2a: handle GitHub installation redirect (?installation_id=xxx from GitHub setup_url)
   useEffect(() => {
     const installationId = searchParams.get("installation_id");
     if (!installationId) return;
@@ -38,6 +39,14 @@ export default function OnboardingPage() {
         setGithubLoading(false);
       })
       .catch(() => setGithubLoading(false));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Step 2b: handle Confluence OAuth callback (?confluence_connected=true from backend redirect)
+  useEffect(() => {
+    if (!searchParams.get("confluence_connected")) return;
+    setConfluenceConnected(true);
+    setSearchParams({}, { replace: true });
+    setStep(2);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Step 3: fetch current connection status from backend (previous sessions)
@@ -61,9 +70,15 @@ export default function OnboardingPage() {
     }
   }, [api]);
 
-  const handleConnectConfluence = useCallback(() => {
-    setConfluenceConnected(true);
-  }, []);
+  const handleConnectConfluence = useCallback(async () => {
+    setConfluenceLoading(true);
+    try {
+      const { url } = await api.get<{ url: string }>("/api/v1/confluence/auth-url");
+      window.location.href = url;
+    } catch {
+      setConfluenceLoading(false);
+    }
+  }, [api]);
 
   // Simulate ingestion progress
   useEffect(() => {
@@ -181,10 +196,12 @@ export default function OnboardingPage() {
           ) : (
             <button
               onClick={handleConnectConfluence}
-              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity active:scale-[0.98] mb-4"
+              disabled={confluenceLoading}
+              className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity active:scale-[0.98] mb-4 disabled:opacity-60 disabled:cursor-not-allowed"
             >
+              {confluenceLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               Connect Confluence
-              <ExternalLink className="h-3 w-3" />
+              {!confluenceLoading && <ExternalLink className="h-3 w-3" />}
             </button>
           )}
 

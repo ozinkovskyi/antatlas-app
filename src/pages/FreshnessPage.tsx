@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { mockFreshnessData } from "@/data/mockData";
 import SummaryBar from "@/components/dashboard/SummaryBar";
 import FreshnessTable from "@/components/dashboard/FreshnessTable";
 import DetailPanel from "@/components/dashboard/DetailPanel";
 import type { FreshnessItem } from "@/data/types";
 import { computePriority } from "@/lib/freshness";
 import { useReviewState, type ReviewState } from "@/lib/reviewState";
+import { useFreshnessPages, useFreshnessSummary } from "@/hooks/useFreshness";
 
 export default function FreshnessPage() {
   const [selectedItem, setSelectedItem] = useState<FreshnessItem | null>(null);
@@ -16,7 +16,9 @@ export default function FreshnessPage() {
   } | null>(null);
   const undoTimerRef = useRef<number | null>(null);
 
-  const data = mockFreshnessData;
+  const { data: apiData } = useFreshnessPages();
+  const { data: summary } = useFreshnessSummary();
+  const data: FreshnessItem[] = apiData ?? [];
   const { stored, setItemState } = useReviewState();
 
   const reviewStateMap = useMemo(() => {
@@ -33,10 +35,10 @@ export default function FreshnessPage() {
   }, [data, stored]);
 
   const counts = useMemo(() => ({
-    green: data.filter((d) => d.status === "green").length,
-    yellow: data.filter((d) => d.status === "yellow").length,
-    red: data.filter((d) => d.status === "red").length,
-  }), [data]);
+    green: summary ? summary.fresh : data.filter((d) => d.status === "green").length,
+    yellow: summary ? summary.drifting : data.filter((d) => d.status === "yellow").length,
+    red: summary ? summary.stale + summary.dead : data.filter((d) => d.status === "red").length,
+  }), [data, summary]);
 
   const needsReviewCount = useMemo(
     () => Object.values(reviewStateMap).filter((s) => s === "needs_review").length,
