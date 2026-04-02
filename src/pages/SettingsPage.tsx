@@ -34,7 +34,9 @@ export default function SettingsPage() {
     try {
       const { url } = await api.get<{ url: string }>("/api/v1/github/manage-url");
       window.open(url, "_blank", "noopener,noreferrer");
-    } catch {}
+    } catch {
+      return;
+    }
   };
 
   const handleDeleteRepo = async (repoId: string) => {
