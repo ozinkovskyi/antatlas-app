@@ -15,7 +15,7 @@ export function makeApiClient(getToken: () => Promise<string | null>) {
   async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const token = await getToken();
     const headers: Record<string, string> = {
-      "Content-Type": "application/json",
+      ...(options.body != null ? { "Content-Type": "application/json" } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
     if (options.headers) {
@@ -25,6 +25,9 @@ export function makeApiClient(getToken: () => Promise<string | null>) {
     if (!res.ok) {
       const body = await res.json().catch(() => ({})) as { error?: string; message?: string };
       throw new ApiError(res.status, body.error ?? "UNKNOWN", body.message ?? res.statusText);
+    }
+    if (res.status === 204 || res.headers.get("content-length") === "0") {
+      return undefined as T;
     }
     return res.json() as Promise<T>;
   }

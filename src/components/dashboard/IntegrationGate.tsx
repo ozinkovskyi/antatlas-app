@@ -48,6 +48,7 @@ export default function IntegrationGate({ children }: { children: React.ReactNod
       .then(() => {
         setStatus((s) => s ? { ...s, githubConnected: true } : s);
         queryClient.invalidateQueries({ queryKey: ["settings"] });
+        queryClient.invalidateQueries({ queryKey: ["repos"] });
       })
       .catch(() => {})
       .finally(() => setGithubLoading(false));

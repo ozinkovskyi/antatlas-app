@@ -3,7 +3,7 @@ import { useDensity, type Density } from "@/hooks/useDensity";
 import { useSettings } from "@/hooks/useSettings";
 import { useRepos, useDeleteRepo, useSyncRepo } from "@/hooks/useRepos";
 import { useApi } from "@/hooks/useApi";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 
 const densityOptions: { value: Density; label: string; description: string; lineCount: number; gap: string }[] = [
   { value: "compact",     label: "Compact",     description: "More rows visible",   lineCount: 5, gap: "gap-[3px]" },
@@ -14,12 +14,26 @@ const densityOptions: { value: Density; label: string; description: string; line
 export default function SettingsPage() {
   const { density, setDensity } = useDensity();
   const { data: settings } = useSettings();
-  const { data: repos } = useRepos();
   const deleteRepo = useDeleteRepo();
   const syncRepo = useSyncRepo();
   const api = useApi();
   const [syncing, setSyncing] = useState(false);
+  const [syncingRepos, setSyncingRepos] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [showSyncHint, setShowSyncHint] = useState(false);
+  const [isPolling, setIsPolling] = useState(false);
+  const syncStartedAt = useRef<Date | null>(null);
+
+  const { data: repos } = useRepos({ refetchInterval: isPolling ? 3000 : false });
+
+  // Stop polling once any repo has been synced after we triggered the job
+  useEffect(() => {
+    if (!isPolling || !repos) return;
+    const synced = repos.some(
+      (r) => r.lastSyncedAt && new Date(r.lastSyncedAt) > (syncStartedAt.current ?? new Date(0)),
+    );
+    if (synced) setIsPolling(false);
+  }, [repos, isPolling]);
 
   const handleSync = async () => {
     setSyncing(true);
@@ -34,8 +48,23 @@ export default function SettingsPage() {
     try {
       const { url } = await api.get<{ url: string }>("/api/v1/github/manage-url");
       window.open(url, "_blank", "noopener,noreferrer");
+      setShowSyncHint(true);
     } catch {
       return;
+    }
+  };
+
+  const handleSyncRepos = async () => {
+    setSyncingRepos(true);
+    try {
+      await api.post("/api/v1/github/sync-repos", {});
+      setShowSyncHint(false);
+      syncStartedAt.current = new Date();
+      setIsPolling(true);
+      // Safety timeout: stop polling after 90s regardless
+      setTimeout(() => setIsPolling(false), 90_000);
+    } finally {
+      setSyncingRepos(false);
     }
   };
 
@@ -110,6 +139,7 @@ export default function SettingsPage() {
             name="GitHub"
             connected={!!settings?.github.connected}
             detail={settings?.github.connected ? settings.github.accountLogin ?? "Connected" : "Not connected"}
+            href={settings?.github.connected && settings.github.accountLogin ? `https://github.com/${settings.github.accountLogin}` : undefined}
           />
           <IntegrationRow
             icon={
@@ -120,6 +150,7 @@ export default function SettingsPage() {
             name="Confluence"
             connected={!!settings?.confluence.connected}
             detail={settings?.confluence.connected ? settings.confluence.siteUrl ?? "Connected" : "Not connected"}
+            href={settings?.confluence.connected && settings.confluence.siteUrl ? `${settings.confluence.siteUrl}/wiki` : undefined}
           />
         </div>
       </section>
@@ -133,13 +164,29 @@ export default function SettingsPage() {
               {repos?.length ?? 0} repos tracked · changes take effect immediately
             </p>
           </div>
-          <button
-            onClick={handleManageRepos}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
-          >
-            <ExternalLink className="h-3 w-3" />
-            Manage access on GitHub
-          </button>
+          <div className="flex items-center gap-2">
+            {showSyncHint && (
+              <button
+                onClick={handleSyncRepos}
+                disabled={syncingRepos}
+                className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-accent-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
+              >
+                {syncingRepos ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3 w-3" />
+                )}
+                {syncingRepos ? "Syncing..." : "Done on GitHub? Sync now"}
+              </button>
+            )}
+            <button
+              onClick={handleManageRepos}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+            >
+              <ExternalLink className="h-3 w-3" />
+              Manage access on GitHub
+            </button>
+          </div>
         </div>
 
         {!repos || repos.length === 0 ? (
@@ -256,21 +303,37 @@ function IntegrationRow({
   name,
   detail,
   connected,
+  href,
 }: {
   icon: React.ReactNode;
   name: string;
   detail: string;
   connected: boolean;
+  href?: string;
 }) {
+  const iconBox = (
+    <div className="flex h-8 w-8 items-center justify-center rounded-md bg-muted text-foreground">
+      {icon}
+    </div>
+  );
+
   return (
     <div className="flex items-center justify-between px-4 py-3">
       <div className="flex items-center gap-3">
-        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-muted text-foreground">
-          {icon}
-        </div>
+        {href ? (
+          <a href={href} target="_blank" rel="noopener noreferrer" className="hover:opacity-70 transition-opacity">
+            {iconBox}
+          </a>
+        ) : iconBox}
         <div>
           <div className="text-sm font-medium text-foreground">{name}</div>
-          <div className="text-xs text-muted-foreground">{detail}</div>
+          <div className="text-xs text-muted-foreground">
+            {href ? (
+              <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                {detail}
+              </a>
+            ) : detail}
+          </div>
         </div>
       </div>
       {connected ? (

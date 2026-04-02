@@ -12,11 +12,12 @@ export interface Repo {
   updatedAt: string;
 }
 
-export function useRepos() {
+export function useRepos(options?: { refetchInterval?: number | false }) {
   const api = useApi();
   return useQuery({
     queryKey: ["repos"],
     queryFn: () => api.get<{ repos: Repo[] }>("/api/v1/repos").then((r) => r.repos),
+    refetchInterval: options?.refetchInterval,
   });
 }
 
