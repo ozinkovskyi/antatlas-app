@@ -1,6 +1,7 @@
-import { Check, RefreshCw, Users, Github, X } from "lucide-react";
+import { Check, RefreshCw, Users, Github, X, Trash2, ExternalLink, RotateCcw, Loader2 } from "lucide-react";
 import { useDensity, type Density } from "@/hooks/useDensity";
 import { useSettings } from "@/hooks/useSettings";
+import { useRepos, useDeleteRepo, useSyncRepo } from "@/hooks/useRepos";
 import { useApi } from "@/hooks/useApi";
 import { useState } from "react";
 
@@ -13,8 +14,12 @@ const densityOptions: { value: Density; label: string; description: string; line
 export default function SettingsPage() {
   const { density, setDensity } = useDensity();
   const { data: settings } = useSettings();
+  const { data: repos } = useRepos();
+  const deleteRepo = useDeleteRepo();
+  const syncRepo = useSyncRepo();
   const api = useApi();
   const [syncing, setSyncing] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const handleSync = async () => {
     setSyncing(true);
@@ -23,6 +28,18 @@ export default function SettingsPage() {
     } finally {
       setSyncing(false);
     }
+  };
+
+  const handleManageRepos = async () => {
+    try {
+      const { url } = await api.get<{ url: string }>("/api/v1/github/manage-url");
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch {}
+  };
+
+  const handleDeleteRepo = async (repoId: string) => {
+    await deleteRepo.mutateAsync(repoId);
+    setConfirmDeleteId(null);
   };
 
   return (
@@ -103,6 +120,90 @@ export default function SettingsPage() {
             detail={settings?.confluence.connected ? settings.confluence.siteUrl ?? "Connected" : "Not connected"}
           />
         </div>
+      </section>
+
+      {/* Repositories */}
+      <section className="rounded-lg border border-border bg-card">
+        <div className="border-b border-border px-4 py-3 flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Repositories</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {repos?.length ?? 0} repos tracked · changes take effect immediately
+            </p>
+          </div>
+          <button
+            onClick={handleManageRepos}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+          >
+            <ExternalLink className="h-3 w-3" />
+            Manage access on GitHub
+          </button>
+        </div>
+
+        {!repos || repos.length === 0 ? (
+          <div className="px-4 py-6 text-center text-sm text-muted-foreground">
+            No repositories indexed yet.
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {repos.map((repo) => (
+              <div key={repo.id} className="flex items-center justify-between px-4 py-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <Github className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-foreground truncate">{repo.fullName}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {repo.fileCount.toLocaleString()} files
+                      {repo.language ? ` · ${repo.language}` : ""}
+                      {repo.lastSyncedAt
+                        ? ` · synced ${new Date(repo.lastSyncedAt).toLocaleDateString()}`
+                        : " · never synced"}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 ml-4">
+                  {confirmDeleteId === repo.id ? (
+                    <>
+                      <span className="text-xs text-muted-foreground">Remove and delete all data?</span>
+                      <button
+                        onClick={() => handleDeleteRepo(repo.id)}
+                        disabled={deleteRepo.isPending}
+                        className="rounded-md bg-destructive px-2 py-1 text-xs font-medium text-destructive-foreground hover:opacity-90 disabled:opacity-50"
+                      >
+                        {deleteRepo.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : "Yes, remove"}
+                      </button>
+                      <button
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded-md border border-border px-2 py-1 text-xs font-medium text-foreground hover:bg-muted"
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => syncRepo.mutate(repo.id)}
+                        disabled={syncRepo.isPending && syncRepo.variables === repo.id}
+                        title="Re-sync this repo"
+                        className="rounded-md border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
+                      >
+                        <RotateCcw className={`h-3.5 w-3.5 ${syncRepo.isPending && syncRepo.variables === repo.id ? "animate-spin" : ""}`} />
+                      </button>
+                      <button
+                        onClick={() => setConfirmDeleteId(repo.id)}
+                        title="Remove repository"
+                        className="rounded-md border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Sync */}

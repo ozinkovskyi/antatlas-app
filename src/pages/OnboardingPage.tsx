@@ -55,8 +55,12 @@ export default function OnboardingPage() {
       api.get<{ connected: boolean }>("/api/v1/github/status"),
       api.get<{ connected: boolean }>("/api/v1/confluence/status"),
     ]).then(([github, confluence]) => {
-      if (github.status === "fulfilled" && github.value.connected) setGithubConnected(true);
-      if (confluence.status === "fulfilled" && confluence.value.connected) setConfluenceConnected(true);
+      const gh = github.status === "fulfilled" && github.value.connected;
+      const cf = confluence.status === "fulfilled" && confluence.value.connected;
+      if (gh) setGithubConnected(true);
+      if (cf) setConfluenceConnected(true);
+      // Already fully connected — skip onboarding
+      if (gh && cf) navigate("/dashboard", { replace: true });
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

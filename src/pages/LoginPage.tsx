@@ -22,7 +22,7 @@ export default function LoginPage() {
       if (result.status === "complete") {
         await setActive({ session: result.createdSessionId });
         await new Promise((r) => setTimeout(r, 100));
-        navigate("/onboarding");
+        navigate("/dashboard");
       } else if (result.status === "needs_second_factor") {
         await signIn.prepareSecondFactor({ strategy: "email_code" });
         setStep("otp");
@@ -47,7 +47,7 @@ export default function LoginPage() {
       if (result.status === "complete") {
         await setActive({ session: result.createdSessionId });
         await new Promise((r) => setTimeout(r, 100));
-        navigate("/onboarding");
+        navigate("/dashboard");
       } else {
         setError(`Unexpected status: ${result.status}`);
       }

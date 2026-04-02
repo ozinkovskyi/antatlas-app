@@ -19,7 +19,7 @@ const queryClient = new QueryClient();
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isLoaded } = useAuth();
-  if (!isLoaded) return null; // Wait for Clerk to initialize before redirecting
+  if (!isLoaded) return null;
   return (
     <>
       <SignedIn>{children}</SignedIn>
@@ -30,6 +30,12 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   );
 }
 
+function RootRedirect() {
+  const { isLoaded, isSignedIn } = useAuth();
+  if (!isLoaded) return null;
+  return <Navigate to={isSignedIn ? "/dashboard" : "/auth/login"} replace />;
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
@@ -37,7 +43,7 @@ const App = () => (
       <BrowserRouter>
         <Routes>
           {/* Root redirect */}
-          <Route path="/" element={<Navigate to="/auth/login" replace />} />
+          <Route path="/" element={<RootRedirect />} />
 
           {/* Auth */}
           <Route path="/auth" element={<AuthLayout />}>
