@@ -139,7 +139,13 @@ export default function SettingsPage() {
             name="GitHub"
             connected={!!settings?.github.connected}
             detail={settings?.github.connected ? settings.github.accountLogin ?? "Connected" : "Not connected"}
-            href={settings?.github.connected && settings.github.accountLogin ? `https://github.com/${settings.github.accountLogin}` : undefined}
+            href={settings?.github.connected
+              ? settings.github.accountLogin
+                ? `https://github.com/${settings.github.accountLogin}`
+                : settings.github.installationId
+                  ? `https://github.com/settings/installations/${settings.github.installationId}`
+                  : undefined
+              : undefined}
           />
           <IntegrationRow
             icon={
@@ -198,9 +204,13 @@ export default function SettingsPage() {
             {repos.map((repo) => (
               <div key={repo.id} className="flex items-center justify-between px-4 py-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <Github className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <a href={`https://github.com/${repo.fullName}`} target="_blank" rel="noopener noreferrer" className="hover:opacity-70 transition-opacity shrink-0">
+                    <Github className="h-4 w-4 text-muted-foreground" />
+                  </a>
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-foreground truncate">{repo.fullName}</div>
+                    <a href={`https://github.com/${repo.fullName}`} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-foreground truncate hover:underline">
+                      {repo.fullName}
+                    </a>
                     <div className="text-xs text-muted-foreground">
                       {repo.fileCount.toLocaleString()} files
                       {repo.language ? ` · ${repo.language}` : ""}
