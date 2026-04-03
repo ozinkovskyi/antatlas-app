@@ -1,8 +1,12 @@
-import { Check, RefreshCw, Users, Github, X, Trash2, ExternalLink, RotateCcw, Loader2 } from "lucide-react";
+import { Check, RefreshCw, Users, Github, X, Trash2, ExternalLink, Loader2, Search, ChevronDown } from "lucide-react";
 import { useDensity, type Density } from "@/hooks/useDensity";
 import { useSettings } from "@/hooks/useSettings";
-import { useRepos, useDeleteRepo, useSyncRepo } from "@/hooks/useRepos";
+import { useRepos, useDeleteRepo } from "@/hooks/useRepos";
+import { useSyncStatus } from "@/hooks/useSyncStatus";
 import { useApi } from "@/hooks/useApi";
+import { useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
+import { CircularProgress } from "@/components/ui/circular-progress";
 import { useState, useEffect, useRef } from "react";
 
 const densityOptions: { value: Density; label: string; description: string; lineCount: number; gap: string }[] = [
@@ -15,30 +19,64 @@ export default function SettingsPage() {
   const { density, setDensity } = useDensity();
   const { data: settings } = useSettings();
   const deleteRepo = useDeleteRepo();
-  const syncRepo = useSyncRepo();
   const api = useApi();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
   const [syncing, setSyncing] = useState(false);
   const [syncingRepos, setSyncingRepos] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [showSyncHint, setShowSyncHint] = useState(false);
-  const [isPolling, setIsPolling] = useState(false);
-  const syncStartedAt = useRef<Date | null>(null);
+  const [repoSearch, setRepoSearch] = useState("");
+  const [reposExpanded, setReposExpanded] = useState(false);
+  const REPO_COLLAPSE_THRESHOLD = 8;
 
-  const { data: repos } = useRepos({ refetchInterval: isPolling ? 3000 : false });
+  const { data: syncJobs, hasActiveOrgSync, getRepoSync } = useSyncStatus();
+  const lastSyncedAt = syncJobs?.find((j) => j.status === "done" && j.scope === "org")?.completedAt ?? null;
+  const activeOrgSync = syncJobs?.find((j) => j.scope === "org" && j.status === "active") ?? null;
+  const { data: repos } = useRepos({ refetchInterval: hasActiveOrgSync ? 3000 : false });
 
-  // Stop polling once any repo has been synced after we triggered the job
+  // Track previously notified job IDs to avoid duplicate toasts
+  const notifiedJobs = useRef(new Set<string>());
+  const syncJobsInitialized = useRef(false);
+
+  // Toast on job completion/failure
   useEffect(() => {
-    if (!isPolling || !repos) return;
-    const synced = repos.some(
-      (r) => r.lastSyncedAt && new Date(r.lastSyncedAt) > (syncStartedAt.current ?? new Date(0)),
-    );
-    if (synced) setIsPolling(false);
-  }, [repos, isPolling]);
+    if (!syncJobs) return;
+
+    // Pre-seed on first load so we don't toast for already-completed jobs
+    if (!syncJobsInitialized.current) {
+      syncJobsInitialized.current = true;
+      for (const job of syncJobs) {
+        if (job.status === "done" || job.status === "failed") {
+          notifiedJobs.current.add(job.id);
+        }
+      }
+      return;
+    }
+
+    for (const job of syncJobs) {
+      if (job.status === "done" && !notifiedJobs.current.has(job.id)) {
+        notifiedJobs.current.add(job.id);
+        toast({ title: "Sync complete", description: job.scope === "org" ? "All repos synced" : "Repo synced" });
+        queryClient.invalidateQueries({ queryKey: ["repos"] });
+      }
+      if (job.status === "failed" && !notifiedJobs.current.has(job.id)) {
+        notifiedJobs.current.add(job.id);
+        toast({ title: "Sync failed", description: job.error ?? "An error occurred", variant: "destructive" });
+      }
+    }
+  }, [syncJobs, toast, queryClient]);
 
   const handleSync = async () => {
     setSyncing(true);
     try {
       await api.post("/api/v1/sync", {});
+      queryClient.invalidateQueries({ queryKey: ["sync-status"] });
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      if (status === 409) {
+        toast({ title: "Sync already in progress" });
+      }
     } finally {
       setSyncing(false);
     }
@@ -57,14 +95,30 @@ export default function SettingsPage() {
   const handleSyncRepos = async () => {
     setSyncingRepos(true);
     try {
-      await api.post("/api/v1/github/sync-repos", {});
+      const res = await api.post<{ queued: boolean }>("/api/v1/github/sync-repos", {});
       setShowSyncHint(false);
-      syncStartedAt.current = new Date();
-      setIsPolling(true);
-      // Safety timeout: stop polling after 90s regardless
-      setTimeout(() => setIsPolling(false), 90_000);
+      if (res.queued) {
+        queryClient.invalidateQueries({ queryKey: ["sync-status"] });
+      }
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      if (status === 409) {
+        toast({ title: "Sync already in progress" });
+      }
     } finally {
       setSyncingRepos(false);
+    }
+  };
+
+  const handleSyncRepo = async (repoId: string) => {
+    try {
+      await api.post(`/api/v1/repos/${repoId}/sync`, {});
+      queryClient.invalidateQueries({ queryKey: ["sync-status"] });
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      if (status === 409) {
+        toast({ title: "Sync already in progress for this repo" });
+      }
     }
   };
 
@@ -72,6 +126,9 @@ export default function SettingsPage() {
     await deleteRepo.mutateAsync(repoId);
     setConfirmDeleteId(null);
   };
+
+  // Get org-wide sync progress for the header indicator
+  const activeOrgJob = syncJobs?.find((j) => j.scope === "org" && j.status === "active");
 
   return (
     <div className="max-w-2xl space-y-5">
@@ -171,10 +228,16 @@ export default function SettingsPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
+            {activeOrgJob && (
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <CircularProgress progress={activeOrgJob.progress} size={14} strokeWidth={2} className="text-accent" />
+                Syncing {activeOrgJob.progress}%
+              </span>
+            )}
             {showSyncHint && (
               <button
                 onClick={handleSyncRepos}
-                disabled={syncingRepos}
+                disabled={syncingRepos || hasActiveOrgSync}
                 className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-accent-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
               >
                 {syncingRepos ? (
@@ -195,74 +258,119 @@ export default function SettingsPage() {
           </div>
         </div>
 
+        {repos && repos.length > REPO_COLLAPSE_THRESHOLD && (
+          <div className="px-4 py-2 border-b border-border">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <input
+                type="text"
+                placeholder="Search repositories..."
+                value={repoSearch}
+                onChange={(e) => setRepoSearch(e.target.value)}
+                className="w-full rounded-md border border-border bg-background pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-accent"
+              />
+            </div>
+          </div>
+        )}
+
         {!repos || repos.length === 0 ? (
           <div className="px-4 py-6 text-center text-sm text-muted-foreground">
             No repositories indexed yet.
           </div>
-        ) : (
-          <div className="divide-y divide-border">
-            {repos.map((repo) => (
-              <div key={repo.id} className="flex items-center justify-between px-4 py-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <a href={`https://github.com/${repo.fullName}`} target="_blank" rel="noopener noreferrer" className="hover:opacity-70 transition-opacity shrink-0">
-                    <Github className="h-4 w-4 text-muted-foreground" />
-                  </a>
-                  <div className="min-w-0">
-                    <a href={`https://github.com/${repo.fullName}`} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-foreground truncate hover:underline">
-                      {repo.fullName}
+        ) : (() => {
+          const filtered = repoSearch
+            ? repos.filter((r) => r.fullName.toLowerCase().includes(repoSearch.toLowerCase()))
+            : repos;
+          const showCollapse = !repoSearch && repos.length > REPO_COLLAPSE_THRESHOLD;
+          const visible = showCollapse && !reposExpanded ? filtered.slice(0, REPO_COLLAPSE_THRESHOLD) : filtered;
+
+          return (
+            <>
+            <div className="divide-y divide-border">
+            {visible.map((repo) => {
+              const repoSync = getRepoSync(repo.id);
+              const isSyncing = !!repoSync || hasActiveOrgSync;
+
+              return (
+                <div key={repo.id} className="flex items-center justify-between px-4 py-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <a href={`https://github.com/${repo.fullName}`} target="_blank" rel="noopener noreferrer" className="hover:opacity-70 transition-opacity shrink-0">
+                      <Github className="h-4 w-4 text-muted-foreground" />
                     </a>
-                    <div className="text-xs text-muted-foreground">
-                      {repo.fileCount.toLocaleString()} files
-                      {repo.language ? ` · ${repo.language}` : ""}
-                      {repo.lastSyncedAt
-                        ? ` · synced ${new Date(repo.lastSyncedAt).toLocaleDateString()}`
-                        : " · never synced"}
+                    <div className="min-w-0">
+                      <a href={`https://github.com/${repo.fullName}`} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-foreground truncate hover:underline">
+                        {repo.fullName}
+                      </a>
+                      <div className="text-xs text-muted-foreground">
+                        {repo.fileCount.toLocaleString()} files
+                        {repo.language ? ` · ${repo.language}` : ""}
+                        {repo.lastSyncedAt
+                          ? ` · synced ${new Date(repo.lastSyncedAt).toLocaleString()}`
+                          : " · never synced"}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-2 shrink-0 ml-4">
-                  {confirmDeleteId === repo.id ? (
-                    <>
-                      <span className="text-xs text-muted-foreground">Remove and delete all data?</span>
-                      <button
-                        onClick={() => handleDeleteRepo(repo.id)}
-                        disabled={deleteRepo.isPending}
-                        className="rounded-md bg-destructive px-2 py-1 text-xs font-medium text-destructive-foreground hover:opacity-90 disabled:opacity-50"
-                      >
-                        {deleteRepo.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : "Yes, remove"}
-                      </button>
-                      <button
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="rounded-md border border-border px-2 py-1 text-xs font-medium text-foreground hover:bg-muted"
-                      >
-                        Cancel
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        onClick={() => syncRepo.mutate(repo.id)}
-                        disabled={syncRepo.isPending && syncRepo.variables === repo.id}
-                        title="Re-sync this repo"
-                        className="rounded-md border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
-                      >
-                        <RotateCcw className={`h-3.5 w-3.5 ${syncRepo.isPending && syncRepo.variables === repo.id ? "animate-spin" : ""}`} />
-                      </button>
-                      <button
-                        onClick={() => setConfirmDeleteId(repo.id)}
-                        title="Remove repository"
-                        className="rounded-md border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </>
-                  )}
+                  <div className="flex items-center gap-2 shrink-0 ml-4">
+                    {confirmDeleteId === repo.id ? (
+                      <>
+                        <span className="text-xs text-muted-foreground">Remove and delete all data?</span>
+                        <button
+                          onClick={() => handleDeleteRepo(repo.id)}
+                          disabled={deleteRepo.isPending}
+                          className="rounded-md bg-destructive px-2 py-1 text-xs font-medium text-destructive-foreground hover:opacity-90 disabled:opacity-50"
+                        >
+                          {deleteRepo.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : "Yes, remove"}
+                        </button>
+                        <button
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-md border border-border px-2 py-1 text-xs font-medium text-foreground hover:bg-muted"
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => handleSyncRepo(repo.id)}
+                          disabled={isSyncing}
+                          title={isSyncing ? "Sync in progress" : "Re-sync this repo"}
+                          className="rounded-md border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
+                        >
+                          {repoSync ? (
+                            <CircularProgress progress={repoSync.progress} size={14} strokeWidth={2} className="text-accent" />
+                          ) : (
+                            <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? "animate-spin" : ""}`} />
+                          )}
+                        </button>
+                        <button
+                          onClick={() => setConfirmDeleteId(repo.id)}
+                          title="Remove repository"
+                          className="rounded-md border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
-        )}
+          {showCollapse && (
+            <button
+              onClick={() => setReposExpanded(!reposExpanded)}
+              className="flex w-full items-center justify-center gap-1.5 py-2.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+            >
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${reposExpanded ? "rotate-180" : ""}`} />
+              {reposExpanded
+                ? "Show less"
+                : `Show ${repos.length - REPO_COLLAPSE_THRESHOLD} more`}
+            </button>
+          )}
+          </>
+        );
+        })()}
       </section>
 
       {/* Sync */}
@@ -275,20 +383,34 @@ export default function SettingsPage() {
             <div>
               <div className="text-sm text-foreground">Last synced</div>
               <div className="text-xs text-muted-foreground">
-                {settings?.confluence.lastSyncedAt
-                  ? new Date(settings.confluence.lastSyncedAt).toLocaleString()
+                {lastSyncedAt
+                  ? new Date(lastSyncedAt).toLocaleString()
                   : "Never"}
               </div>
             </div>
             <button
               onClick={handleSync}
-              disabled={syncing}
+              disabled={syncing || hasActiveOrgSync}
               className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted transition-colors active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-              {syncing ? "Syncing..." : "Re-sync now"}
+              <RefreshCw className={`h-3.5 w-3.5 ${syncing || hasActiveOrgSync ? "animate-spin" : ""}`} />
+              {syncing || hasActiveOrgSync ? "Syncing..." : "Re-sync now"}
             </button>
           </div>
+          {activeOrgSync && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>Syncing repositories…</span>
+                <span>{activeOrgSync.progress}%</span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out"
+                  style={{ width: `${activeOrgSync.progress}%` }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useUser, useClerk } from "@clerk/clerk-react";
 import { TriumphIncMark } from "@/components/brand/TriumphIncMark";
 import ThemeToggle from "@/components/ThemeToggle";
+import { useMe } from "@/hooks/useMe";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,6 +17,7 @@ export default function TopBar() {
   const navigate = useNavigate();
   const { user } = useUser();
   const { signOut } = useClerk();
+  const { data: me } = useMe();
 
   const initials = user
     ? (user.firstName?.[0] ?? "") + (user.lastName?.[0] ?? user.primaryEmailAddress?.emailAddress[0] ?? "")
@@ -30,7 +32,7 @@ export default function TopBar() {
     <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4">
       <div className="flex min-w-0 items-center gap-2">
         <TriumphIncMark className="size-7" />
-        <span className="truncate text-sm font-semibold tracking-tight text-foreground">Triumph Inc.</span>
+        <span className="truncate text-sm font-semibold tracking-tight text-foreground">{me?.org.name ?? "—"}</span>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <ThemeToggle />
