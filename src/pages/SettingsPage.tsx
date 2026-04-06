@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { CircularProgress } from "@/components/ui/circular-progress";
 import { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 
 const densityOptions: { value: Density; label: string; description: string; lineCount: number; gap: string }[] = [
   { value: "compact",     label: "Compact",     description: "More rows visible",   lineCount: 5, gap: "gap-[3px]" },
@@ -34,6 +35,23 @@ export default function SettingsPage() {
   const lastSyncedAt = syncJobs?.find((j) => j.status === "done" && j.scope === "org")?.completedAt ?? null;
   const activeOrgSync = syncJobs?.find((j) => j.scope === "org" && j.status === "active") ?? null;
   const { data: repos } = useRepos({ refetchInterval: hasActiveOrgSync ? 3000 : false });
+
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Toast on GitHub/Confluence reconnect redirect
+  useEffect(() => {
+    if (searchParams.get("github_reconnected") === "true") {
+      toast({ title: "GitHub reconnected", description: "Installation updated successfully." });
+      setSearchParams((p) => { p.delete("github_reconnected"); return p; }, { replace: true });
+      queryClient.invalidateQueries({ queryKey: ["settings"] });
+    }
+    if (searchParams.get("confluence_reconnected") === "true") {
+      toast({ title: "Confluence reconnected", description: "Spaces will sync shortly." });
+      setSearchParams((p) => { p.delete("confluence_reconnected"); return p; }, { replace: true });
+      queryClient.invalidateQueries({ queryKey: ["settings"] });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Track previously notified job IDs to avoid duplicate toasts
   const notifiedJobs = useRef(new Set<string>());
@@ -191,9 +209,7 @@ export default function SettingsPage() {
           <h2 className="text-sm font-semibold text-foreground">Connected integrations</h2>
         </div>
         <div className="divide-y divide-border">
-          <IntegrationRow
-            icon={<Github className="h-4 w-4" />}
-            name="GitHub"
+          <GitHubIntegrationRow
             connected={!!settings?.github.connected}
             detail={settings?.github.connected ? settings.github.accountLogin ?? "Connected" : "Not connected"}
             href={settings?.github.connected
@@ -204,13 +220,7 @@ export default function SettingsPage() {
                   : undefined
               : undefined}
           />
-          <IntegrationRow
-            icon={
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 2L2 7v10l10 5 10-5V7L12 2zm0 2.18L19.27 7.5 12 10.82 4.73 7.5 12 4.18zM4 8.82l7 3.5V19l-7-3.5V8.82zm9 10.18v-6.68l7-3.5V15.5l-7 3.5z" />
-              </svg>
-            }
-            name="Confluence"
+          <ConfluenceIntegrationRow
             connected={!!settings?.confluence.connected}
             detail={settings?.confluence.connected ? settings.confluence.siteUrl ?? "Connected" : "Not connected"}
             href={settings?.confluence.connected && settings.confluence.siteUrl ? `${settings.confluence.siteUrl}/wiki` : undefined}
@@ -430,22 +440,35 @@ export default function SettingsPage() {
   );
 }
 
-function IntegrationRow({
-  icon,
-  name,
-  detail,
+function ConfluenceIntegrationRow({
   connected,
+  detail,
   href,
 }: {
-  icon: React.ReactNode;
-  name: string;
-  detail: string;
   connected: boolean;
+  detail: string;
   href?: string;
 }) {
+  const api = useApi();
+  const { toast } = useToast();
+  const [reconnecting, setReconnecting] = useState(false);
+
+  const handleReconnect = async () => {
+    setReconnecting(true);
+    try {
+      const { url } = await api.get<{ url: string }>("/api/v1/confluence/auth-url");
+      window.location.href = url;
+    } catch {
+      toast({ title: "Failed to get Confluence auth URL", variant: "destructive" });
+      setReconnecting(false);
+    }
+  };
+
   const iconBox = (
     <div className="flex h-8 w-8 items-center justify-center rounded-md bg-muted text-foreground">
-      {icon}
+      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 2L2 7v10l10 5 10-5V7L12 2zm0 2.18L19.27 7.5 12 10.82 4.73 7.5 12 4.18zM4 8.82l7 3.5V19l-7-3.5V8.82zm9 10.18v-6.68l7-3.5V15.5l-7 3.5z" />
+      </svg>
     </div>
   );
 
@@ -458,27 +481,112 @@ function IntegrationRow({
           </a>
         ) : iconBox}
         <div>
-          <div className="text-sm font-medium text-foreground">{name}</div>
+          <div className="text-sm font-medium text-foreground">Confluence</div>
           <div className="text-xs text-muted-foreground">
             {href ? (
-              <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">
-                {detail}
-              </a>
+              <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">{detail}</a>
             ) : detail}
           </div>
         </div>
       </div>
-      {connected ? (
-        <div className="flex items-center gap-1.5 text-xs font-medium text-success">
-          <Check className="h-3.5 w-3.5" />
-          Connected
-        </div>
-      ) : (
-        <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <X className="h-3.5 w-3.5" />
-          Not connected
-        </div>
-      )}
+      <div className="flex items-center gap-2">
+        {connected && (
+          <button
+            onClick={handleReconnect}
+            disabled={reconnecting}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+          >
+            {reconnecting ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+            Reconnect
+          </button>
+        )}
+        {connected ? (
+          <div className="flex items-center gap-1.5 text-xs font-medium text-success">
+            <Check className="h-3.5 w-3.5" />
+            Connected
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <X className="h-3.5 w-3.5" />
+            Not connected
+          </div>
+        )}
+      </div>
     </div>
   );
 }
+
+function GitHubIntegrationRow({
+  connected,
+  detail,
+  href,
+}: {
+  connected: boolean;
+  detail: string;
+  href?: string;
+}) {
+  const api = useApi();
+  const { toast } = useToast();
+  const [reconnecting, setReconnecting] = useState(false);
+
+  const handleReconnect = async () => {
+    setReconnecting(true);
+    try {
+      const { url } = await api.get<{ url: string }>("/api/v1/github/install-url");
+      window.location.href = url;
+    } catch {
+      toast({ title: "Failed to get GitHub install URL", variant: "destructive" });
+      setReconnecting(false);
+    }
+  };
+
+  const iconBox = (
+    <div className="flex h-8 w-8 items-center justify-center rounded-md bg-muted text-foreground">
+      <Github className="h-4 w-4" />
+    </div>
+  );
+
+  return (
+    <div className="flex items-center justify-between px-4 py-3">
+      <div className="flex items-center gap-3">
+        {href ? (
+          <a href={href} target="_blank" rel="noopener noreferrer" className="hover:opacity-70 transition-opacity">
+            {iconBox}
+          </a>
+        ) : iconBox}
+        <div>
+          <div className="text-sm font-medium text-foreground">GitHub</div>
+          <div className="text-xs text-muted-foreground">
+            {href ? (
+              <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">{detail}</a>
+            ) : detail}
+          </div>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        {connected && (
+          <button
+            onClick={handleReconnect}
+            disabled={reconnecting}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+          >
+            {reconnecting ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+            Reconnect
+          </button>
+        )}
+        {connected ? (
+          <div className="flex items-center gap-1.5 text-xs font-medium text-success">
+            <Check className="h-3.5 w-3.5" />
+            Connected
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <X className="h-3.5 w-3.5" />
+            Not connected
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+

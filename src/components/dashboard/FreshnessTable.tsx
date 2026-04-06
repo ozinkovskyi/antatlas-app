@@ -9,7 +9,7 @@ import {
   type FilterFn,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowUpDown, ArrowUp, ArrowDown, Search, Pencil, ListFilter, X, Check, Minus, ChevronDown } from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown, Search, Pencil, ListFilter, X, Check, Minus, ChevronDown, BookOpen } from "lucide-react";
 import type { FreshnessItem } from "@/data/types";
 import { teamsForFreshnessItem } from "@/data/teamOwners";
 import { summarizeImpact, commitTypeColor, computePriority, PRIORITY_CONFIG } from "@/lib/freshness";
@@ -21,6 +21,7 @@ const STATUS_DOT_STYLE = {
   red: "bg-destructive shadow-[0_0_6px_hsl(var(--destructive)/0.4)]",
   yellow: "bg-warning",
   green: "bg-success",
+  no_doc: "bg-muted-foreground/30",
 } as const;
 
 const freshnessGlobalFilterFn: FilterFn<FreshnessItem> = (row, _columnId, filterValue) => {
@@ -54,6 +55,7 @@ function chipFilterLabel(filterKey: string): string {
 interface FreshnessTableMeta {
   reviewState: Record<string, ReviewState>;
   onReviewStateChange: (id: string, state: ReviewState) => void;
+  onGenerate: (item: FreshnessItem) => void;
 }
 
 function nextPrimaryReviewState(current: ReviewState): ReviewState {
@@ -64,10 +66,12 @@ function ReviewActions({
   item,
   state,
   onChange,
+  onGenerate,
 }: {
   item: FreshnessItem;
   state: ReviewState;
   onChange: (next: ReviewState) => void;
+  onGenerate: (item: FreshnessItem) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -87,6 +91,20 @@ function ReviewActions({
       document.removeEventListener("keydown", handleKey);
     };
   }, [menuOpen]);
+
+  if (item.status === "no_doc") {
+    return (
+      <div className="flex items-center" onClick={(e) => e.stopPropagation()}>
+        <button
+          onClick={() => onGenerate(item)}
+          className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-2xs font-medium text-muted-foreground hover:border-accent/40 hover:text-accent hover:bg-accent/5 transition-colors"
+        >
+          <BookOpen className="h-3 w-3" />
+          Generate doc
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
@@ -135,17 +153,19 @@ function ReviewActions({
         )}
       </div>
 
-      <div className="flex items-center opacity-0 group-hover/row:opacity-100 transition-opacity duration-150">
-        <a
-          href={`${item.confluenceUrl}#action=edit`}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Edit doc"
-          className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent/10 hover:text-accent transition-colors"
-        >
-          <Pencil className="h-3 w-3" />
-        </a>
-      </div>
+      {item.confluenceUrl && (
+        <div className="flex items-center opacity-0 group-hover/row:opacity-100 transition-opacity duration-150">
+          <a
+            href={`${item.confluenceUrl}#action=edit`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Edit doc"
+            className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent/10 hover:text-accent transition-colors"
+          >
+            <Pencil className="h-3 w-3" />
+          </a>
+        </div>
+      )}
     </div>
   );
 }
@@ -265,9 +285,10 @@ interface FreshnessTableProps {
   onRowClick: (item: FreshnessItem) => void;
   reviewState: Record<string, ReviewState>;
   onReviewStateChange: (id: string, state: ReviewState) => void;
+  onGenerate: (item: FreshnessItem) => void;
 }
 
-export default function FreshnessTable({ data, onRowClick, reviewState, onReviewStateChange }: FreshnessTableProps) {
+export default function FreshnessTable({ data, onRowClick, reviewState, onReviewStateChange, onGenerate }: FreshnessTableProps) {
   const [sorting, setSorting] = useState<SortingState>([{ id: "status", desc: true }]);
   const [globalFilter, setGlobalFilter] = useState("");
 
@@ -381,6 +402,16 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
         header: "Priority",
         cell: (info) => {
           const status = info.getValue();
+
+          if (status === "no_doc") {
+            return (
+              <span className="inline-flex items-center gap-1.5">
+                <span className={`h-2 w-2 rounded-full ${STATUS_DOT_STYLE.no_doc}`} />
+                <span className="text-xs text-muted-foreground">No doc</span>
+              </span>
+            );
+          }
+
           const { level } = computePriority(info.row.original);
 
           if (status === "green") {
@@ -521,6 +552,7 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
               item={item}
               state={state}
               onChange={(next) => meta.onReviewStateChange(item.id, next)}
+              onGenerate={meta.onGenerate}
             />
           );
         },
@@ -533,7 +565,8 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
   const tableMeta = useMemo<FreshnessTableMeta>(() => ({
     reviewState,
     onReviewStateChange,
-  }), [reviewState, onReviewStateChange]);
+    onGenerate,
+  }), [reviewState, onReviewStateChange, onGenerate]);
 
   const table = useReactTable({
     data: filteredData,
@@ -958,7 +991,7 @@ function ReviewPopover({
 // ── Helpers ──────────────────────────────────────────────────────────
 
 function formatRelative(dateStr: string): string {
-  const now = new Date("2026-03-24");
+  const now = new Date();
   const date = new Date(dateStr);
   const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
   if (diffDays === 0) return "Today";

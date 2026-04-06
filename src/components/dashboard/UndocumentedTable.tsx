@@ -1,0 +1,191 @@
+import { useMemo, useState } from "react";
+import { BookOpen, Loader2, CheckCircle2, AlertCircle, Clock, Search, RefreshCw } from "lucide-react";
+import type { UndocumentedService } from "@/hooks/useFreshness";
+import type { DocGeneration } from "@/hooks/useDocs";
+
+interface UndocumentedTableProps {
+  services: UndocumentedService[];
+  generations: DocGeneration[];
+  onGenerate: (service: UndocumentedService) => void;
+  onRetry: (service: UndocumentedService) => void;
+}
+
+type GenStatus = "idle" | "pending" | "generating" | "created" | "failed" | "skipped";
+
+function getGenStatus(service: UndocumentedService, generations: DocGeneration[]): { status: GenStatus; gen?: DocGeneration } {
+  // Match by serviceNodeId or by title pattern
+  const gen = generations.find(
+    (g) =>
+      (g.serviceNodeId && g.serviceNodeId === service.serviceNodeId) ||
+      g.title.startsWith(service.name),
+  );
+  if (!gen) return { status: "idle" };
+  return { status: gen.status as GenStatus, gen };
+}
+
+const STATUS_BADGE: Record<GenStatus, { icon: React.ReactNode; label: string; className: string } | null> = {
+  idle: null,
+  pending: { icon: <Clock className="h-3 w-3" />, label: "Queued", className: "text-muted-foreground bg-muted" },
+  generating: { icon: <Loader2 className="h-3 w-3 animate-spin" />, label: "Generating…", className: "text-accent bg-accent/10" },
+  created: { icon: <CheckCircle2 className="h-3 w-3" />, label: "Created", className: "text-success bg-success/10" },
+  failed: { icon: <AlertCircle className="h-3 w-3" />, label: "Failed", className: "text-destructive bg-destructive/10" },
+  skipped: { icon: <CheckCircle2 className="h-3 w-3" />, label: "Skipped", className: "text-muted-foreground bg-muted" },
+};
+
+const LANGUAGE_COLORS: Record<string, string> = {
+  TypeScript: "bg-blue-500",
+  JavaScript: "bg-yellow-400",
+  Go: "bg-cyan-500",
+  Python: "bg-green-500",
+  Rust: "bg-orange-500",
+  Java: "bg-red-500",
+};
+
+export default function UndocumentedTable({ services, generations, onGenerate, onRetry }: UndocumentedTableProps) {
+  const [search, setSearch] = useState("");
+
+  const filtered = useMemo(() => {
+    if (!search) return services;
+    const q = search.toLowerCase();
+    return services.filter(
+      (s) => s.name.toLowerCase().includes(q) || s.fullName.toLowerCase().includes(q),
+    );
+  }, [services, search]);
+
+  const enriched = useMemo(
+    () => filtered.map((s) => ({ service: s, ...getGenStatus(s, generations) })),
+    [filtered, generations],
+  );
+
+  if (services.length === 0) {
+    return (
+      <div className="surface-card px-4 py-12 text-center">
+        <CheckCircle2 className="h-6 w-6 text-success mx-auto mb-2" />
+        <p className="text-sm font-medium text-foreground">All services are documented</p>
+        <p className="text-xs text-muted-foreground mt-1">Every connected repository has at least one Confluence page linked.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="surface-card overflow-hidden">
+      {/* Search */}
+      <div className="flex items-center gap-2 border-b border-border px-3" style={{ paddingBlock: "var(--density-card-py)" }}>
+        <Search className="h-3.5 w-3.5 text-muted-foreground/50 shrink-0" />
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search repositories…"
+          className="flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/40 focus:outline-none min-w-[120px]"
+        />
+        {search && (
+          <button onClick={() => setSearch("")} className="text-2xs text-muted-foreground hover:text-foreground transition-colors">
+            Clear
+          </button>
+        )}
+      </div>
+
+      {/* Header */}
+      <div className="flex items-center gap-3 px-3 py-1.5 border-b border-border bg-surface-subtle text-2xs font-semibold text-text-secondary uppercase tracking-wider">
+        <span className="flex-1">Repository</span>
+        <span className="w-24">Language</span>
+        <span className="w-28">Status</span>
+        <span className="w-32 text-right">Action</span>
+      </div>
+
+      {/* Rows */}
+      {enriched.length === 0 ? (
+        <div className="px-3 py-12 text-center">
+          <Search className="h-5 w-5 text-muted-foreground/30 mx-auto mb-2" />
+          <span className="text-xs text-muted-foreground">No repositories match your search</span>
+        </div>
+      ) : (
+        <div className="divide-y divide-border">
+          {enriched.map(({ service, status, gen }) => {
+            const badge = STATUS_BADGE[status];
+            const langColor = LANGUAGE_COLORS[service.language ?? ""] ?? "bg-muted-foreground/30";
+
+            return (
+              <div
+                key={service.id}
+                className="flex items-center gap-3 px-3 hover:bg-muted/50 transition-colors"
+                style={{ paddingBlock: "var(--density-card-py)" }}
+              >
+                {/* Repo info */}
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-medium text-foreground truncate">{service.name}</div>
+                  <div className="text-2xs text-muted-foreground font-mono truncate">{service.fullName}</div>
+                </div>
+
+                {/* Language */}
+                <div className="w-24">
+                  {service.language ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs text-text-secondary">
+                      <span className={`h-2 w-2 rounded-full ${langColor}`} />
+                      {service.language}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
+                </div>
+
+                {/* Status badge */}
+                <div className="w-28">
+                  {badge ? (
+                    <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-2xs font-medium ${badge.className}`}>
+                      {badge.icon}
+                      {badge.label}
+                    </span>
+                  ) : (
+                    <span className="text-2xs text-muted-foreground">No doc</span>
+                  )}
+                </div>
+
+                {/* Action */}
+                <div className="w-32 flex justify-end">
+                  {status === "failed" ? (
+                    <button
+                      onClick={() => onRetry(service)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-destructive/30 px-2.5 py-1 text-2xs font-medium text-destructive hover:bg-destructive/5 transition-colors"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      Retry
+                    </button>
+                  ) : status === "generating" || status === "pending" ? (
+                    <span className="text-2xs text-muted-foreground">In progress…</span>
+                  ) : status === "created" || status === "skipped" ? (
+                    gen?.confluencePageId ? (
+                      <span className="text-2xs text-success">Done</span>
+                    ) : (
+                      <span className="text-2xs text-success">Created</span>
+                    )
+                  ) : (
+                    <button
+                      onClick={() => onGenerate(service)}
+                      disabled={!service.serviceNodeId}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-2xs font-medium text-muted-foreground hover:border-accent/40 hover:text-accent hover:bg-accent/5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={!service.serviceNodeId ? "No service node found for this repo" : undefined}
+                    >
+                      <BookOpen className="h-3 w-3" />
+                      Generate doc
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Footer summary */}
+      <div className="border-t border-border px-3 bg-surface-subtle/30 text-2xs text-muted-foreground" style={{ paddingBlock: "var(--density-nav-py)" }}>
+        {services.length} undocumented {services.length === 1 ? "repository" : "repositories"}
+        {generations.filter((g) => g.status === "generating" || g.status === "pending").length > 0 && (
+          <span className="ml-2 text-accent">
+            · {generations.filter((g) => g.status === "generating" || g.status === "pending").length} generating
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}

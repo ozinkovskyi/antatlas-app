@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { X, ExternalLink, GitCommit, User, Clock, Pencil, FolderOpen } from "lucide-react";
+import { X, ExternalLink, GitCommit, User, Clock, Pencil, FolderOpen, BookOpen } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { FreshnessItem, CommitDetail } from "@/data/types";
 import {
@@ -97,9 +97,10 @@ function describeChangeTypes(groups: CommitGroup[]): string {
 interface DetailPanelProps {
   item: FreshnessItem;
   onClose: () => void;
+  onGenerate?: (item: FreshnessItem) => void;
 }
 
-export default function DetailPanel({ item, onClose }: DetailPanelProps) {
+export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelProps) {
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") { e.preventDefault(); onClose(); }
@@ -152,8 +153,18 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
           </div>
 
           <div className="px-4 space-y-4" style={{ paddingBlock: 'var(--density-card-py)' }}>
-            {/* Why flagged */}
-            {item.staleDays > 0 ? (
+            {/* Why flagged / no doc notice */}
+            {item.status === "no_doc" ? (
+              <div className="rounded-lg border border-border bg-surface-subtle px-3" style={{ paddingBlock: 'var(--density-card-py)' }}>
+                <div className="flex items-center gap-2 mb-1">
+                  <BookOpen className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className="text-xs font-semibold text-foreground">No documentation</span>
+                </div>
+                <p className="text-2xs text-text-secondary leading-relaxed">
+                  This service has no Confluence page yet. Generate a draft to get started.
+                </p>
+              </div>
+            ) : item.staleDays > 0 ? (
               <div className={`rounded-lg border ${callout.border} ${callout.bg} px-3`} style={{ paddingBlock: 'var(--density-card-py)' }}>
                 <div className="flex items-center gap-2 mb-1">
                   <Clock className={`h-3.5 w-3.5 ${callout.text}`} />
@@ -176,36 +187,50 @@ export default function DetailPanel({ item, onClose }: DetailPanelProps) {
               </div>
             )}
 
-            {/* Quick stats */}
-            <div className="grid grid-cols-3 gap-2">
-              <StatBlock label="Drift" value={item.staleDays === 0 ? "—" : `${item.staleDays}d`} />
-              <StatBlock label="Commits" value={`${item.commits.length}`} />
-              <StatBlock label="Files" value={`${uniqueFiles}`} />
-            </div>
+            {/* Quick stats — only for documented items */}
+            {item.status !== "no_doc" && (
+              <div className="grid grid-cols-3 gap-2">
+                <StatBlock label="Drift" value={item.staleDays === 0 ? "—" : `${item.staleDays}d`} />
+                <StatBlock label="Commits" value={`${item.commits.length}`} />
+                <StatBlock label="Files" value={`${uniqueFiles}`} />
+              </div>
+            )}
 
             {/* Actions */}
-            <div className="flex gap-2">
-              <a
-                href={`${item.confluenceUrl}#action=edit`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 flex items-center justify-center gap-2 rounded-lg bg-accent px-3 text-xs font-medium text-accent-foreground hover:brightness-110 transition-all"
+            {item.status === "no_doc" ? (
+              <button
+                onClick={() => onGenerate?.(item)}
+                disabled={!item.serviceNodeId}
+                className="w-full flex items-center justify-center gap-2 rounded-lg bg-accent px-3 text-xs font-medium text-accent-foreground hover:opacity-90 transition-opacity disabled:opacity-40"
                 style={{ paddingBlock: 'var(--density-nav-py)' }}
               >
-                <Pencil className="h-3.5 w-3.5" />
-                Update doc
-              </a>
-              <a
-                href={item.confluenceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground hover:bg-muted transition-colors"
-                style={{ paddingBlock: 'var(--density-nav-py)' }}
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                View
-              </a>
-            </div>
+                <BookOpen className="h-3.5 w-3.5" />
+                Generate doc
+              </button>
+            ) : item.confluenceUrl ? (
+              <div className="flex gap-2">
+                <a
+                  href={`${item.confluenceUrl}#action=edit`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 flex items-center justify-center gap-2 rounded-lg bg-accent px-3 text-xs font-medium text-accent-foreground hover:brightness-110 transition-all"
+                  style={{ paddingBlock: 'var(--density-nav-py)' }}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Update doc
+                </a>
+                <a
+                  href={item.confluenceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                  style={{ paddingBlock: 'var(--density-nav-py)' }}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  View
+                </a>
+              </div>
+            ) : null}
 
             {/* Grouped changes */}
             {groups.length > 0 && (
@@ -306,7 +331,7 @@ function formatDate(dateStr: string): string {
 }
 
 function formatRelative(dateStr: string): string {
-  const now = new Date("2026-03-24");
+  const now = new Date();
   const date = new Date(dateStr);
   const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
   if (diffDays === 0) return "Today";

@@ -11,14 +11,23 @@ export default function GitHubCallbackPage() {
 
   useEffect(() => {
     const installationId = searchParams.get("installation_id");
+    const setupAction = searchParams.get("setup_action");
     if (!installationId) {
       navigate("/onboarding");
       return;
     }
 
+    const isReconnect = setupAction === "update";
+
     api
       .post("/api/v1/github/callback", { installationId: Number(installationId) })
-      .then(() => navigate("/onboarding?github_connected=true", { replace: true }))
+      .then(() => {
+        if (isReconnect) {
+          navigate("/dashboard/settings?github_reconnected=true", { replace: true });
+        } else {
+          navigate("/onboarding?github_connected=true", { replace: true });
+        }
+      })
       .catch((err: { message?: string }) => {
         setError(err.message ?? "Failed to connect GitHub. Please try again.");
       });

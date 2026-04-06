@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { isMockFreshness } from "@/hooks/useFreshness";
 
 interface SummaryBarProps {
   counts: { green: number; yellow: number; red: number };
@@ -7,6 +8,7 @@ interface SummaryBarProps {
   totalPages: number;
   totalSpaces: number;
   needsReviewCount: number;
+  undocumentedCount?: number;
 }
 
 const statuses = [
@@ -15,7 +17,7 @@ const statuses = [
   { key: "green" as const, label: "Fresh", dotClass: "bg-success", activeRing: "ring-success/20" },
 ];
 
-export default function SummaryBar({ counts, activeFilter, onFilter, totalPages, totalSpaces, needsReviewCount }: SummaryBarProps) {
+export default function SummaryBar({ counts, activeFilter, onFilter, totalPages, totalSpaces, needsReviewCount, undocumentedCount = 0 }: SummaryBarProps) {
   const total = counts.green + counts.yellow + counts.red;
   const healthScore = useMemo(() => {
     if (total === 0) return 100;
@@ -60,6 +62,13 @@ export default function SummaryBar({ counts, activeFilter, onFilter, totalPages,
           })}
         </div>
 
+        {/* Mock badge */}
+        {isMockFreshness && (
+          <span className="rounded border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wider text-warning">
+            Mock
+          </span>
+        )}
+
         {/* Meta */}
         <div className="ml-auto flex items-center gap-3 text-2xs text-text-tertiary">
           <span><strong className="text-foreground font-medium">{totalPages}</strong> pages</span>
@@ -67,6 +76,17 @@ export default function SummaryBar({ counts, activeFilter, onFilter, totalPages,
           <span><strong className="text-foreground font-medium">{totalSpaces}</strong> spaces</span>
           <span className="text-border">·</span>
           <span><strong className="text-foreground font-medium">{needsReviewCount}</strong> need review</span>
+          {undocumentedCount > 0 && (
+            <>
+              <span className="text-border">·</span>
+              <button
+                onClick={() => onFilter("no_doc")}
+                className={`transition-colors ${activeFilter === "no_doc" ? "text-foreground font-medium" : "hover:text-foreground"}`}
+              >
+                <strong className="font-medium">{undocumentedCount}</strong> undocumented
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

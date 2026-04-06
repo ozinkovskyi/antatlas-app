@@ -9,7 +9,7 @@ export interface CommitDetail {
 
 export interface FreshnessItem {
   id: string;
-  status: "red" | "yellow" | "green";
+  status: "red" | "yellow" | "green" | "no_doc";
   pageTitle: string;
   space: string;
   repo: string;
@@ -18,6 +18,7 @@ export interface FreshnessItem {
   lastDocUpdate: string;
   confluenceUrl: string;
   commits: CommitDetail[];
+  serviceNodeId?: string;
 }
 
 export type OnboardingStep = 1 | 2 | 3;

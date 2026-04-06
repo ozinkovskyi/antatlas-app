@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Github, ExternalLink, Check, Loader2 } from "lucide-react";
 import { useApi } from "@/hooks/useApi";
+import { useSyncStatus } from "@/hooks/useSyncStatus";
+import { useRepos } from "@/hooks/useRepos";
 
 export default function OnboardingPage() {
   const navigate = useNavigate();
@@ -13,7 +15,17 @@ export default function OnboardingPage() {
   const [confluenceConnected, setConfluenceConnected] = useState(false);
   const [githubLoading, setGithubLoading] = useState(false);
   const [confluenceLoading, setConfluenceLoading] = useState(false);
-  const [progress, setProgress] = useState({ repos: 0, files: 0, docs: 0, complete: false });
+
+  const { data: syncJobs, hasActiveOrgSync } = useSyncStatus();
+  const { data: repos } = useRepos({ refetchInterval: step === 3 ? 3000 : false });
+
+  const activeOrgSync = syncJobs?.find((j) => j.scope === "org" && j.status === "active") ?? null;
+  const latestDoneSync = syncJobs?.find((j) => j.scope === "org" && j.status === "done") ?? null;
+  const syncComplete = !hasActiveOrgSync && !!latestDoneSync && step === 3;
+
+  const repoCount = repos?.length ?? 0;
+  const fileCount = repos?.reduce((sum, r) => sum + r.fileCount, 0) ?? 0;
+  const syncProgress = activeOrgSync?.progress ?? (syncComplete ? 100 : 0);
 
   // Step 1: ensure org exists
   useEffect(() => {
@@ -84,43 +96,12 @@ export default function OnboardingPage() {
     }
   }, [api]);
 
-  // Simulate ingestion progress
+  // Navigate to dashboard once sync completes
   useEffect(() => {
-    if (step !== 3) return;
-
-    const targets = { repos: 4, files: 847, docs: 43 };
-    let frame: number;
-    let startTime: number;
-
-    const animate = (timestamp: number) => {
-      if (!startTime) startTime = timestamp;
-      const elapsed = timestamp - startTime;
-      const duration = 4000;
-      const t = Math.min(elapsed / duration, 1);
-      const ease = 1 - Math.pow(1 - t, 3);
-
-      setProgress({
-        repos: Math.round(targets.repos * ease),
-        files: Math.round(targets.files * ease),
-        docs: Math.round(targets.docs * ease),
-        complete: t >= 1,
-      });
-
-      if (t < 1) {
-        frame = requestAnimationFrame(animate);
-      }
-    };
-
-    frame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(frame);
-  }, [step]);
-
-  useEffect(() => {
-    if (progress.complete) {
-      const timer = setTimeout(() => navigate("/dashboard"), 1500);
-      return () => clearTimeout(timer);
-    }
-  }, [progress.complete, navigate]);
+    if (!syncComplete) return;
+    const timer = setTimeout(() => navigate("/dashboard"), 1500);
+    return () => clearTimeout(timer);
+  }, [syncComplete, navigate]);
 
   const stepIndicator = (
     <div className="flex items-center justify-center gap-2 mb-6">
@@ -230,29 +211,35 @@ export default function OnboardingPage() {
       {step === 3 && (
         <div className="text-center">
           <div className="mx-auto mb-4 flex h-10 w-10 items-center justify-center">
-            <Loader2 className={`h-5 w-5 text-primary ${progress.complete ? "" : "animate-spin"}`} />
+            <Loader2 className={`h-5 w-5 text-primary ${syncComplete ? "" : "animate-spin"}`} />
           </div>
           <h2 className="text-base font-semibold text-card-foreground mb-1">
-            {progress.complete ? "Analysis complete!" : "Analyzing your codebase..."}
+            {syncComplete ? "Analysis complete!" : "Analyzing your codebase..."}
           </h2>
           <p className="text-sm text-muted-foreground mb-6">
-            {progress.complete
+            {syncComplete
               ? "Redirecting to your dashboard..."
               : "This usually takes a minute or two."}
           </p>
 
+          <div className="mb-6">
+            <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+              <div
+                className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out"
+                style={{ width: `${syncProgress}%` }}
+              />
+            </div>
+            <div className="mt-1.5 text-xs text-muted-foreground text-right">{syncProgress}%</div>
+          </div>
+
           <div className="flex justify-center gap-8">
             <div>
-              <div className="text-2xl font-semibold text-foreground tabular-nums">{progress.repos}</div>
+              <div className="text-2xl font-semibold text-foreground tabular-nums">{repoCount}</div>
               <div className="text-xs text-muted-foreground mt-0.5">repos found</div>
             </div>
             <div>
-              <div className="text-2xl font-semibold text-foreground tabular-nums">{progress.files.toLocaleString()}</div>
+              <div className="text-2xl font-semibold text-foreground tabular-nums">{fileCount.toLocaleString()}</div>
               <div className="text-xs text-muted-foreground mt-0.5">files indexed</div>
-            </div>
-            <div>
-              <div className="text-2xl font-semibold text-foreground tabular-nums">{progress.docs}</div>
-              <div className="text-xs text-muted-foreground mt-0.5">docs scanned</div>
             </div>
           </div>
         </div>
