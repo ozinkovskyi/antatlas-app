@@ -17,7 +17,10 @@ export default function GitHubCallbackPage() {
       return;
     }
 
-    const isReconnect = setupAction === "update";
+    // "update" = reconnect from settings, "install" = new install
+    // Also treat reinstall (new install_id replacing existing) as reconnect
+    const isReconnect = setupAction === "update" || setupAction === "install" && !!localStorage.getItem("github_reconnect_pending");
+    localStorage.removeItem("github_reconnect_pending");
 
     api
       .post("/api/v1/github/callback", { installationId: Number(installationId) })

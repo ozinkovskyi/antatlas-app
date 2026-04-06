@@ -533,6 +533,7 @@ function GitHubIntegrationRow({
     setReconnecting(true);
     try {
       const { url } = await api.get<{ url: string }>("/api/v1/github/install-url");
+      localStorage.setItem("github_reconnect_pending", "1");
       window.location.href = url;
     } catch {
       toast({ title: "Failed to get GitHub install URL", variant: "destructive" });
