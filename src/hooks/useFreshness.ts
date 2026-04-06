@@ -109,6 +109,30 @@ export function useFreshnessSummary() {
   });
 }
 
+export interface NeedsReviewItem {
+  id: string;
+  title: string;
+  repoName: string | null;
+  repoFullName: string | null;
+  language: string | null;
+  serviceNodeId: string | null;
+  confluencePageId: string | null;
+  spaceKey: string | null;
+  spaceName: string | null;
+  siteUrl: string;
+  generatedAt: string | null;
+}
+
+export function useNeedsReviewDocs() {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["freshness", "needs-review"],
+    queryFn: () =>
+      api.get<{ items: NeedsReviewItem[] }>("/api/v1/freshness/needs-review").then((r) => r.items),
+    enabled: !USE_MOCK,
+  });
+}
+
 export function useUndocumentedServices() {
   const api = useApi();
   return useQuery({
