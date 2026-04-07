@@ -26,8 +26,8 @@ function getGenStatus(service: UndocumentedService, generations: DocGeneration[]
 
 const STATUS_BADGE: Record<GenStatus, { icon: React.ReactNode; label: string; className: string } | null> = {
   idle: null,
-  pending: { icon: <Clock className="h-3 w-3" />, label: "Queued", className: "text-muted-foreground bg-muted" },
-  generating: { icon: <Loader2 className="h-3 w-3 animate-spin" />, label: "Generating…", className: "text-accent bg-accent/10" },
+  pending: null,
+  generating: null,
   created: { icon: <CheckCircle2 className="h-3 w-3" />, label: "Created", className: "text-success bg-success/10" },
   failed: { icon: <AlertCircle className="h-3 w-3" />, label: "Failed", className: "text-destructive bg-destructive/10" },
   skipped: { icon: <CheckCircle2 className="h-3 w-3" />, label: "Skipped", className: "text-muted-foreground bg-muted" },

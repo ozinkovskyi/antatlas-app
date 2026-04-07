@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useApi } from "./useApi";
 import type { FreshnessItem } from "@/data/types";
 import fixtures from "@/data/freshnessFixtures.json";
@@ -118,6 +118,13 @@ export function useUndocumentedServices() {
     queryFn: () =>
       api.get<{ services: UndocumentedService[] }>("/api/v1/freshness/undocumented").then((r) => r.services),
     enabled: !USE_MOCK,
+  });
+}
+
+export function useRefreshFreshness() {
+  const api = useApi();
+  return useMutation({
+    mutationFn: () => api.post<{ status: string }>("/api/v1/freshness/refresh", {}),
   });
 }
 

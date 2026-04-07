@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, ChevronDown, Loader2, AlertCircle } from "lucide-react";
+import { BookOpen, ChevronDown, Loader2, AlertCircle, RefreshCw } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import SummaryBar from "@/components/dashboard/SummaryBar";
 import FreshnessTable from "@/components/dashboard/FreshnessTable";
@@ -8,7 +8,7 @@ import DetailPanel from "@/components/dashboard/DetailPanel";
 import type { FreshnessItem } from "@/data/types";
 import { computePriority } from "@/lib/freshness";
 import { useReviewState, type ReviewState } from "@/lib/reviewState";
-import { useFreshnessPages, useFreshnessSummary, useUndocumentedServices } from "@/hooks/useFreshness";
+import { useFreshnessPages, useFreshnessSummary, useUndocumentedServices, useRefreshFreshness } from "@/hooks/useFreshness";
 import type { UndocumentedService } from "@/hooks/useFreshness";
 import { useConfluenceSpaces, useGenerateDocs, useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
@@ -141,6 +141,7 @@ export default function FreshnessPage() {
   const docData: FreshnessItem[] = useMemo(() => apiData ?? [], [apiData]);
   const { stored, setItemState } = useReviewState();
   const generateDocs = useGenerateDocs();
+  const refreshFreshness = useRefreshFreshness();
   const { toast } = useToast();
 
   // Poll generations whenever any are active (pending/generating), regardless of tab
@@ -275,8 +276,27 @@ export default function FreshnessPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-baseline justify-between">
+      <div className="flex items-center justify-between">
         <h1 className="text-base font-bold text-foreground tracking-tight">Freshness</h1>
+        <button
+          onClick={() =>
+            refreshFreshness.mutate(undefined, {
+              onSuccess: () => {
+                qc.invalidateQueries({ queryKey: ["freshness"] });
+                toast({ title: "Refresh started", description: "Confluence data is syncing. Scores will update shortly." });
+              },
+              onError: (err: unknown) => {
+                const message = (err as { message?: string })?.message;
+                toast({ title: "Refresh failed", description: message ?? "Unknown error", variant: "destructive" });
+              },
+            })
+          }
+          disabled={refreshFreshness.isPending}
+          className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-accent/40 hover:text-accent hover:bg-accent/5 transition-colors disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshFreshness.isPending ? "animate-spin" : ""}`} />
+          Refresh
+        </button>
       </div>
 
       <SummaryBar
