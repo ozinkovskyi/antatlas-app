@@ -7,7 +7,7 @@ interface UndocumentedTableProps {
   services: UndocumentedService[];
   generations: DocGeneration[];
   onGenerate: (service: UndocumentedService) => void;
-  onRetry: (service: UndocumentedService) => void;
+  onRetry: (service: UndocumentedService, gen: DocGeneration) => void;
 }
 
 type GenStatus = "idle" | "pending" | "generating" | "created" | "failed" | "skipped";
@@ -17,7 +17,8 @@ function getGenStatus(service: UndocumentedService, generations: DocGeneration[]
   const gen = generations.find(
     (g) =>
       (g.serviceNodeId && g.serviceNodeId === service.serviceNodeId) ||
-      g.title.startsWith(service.name),
+      g.title === service.name ||
+      g.title.startsWith(service.name + " "),
   );
   if (!gen) return { status: "idle" };
   return { status: gen.status as GenStatus, gen };
@@ -90,7 +91,7 @@ export default function UndocumentedTable({ services, generations, onGenerate, o
         <span className="flex-1">Repository</span>
         <span className="w-24">Language</span>
         <span className="w-28">Status</span>
-        <span className="w-32 text-right">Action</span>
+        <span className="w-40 text-right">Action</span>
       </div>
 
       {/* Rows */}
@@ -132,7 +133,10 @@ export default function UndocumentedTable({ services, generations, onGenerate, o
                 {/* Status badge */}
                 <div className="w-28">
                   {badge ? (
-                    <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-2xs font-medium ${badge.className}`}>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-2xs font-medium ${badge.className}`}
+                      title={status === "failed" && gen?.error ? gen.error : undefined}
+                    >
                       {badge.icon}
                       {badge.label}
                     </span>
@@ -142,17 +146,28 @@ export default function UndocumentedTable({ services, generations, onGenerate, o
                 </div>
 
                 {/* Action */}
-                <div className="w-32 flex justify-end">
+                <div className="w-40 flex justify-end">
                   {status === "failed" ? (
                     <button
-                      onClick={() => onRetry(service)}
+                      onClick={() => onRetry(service, gen!)}
                       className="inline-flex items-center gap-1.5 rounded-md border border-destructive/30 px-2.5 py-1 text-2xs font-medium text-destructive hover:bg-destructive/5 transition-colors"
                     >
                       <RefreshCw className="h-3 w-3" />
                       Retry
                     </button>
                   ) : status === "generating" || status === "pending" ? (
-                    <span className="text-2xs text-muted-foreground">In progress…</span>
+                    <div className="w-full space-y-1">
+                      <div className="flex items-center justify-between text-2xs text-muted-foreground">
+                        <span>{status === "pending" ? "Queued" : "Generating…"}</span>
+                        <span>{gen?.progress ?? 0}%</span>
+                      </div>
+                      <div className="h-1 w-full rounded-full bg-muted overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-accent transition-[width] duration-500 ease-out"
+                          style={{ width: `${gen?.progress ?? 0}%` }}
+                        />
+                      </div>
+                    </div>
                   ) : status === "created" || status === "skipped" ? (
                     gen?.confluencePageId ? (
                       <span className="text-2xs text-success">Done</span>

@@ -30,6 +30,7 @@ export interface DocGeneration {
   spaceId: string | null;
   title: string;
   status: "pending" | "generating" | "created" | "failed" | "skipped";
+  progress: number;
   error: string | null;
   generatedAt: string | null;
   createdAt: string;

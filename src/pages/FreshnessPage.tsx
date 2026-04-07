@@ -4,17 +4,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import SummaryBar from "@/components/dashboard/SummaryBar";
 import FreshnessTable from "@/components/dashboard/FreshnessTable";
 import UndocumentedTable from "@/components/dashboard/UndocumentedTable";
-import NeedsReviewTable from "@/components/dashboard/NeedsReviewTable";
 import DetailPanel from "@/components/dashboard/DetailPanel";
 import type { FreshnessItem } from "@/data/types";
 import { computePriority } from "@/lib/freshness";
 import { useReviewState, type ReviewState } from "@/lib/reviewState";
-import { useFreshnessPages, useFreshnessSummary, useUndocumentedServices, useNeedsReviewDocs } from "@/hooks/useFreshness";
+import { useFreshnessPages, useFreshnessSummary, useUndocumentedServices } from "@/hooks/useFreshness";
 import type { UndocumentedService } from "@/hooks/useFreshness";
-import { useConfluenceSpaces, useGenerateDocs, useDocGenerations } from "@/hooks/useDocs";
+import { useConfluenceSpaces, useGenerateDocs, useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
 
-type Tab = "freshness" | "needs-review" | "undocumented";
+type Tab = "freshness" | "undocumented";
 
 // ── Generate modal ──────────────────────────────────────────────────
 
@@ -40,7 +39,7 @@ function GenerateDocModal({
       await generateDocs.mutateAsync({ spaceId: effectiveSpaceId, serviceNodeIds: [serviceNodeId] });
       qc.invalidateQueries({ queryKey: ["docs"] });
       qc.invalidateQueries({ queryKey: ["freshness", "undocumented"] });
-      qc.invalidateQueries({ queryKey: ["freshness", "needs-review"] });
+      qc.invalidateQueries({ queryKey: ["freshness", "pages"] });
       toast({ title: "Generation started", description: `Draft page for ${repoName} will appear in Confluence shortly.` });
       onClose();
     } catch (err: unknown) {
@@ -128,6 +127,7 @@ function GenerateDocModal({
 // ── Main page ────────────────────────────────────────────────────────
 
 export default function FreshnessPage() {
+  const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState<Tab>("freshness");
   const [selectedItem, setSelectedItem] = useState<FreshnessItem | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
@@ -138,22 +138,43 @@ export default function FreshnessPage() {
   const { data: apiData } = useFreshnessPages();
   const { data: summary } = useFreshnessSummary();
   const { data: undocumentedServices } = useUndocumentedServices();
-  const { data: needsReviewItems } = useNeedsReviewDocs();
   const docData: FreshnessItem[] = useMemo(() => apiData ?? [], [apiData]);
   const { stored, setItemState } = useReviewState();
+  const generateDocs = useGenerateDocs();
+  const { toast } = useToast();
 
-  // Poll generations when on undocumented tab and there are active jobs
+  // Poll generations whenever any are active (pending/generating), regardless of tab
   const { data: generations } = useDocGenerations({
-    refetchInterval: activeTab === "undocumented" ? 5000 : false,
+    refetchInterval: (query) => {
+      const gens = query.state.data;
+      const hasActive = gens?.some((g) => g.status === "pending" || g.status === "generating");
+      return hasActive ? 3000 : activeTab === "undocumented" ? 5000 : false;
+    },
   });
-  const draftDocsCount = needsReviewItems?.length ?? 0;
   const generationList = generations ?? [];
+
+  // Invalidate freshness data when a generation transitions to "created"
+  const prevGenerationsRef = useRef<DocGeneration[]>([]);
+  useEffect(() => {
+    const prev = prevGenerationsRef.current;
+    const current = generations ?? [];
+    const justCreated = current.some(
+      (g) => g.status === "created" &&
+        prev.find((p) => p.id === g.id)?.status !== "created",
+    );
+    if (justCreated) {
+      qc.invalidateQueries({ queryKey: ["freshness"] });
+    }
+    prevGenerationsRef.current = current;
+  }, [generations, qc]);
 
   const reviewStateMap = useMemo(() => {
     const map: Record<string, ReviewState> = {};
     docData.forEach((item) => {
       if (stored[item.id]) {
         map[item.id] = stored[item.id];
+      } else if (item.isAiGenerated) {
+        map[item.id] = "needs_review";
       } else {
         const { level } = computePriority(item);
         map[item.id] = level === "low" ? "reviewed" : "needs_review";
@@ -210,6 +231,32 @@ export default function FreshnessPage() {
     setGenerateTarget({ serviceNodeId: service.serviceNodeId, repoName: service.name });
   };
 
+  const handleRetryGeneration = (service: UndocumentedService, gen: DocGeneration) => {
+    if (!service.serviceNodeId || !gen.spaceId) {
+      handleGenerateFromUndocumented(service);
+      return;
+    }
+    generateDocs.mutate(
+      { spaceId: gen.spaceId, serviceNodeIds: [service.serviceNodeId] },
+      {
+        onSuccess: () => {
+          qc.invalidateQueries({ queryKey: ["docs"] });
+          qc.invalidateQueries({ queryKey: ["freshness", "undocumented"] });
+          toast({ title: "Retry started", description: `Re-generating doc for ${service.name}.` });
+        },
+        onError: (err: unknown) => {
+          const status = (err as { status?: number })?.status;
+          const message = (err as { message?: string })?.message;
+          if (status === 409) {
+            toast({ title: "Generation already in progress", description: "Wait for the current generation to finish.", variant: "destructive" });
+          } else {
+            toast({ title: "Retry failed", description: message ?? "Unknown error", variant: "destructive" });
+          }
+        },
+      },
+    );
+  };
+
   // Switch to undocumented tab when clicking "N undocumented" in SummaryBar
   const handleSummaryFilter = (status: string | null) => {
     if (status === "no_doc") {
@@ -259,28 +306,6 @@ export default function FreshnessPage() {
           )}
         </button>
         <button
-          onClick={() => setActiveTab("needs-review")}
-          className={`relative px-3 pb-2 pt-1 text-xs font-medium transition-colors ${
-            activeTab === "needs-review"
-              ? "text-foreground"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Needs Review
-          {draftDocsCount > 0 && (
-            <span className={`ml-1.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ${
-              activeTab === "needs-review"
-                ? "bg-accent text-accent-foreground"
-                : "bg-amber-500/20 text-amber-600"
-            }`}>
-              {draftDocsCount}
-            </span>
-          )}
-          {activeTab === "needs-review" && (
-            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent rounded-full" />
-          )}
-        </button>
-        <button
           onClick={() => setActiveTab("undocumented")}
           className={`relative px-3 pb-2 pt-1 text-xs font-medium transition-colors ${
             activeTab === "undocumented"
@@ -313,14 +338,12 @@ export default function FreshnessPage() {
           onReviewStateChange={setItemStateWithUndo}
           onGenerate={handleGenerateFromTable}
         />
-      ) : activeTab === "needs-review" ? (
-        <NeedsReviewTable items={needsReviewItems ?? []} />
       ) : (
         <UndocumentedTable
           services={undocumentedServices ?? []}
           generations={generationList}
           onGenerate={handleGenerateFromUndocumented}
-          onRetry={handleGenerateFromUndocumented}
+          onRetry={handleRetryGeneration}
         />
       )}
 

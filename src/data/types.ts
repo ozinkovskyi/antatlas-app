@@ -19,6 +19,7 @@ export interface FreshnessItem {
   confluenceUrl: string;
   commits: CommitDetail[];
   serviceNodeId?: string;
+  isAiGenerated?: boolean;
 }
 
 export type OnboardingStep = 1 | 2 | 3;

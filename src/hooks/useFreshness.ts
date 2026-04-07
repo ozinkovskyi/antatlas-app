@@ -19,6 +19,7 @@ interface ApiFreshnessItem {
   docLastUpdatedAt: string | null;
   codeLastChangedAt: string | null;
   computedAt: string;
+  isAiGenerated: boolean;
 }
 
 export interface UndocumentedService {
@@ -65,6 +66,7 @@ function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
     lastDocUpdate: item.docLastUpdatedAt ?? "",
     confluenceUrl,
     commits: [],
+    isAiGenerated: item.isAiGenerated,
   };
 }
 
@@ -106,30 +108,6 @@ export function useFreshnessSummary() {
       }
       return api.get<ApiFreshnessSummary>("/api/v1/freshness/summary");
     },
-  });
-}
-
-export interface NeedsReviewItem {
-  id: string;
-  title: string;
-  repoName: string | null;
-  repoFullName: string | null;
-  language: string | null;
-  serviceNodeId: string | null;
-  confluencePageId: string | null;
-  spaceKey: string | null;
-  spaceName: string | null;
-  siteUrl: string;
-  generatedAt: string | null;
-}
-
-export function useNeedsReviewDocs() {
-  const api = useApi();
-  return useQuery({
-    queryKey: ["freshness", "needs-review"],
-    queryFn: () =>
-      api.get<{ items: NeedsReviewItem[] }>("/api/v1/freshness/needs-review").then((r) => r.items),
-    enabled: !USE_MOCK,
   });
 }
 
