@@ -128,4 +128,25 @@ export function useRefreshFreshness() {
   });
 }
 
+export type SyncStage = "idle" | "ingesting" | "linking" | "computing" | "done";
+
+export interface ConfluenceStatus {
+  connected: boolean;
+  siteUrl?: string;
+  lastSyncedAt?: string;
+  syncStage?: SyncStage;
+  syncStartedAt?: string | null;
+  syncFinishedAt?: string | null;
+  syncError?: string | null;
+}
+
+export function useConfluenceLastSync(polling: boolean, intervalMs: number = 3000) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["confluence", "status"],
+    queryFn: () => api.get<ConfluenceStatus>("/api/v1/confluence/status"),
+    refetchInterval: polling ? intervalMs : false,
+  });
+}
+
 export const isMockFreshness = USE_MOCK;

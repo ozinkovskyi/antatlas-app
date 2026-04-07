@@ -8,12 +8,33 @@ import DetailPanel from "@/components/dashboard/DetailPanel";
 import type { FreshnessItem } from "@/data/types";
 import { computePriority } from "@/lib/freshness";
 import { useReviewState, type ReviewState } from "@/lib/reviewState";
-import { useFreshnessPages, useFreshnessSummary, useUndocumentedServices, useRefreshFreshness } from "@/hooks/useFreshness";
+import { useFreshnessPages, useFreshnessSummary, useUndocumentedServices, useRefreshFreshness, useConfluenceLastSync } from "@/hooks/useFreshness";
 import type { UndocumentedService } from "@/hooks/useFreshness";
 import { useConfluenceSpaces, useGenerateDocs, useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 type Tab = "freshness" | "undocumented";
+
+function formatElapsed(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
+function StageChip({ label, active, done }: { label: string; active: boolean; done: boolean }) {
+  const className = done
+    ? "text-success bg-success/10 border-success/20"
+    : active
+    ? "text-accent bg-accent/10 border-accent/30 animate-pulse"
+    : "text-muted-foreground/60 bg-muted/40 border-border";
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-2xs font-medium ${className}`}>
+      {done ? "✓" : active ? "●" : "○"} {label}
+    </span>
+  );
+}
 
 // ── Generate modal ──────────────────────────────────────────────────
 
@@ -142,7 +163,38 @@ export default function FreshnessPage() {
   const { stored, setItemState } = useReviewState();
   const generateDocs = useGenerateDocs();
   const refreshFreshness = useRefreshFreshness();
+  // Optimistic state: stores the syncFinishedAt timestamp that was current when the user clicked.
+  // Cleared as soon as the backend reports any new state (active stage or a newer syncFinishedAt).
+  // Compares server timestamps only — clock-skew safe.
+  const [optimistic, setOptimistic] = useState<{ clickedAt: number; baselineFinishedAt: string | null } | null>(null);
+  const { data: confluenceStatus } = useConfluenceLastSync(true, optimistic !== null ? 1000 : 5000);
+  const backendStage = confluenceStatus?.syncStage ?? "idle";
+  const backendActive = backendStage === "ingesting" || backendStage === "linking" || backendStage === "computing";
+  const isRefreshing = optimistic !== null || backendActive;
+  // Stage shown in chips: prefer real backend state; fall back to "ingesting" only during the brief optimistic window
+  const syncStage = backendActive ? backendStage : optimistic !== null ? "ingesting" : backendStage;
+  // Elapsed time uses CLIENT time since click — no server clock involvement, always sane
+  const [elapsedMs, setElapsedMs] = useState(0);
   const { toast } = useToast();
+
+  // Hand off from optimistic to backend state as soon as backend confirms anything new
+  useEffect(() => {
+    if (optimistic === null) return;
+    // Backend now reports an active stage → optimistic flag is no longer needed
+    if (backendActive) {
+      setOptimistic(null);
+      return;
+    }
+    // Backend reports done with a NEW finishedAt (sync completed before we even saw an active stage)
+    if (
+      backendStage === "done" &&
+      confluenceStatus?.syncFinishedAt &&
+      confluenceStatus.syncFinishedAt !== optimistic.baselineFinishedAt
+    ) {
+      const t = window.setTimeout(() => setOptimistic(null), 600);
+      return () => window.clearTimeout(t);
+    }
+  }, [backendStage, backendActive, confluenceStatus?.syncFinishedAt, optimistic]);
 
   // Poll generations whenever any are active (pending/generating), regardless of tab
   const { data: generations } = useDocGenerations({
@@ -168,6 +220,45 @@ export default function FreshnessPage() {
     }
     prevGenerationsRef.current = current;
   }, [generations, qc]);
+
+  // Tick a 1s clock to update elapsed time while refreshing.
+  // Prefer client-side click time to avoid clock skew on the displayed timer.
+  const startedAt = optimistic?.clickedAt
+    ?? (confluenceStatus?.syncStartedAt ? new Date(confluenceStatus.syncStartedAt).getTime() : null);
+  useEffect(() => {
+    if (!isRefreshing || !startedAt) {
+      setElapsedMs(0);
+      return;
+    }
+    setElapsedMs(Date.now() - startedAt);
+    const interval = window.setInterval(() => {
+      setElapsedMs(Date.now() - startedAt);
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [isRefreshing, startedAt]);
+
+  // When the backend transitions out of an active stage, invalidate freshness data and toast errors
+  const prevStageRef = useRef<string>(syncStage);
+  useEffect(() => {
+    const prev = prevStageRef.current;
+    if (prev !== syncStage) {
+      // Any stage transition is worth invalidating freshness queries (linking adds refs, computing updates scores)
+      qc.invalidateQueries({ queryKey: ["freshness"] });
+      // On completion, surface error if any
+      if (syncStage === "done" && (prev === "ingesting" || prev === "linking" || prev === "computing")) {
+        if (confluenceStatus?.syncError) {
+          toast({
+            title: "Refresh failed",
+            description: confluenceStatus.syncError,
+            variant: "destructive",
+          });
+        } else {
+          toast({ title: "Refresh complete", description: "Freshness scores updated." });
+        }
+      }
+      prevStageRef.current = syncStage;
+    }
+  }, [syncStage, qc, toast, confluenceStatus?.syncError]);
 
   const reviewStateMap = useMemo(() => {
     const map: Record<string, ReviewState> = {};
@@ -278,25 +369,53 @@ export default function FreshnessPage() {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <h1 className="text-base font-bold text-foreground tracking-tight">Freshness</h1>
-        <button
-          onClick={() =>
-            refreshFreshness.mutate(undefined, {
-              onSuccess: () => {
-                qc.invalidateQueries({ queryKey: ["freshness"] });
-                toast({ title: "Refresh started", description: "Confluence data is syncing. Scores will update shortly." });
-              },
-              onError: (err: unknown) => {
-                const message = (err as { message?: string })?.message;
-                toast({ title: "Refresh failed", description: message ?? "Unknown error", variant: "destructive" });
-              },
-            })
-          }
-          disabled={refreshFreshness.isPending}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-accent/40 hover:text-accent hover:bg-accent/5 transition-colors disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshFreshness.isPending ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          {isRefreshing && (
+            <div className="flex items-center gap-1.5 text-2xs text-muted-foreground">
+              <StageChip label="Confluence" active={syncStage === "ingesting"} done={syncStage === "linking" || syncStage === "computing"} />
+              <span className="text-muted-foreground/40">→</span>
+              <StageChip label="Linking" active={syncStage === "linking"} done={syncStage === "computing"} />
+              <span className="text-muted-foreground/40">→</span>
+              <StageChip label="Scoring" active={syncStage === "computing"} done={false} />
+            </div>
+          )}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={() => {
+                  setOptimistic({
+                    clickedAt: Date.now(),
+                    baselineFinishedAt: confluenceStatus?.syncFinishedAt ?? null,
+                  });
+                  refreshFreshness.mutate(undefined, {
+                    onSuccess: (data: unknown) => {
+                      const r = data as { status?: string; startedAt?: string } | undefined;
+                      if (r?.status === "already_running") {
+                        toast({ title: "Already refreshing", description: "A sync is already in progress." });
+                      } else {
+                        toast({ title: "Refreshing…", description: "Syncing Confluence. Scores will update automatically." });
+                      }
+                      qc.invalidateQueries({ queryKey: ["confluence", "status"] });
+                    },
+                    onError: (err: unknown) => {
+                      setOptimistic(null);
+                      const message = (err as { message?: string })?.message;
+                      toast({ title: "Refresh failed", description: message ?? "Unknown error", variant: "destructive" });
+                    },
+                  });
+                }}
+                disabled={isRefreshing || refreshFreshness.isPending}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-accent/40 hover:text-accent hover:bg-accent/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing || refreshFreshness.isPending ? "animate-spin" : ""}`} />
+                {isRefreshing ? `Refreshing… ${formatElapsed(elapsedMs)}` : "Refresh"}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-xs text-xs">
+              Re-pulls all Confluence pages, re-links them to code, and recomputes freshness scores.
+            </TooltipContent>
+          </Tooltip>
+        </div>
       </div>
 
       <SummaryBar
