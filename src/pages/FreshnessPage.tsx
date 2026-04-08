@@ -276,10 +276,11 @@ export default function FreshnessPage() {
   }, [docData, stored]);
 
   const counts = useMemo(() => ({
-    green: summary ? summary.fresh : docData.filter((d) => d.status === "green").length,
-    yellow: summary ? summary.drifting : docData.filter((d) => d.status === "yellow").length,
-    red: summary ? summary.stale + summary.dead : docData.filter((d) => d.status === "red").length,
-  }), [docData, summary]);
+    green: docData.filter((d) => d.status === "green").length,
+    yellow: docData.filter((d) => d.status === "yellow").length,
+    red: docData.filter((d) => d.status === "red").length,
+    draft: docData.filter((d) => d.status === "draft").length,
+  }), [docData]);
 
   const needsReviewCount = useMemo(
     () => Object.entries(reviewStateMap)
@@ -287,7 +288,22 @@ export default function FreshnessPage() {
     [reviewStateMap],
   );
 
-  const undocumentedCount = undocumentedServices?.length ?? 0;
+  // Hide services whose generation already finished (created/skipped) — they live in Review now
+  const visibleUndocumentedServices = useMemo(() => {
+    const services = undocumentedServices ?? [];
+    if (services.length === 0) return services;
+    const completed = generationList.filter((g) => g.status === "created" || g.status === "skipped");
+    const completedServiceNodeIds = new Set(
+      completed.map((g) => g.serviceNodeId).filter((id): id is string => id !== null),
+    );
+    const completedTitles = completed.map((g) => g.title);
+    return services.filter((s) => {
+      if (s.serviceNodeId && completedServiceNodeIds.has(s.serviceNodeId)) return false;
+      if (completedTitles.some((t) => t === s.name || t.startsWith(s.name + " "))) return false;
+      return true;
+    });
+  }, [undocumentedServices, generationList]);
+  const undocumentedCount = visibleUndocumentedServices.length;
   const totalSpaces = useMemo(() => new Set(docData.map((d) => d.space)).size, [docData]);
 
   const filtered = useMemo(() => {
@@ -311,6 +327,23 @@ export default function FreshnessPage() {
       undo: () => setItemState(id, prev),
     });
     undoTimerRef.current = window.setTimeout(() => { setUndoToast(null); undoTimerRef.current = null; }, 5000);
+
+    // If marking a draft as reviewed, the user likely just published it in Confluence.
+    // Trigger a Confluence re-sync so ConfluencePage.status flips from "draft" → "current".
+    if (next === "reviewed") {
+      const item = docData.find((d) => d.id === id);
+      if (item?.status === "draft" && !refreshFreshness.isPending) {
+        setOptimistic({
+          clickedAt: Date.now(),
+          baselineFinishedAt: confluenceStatus?.syncFinishedAt ?? null,
+        });
+        refreshFreshness.mutate(undefined, {
+          onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ["confluence", "status"] });
+          },
+        });
+      }
+    }
   };
 
   const handleGenerateFromTable = (item: FreshnessItem) => {
@@ -479,7 +512,7 @@ export default function FreshnessPage() {
         />
       ) : (
         <UndocumentedTable
-          services={undocumentedServices ?? []}
+          services={visibleUndocumentedServices}
           generations={generationList}
           onGenerate={handleGenerateFromUndocumented}
           onRetry={handleRetryGeneration}

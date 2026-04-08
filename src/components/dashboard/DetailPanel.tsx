@@ -210,7 +210,7 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
             ) : item.confluenceUrl ? (
               <div className="flex gap-2">
                 <a
-                  href={`${item.confluenceUrl}#action=edit`}
+                  href={item.confluenceUrl.replace("/pages/", "/pages/edit-v2/")}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex-1 flex items-center justify-center gap-2 rounded-lg bg-accent px-3 text-xs font-medium text-accent-foreground hover:brightness-110 transition-all"

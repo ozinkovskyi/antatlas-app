@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { isMockFreshness } from "@/hooks/useFreshness";
 
 interface SummaryBarProps {
-  counts: { green: number; yellow: number; red: number };
+  counts: { green: number; yellow: number; red: number; draft: number };
   activeFilter: string | null;
   onFilter: (status: string | null) => void;
   totalPages: number;
@@ -15,6 +15,7 @@ const statuses = [
   { key: "red" as const, label: "Stale", dotClass: "bg-destructive", activeRing: "ring-destructive/20" },
   { key: "yellow" as const, label: "Drifting", dotClass: "bg-warning", activeRing: "ring-warning/20" },
   { key: "green" as const, label: "Fresh", dotClass: "bg-success", activeRing: "ring-success/20" },
+  { key: "draft" as const, label: "Draft", dotClass: "bg-accent", activeRing: "ring-accent/20" },
 ];
 
 export default function SummaryBar({ counts, activeFilter, onFilter, totalPages, totalSpaces, needsReviewCount, undocumentedCount = 0 }: SummaryBarProps) {

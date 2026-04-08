@@ -9,7 +9,7 @@ export interface CommitDetail {
 
 export interface FreshnessItem {
   id: string;
-  status: "red" | "yellow" | "green" | "no_doc";
+  status: "red" | "yellow" | "green" | "no_doc" | "draft";
   pageTitle: string;
   space: string;
   repo: string;

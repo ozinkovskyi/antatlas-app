@@ -20,6 +20,7 @@ interface ApiFreshnessItem {
   codeLastChangedAt: string | null;
   computedAt: string;
   isAiGenerated: boolean;
+  isDraft: boolean;
 }
 
 export interface UndocumentedService {
@@ -52,12 +53,12 @@ function scoreToStatus(score: ApiFreshnessItem["score"]): FreshnessItem["status"
 }
 
 function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
-  const confluenceUrl = item.siteUrl && item.confluencePageId
-    ? `${item.siteUrl}/wiki/pages/${item.confluencePageId}`
+  const confluenceUrl = item.siteUrl && item.confluencePageId && item.spaceKey
+    ? `${item.siteUrl}/wiki/spaces/${item.spaceKey}/pages/${item.confluencePageId}`
     : "";
   return {
     id: item.id,
-    status: scoreToStatus(item.score),
+    status: item.isDraft ? "draft" : scoreToStatus(item.score),
     pageTitle: item.pageTitle,
     space: item.spaceName,
     repo: item.repoName ?? "",

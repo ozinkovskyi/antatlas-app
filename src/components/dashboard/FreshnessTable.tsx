@@ -22,6 +22,7 @@ const STATUS_DOT_STYLE = {
   yellow: "bg-warning",
   green: "bg-success",
   no_doc: "bg-muted-foreground/30",
+  draft: "bg-accent shadow-[0_0_6px_hsl(var(--accent)/0.4)]",
 } as const;
 
 const freshnessGlobalFilterFn: FilterFn<FreshnessItem> = (row, _columnId, filterValue) => {
@@ -154,13 +155,19 @@ function ReviewActions({
       </div>
 
       {item.confluenceUrl && (
-        <div className="flex items-center opacity-0 group-hover/row:opacity-100 transition-opacity duration-150">
+        <div className={`flex items-center transition-opacity duration-150 ${
+          item.isAiGenerated ? "" : "opacity-0 group-hover/row:opacity-100"
+        }`}>
           <a
-            href={`${item.confluenceUrl}#action=edit`}
+            href={item.confluenceUrl.replace("/pages/", "/pages/edit-v2/")}
             target="_blank"
             rel="noopener noreferrer"
-            title="Edit doc"
-            className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent/10 hover:text-accent transition-colors"
+            title={item.isAiGenerated ? "Open generated draft in Confluence" : "Edit doc"}
+            className={`inline-flex h-6 w-6 items-center justify-center rounded transition-colors ${
+              item.isAiGenerated
+                ? "text-accent hover:bg-accent/10"
+                : "text-muted-foreground hover:bg-accent/10 hover:text-accent"
+            }`}
           >
             <Pencil className="h-3 w-3" />
           </a>
@@ -408,6 +415,15 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
               <span className="inline-flex items-center gap-1.5">
                 <span className={`h-2 w-2 rounded-full ${STATUS_DOT_STYLE.no_doc}`} />
                 <span className="text-xs text-muted-foreground">No doc</span>
+              </span>
+            );
+          }
+
+          if (status === "draft") {
+            return (
+              <span className="inline-flex items-center gap-1.5">
+                <span className={`h-2 w-2 rounded-full ${STATUS_DOT_STYLE.draft}`} />
+                <span className="text-xs font-medium text-accent">Draft</span>
               </span>
             );
           }
