@@ -1,4 +1,5 @@
 import { Check, RefreshCw, Users, Github, X, Trash2, ExternalLink, Loader2, Search, ChevronDown } from "lucide-react";
+import CosmicBackground from "@/components/auth/CosmicBackground";
 import { useDensity, type Density } from "@/hooks/useDensity";
 import { useSettings } from "@/hooks/useSettings";
 import { useRepos, useDeleteRepo } from "@/hooks/useRepos";
@@ -149,7 +150,9 @@ export default function SettingsPage() {
   const activeOrgJob = syncJobs?.find((j) => j.scope === "org" && j.status === "active");
 
   return (
-    <div className="max-w-2xl space-y-5">
+    <div className="relative min-h-full overflow-hidden">
+      <CosmicBackground />
+      <div className="relative z-10 max-w-2xl space-y-5">
       <div>
         <h1 className="text-lg font-bold text-foreground tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground mt-0.5">Manage integrations and sync</p>
@@ -436,6 +439,7 @@ export default function SettingsPage() {
           </p>
         </div>
       </section>
+      </div>
     </div>
   );
 }
