@@ -19,6 +19,13 @@ vi.mock("../hooks/useMatchEvidence", () => ({
   useEditMatch: () => ({ mutate: mockEditMutate, isPending: false }),
 }));
 
+const mockUseProposals = vi.fn();
+const mockDismissMutate = vi.fn();
+vi.mock("../hooks/useProposals", () => ({
+  useProposals: (params: { matchId?: string | null; status?: string }) => mockUseProposals(params),
+  useDismissProposal: () => ({ mutate: mockDismissMutate, isPending: false }),
+}));
+
 import DetailPanel from "../components/dashboard/DetailPanel";
 
 const baseItem: FreshnessItem = {
@@ -56,6 +63,7 @@ const trustedEvidence: MatchEvidence = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockUseProposals.mockReturnValue({ data: [], isLoading: false });
 });
 
 describe("DetailPanel — match evidence wiring (T2)", () => {
@@ -108,5 +116,60 @@ describe("DetailPanel — match evidence wiring (T2)", () => {
     fireEvent.click(screen.getByTestId("match-evidence-toggle"));
     fireEvent.click(screen.getByTestId("action-approve"));
     expect(mockApproveMutate).toHaveBeenCalledWith({ matchId: "match-1" });
+  });
+});
+
+describe("DetailPanel — proposals (T7)", () => {
+  const driftingProposal = {
+    id: "prop-1",
+    orgId: "org-1",
+    matchId: "match-1",
+    docSourceId: "ds-1",
+    triggeringState: "drifting" as const,
+    status: "open" as const,
+    changeSummary: "API renamed; doc references old name",
+    relatedCommits: [
+      { sha: "abc1234567", message: "rename endpoint", author: "alice", date: "2026-04-20", repoName: "api" },
+    ],
+    dismissedReason: null,
+    createdAt: "2026-04-20T00:00:00Z",
+    updatedAt: "2026-04-20T00:00:00Z",
+  };
+
+  it("hides proposals section when there are none", () => {
+    mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
+    mockUseProposals.mockReturnValue({ data: [], isLoading: false });
+    render(<DetailPanel item={baseItem} onClose={() => {}} />);
+    expect(screen.queryByTestId("proposals-section")).not.toBeInTheDocument();
+  });
+
+  it("shows open proposals with summary and commit list", () => {
+    mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
+    mockUseProposals.mockReturnValue({ data: [driftingProposal], isLoading: false });
+    render(<DetailPanel item={baseItem} onClose={() => {}} />);
+
+    expect(screen.getByTestId("proposals-section")).toBeInTheDocument();
+    expect(screen.getByText(/Suggested updates \(1\)/)).toBeInTheDocument();
+    expect(screen.getByText(/API renamed/)).toBeInTheDocument();
+    expect(screen.getByTestId("proposal-commit")).toHaveTextContent("abc1234");
+  });
+
+  it("dismiss button calls useDismissProposal with the proposal id", () => {
+    mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
+    mockUseProposals.mockReturnValue({ data: [driftingProposal], isLoading: false });
+    render(<DetailPanel item={baseItem} onClose={() => {}} />);
+
+    fireEvent.click(screen.getByTestId("proposal-dismiss"));
+    expect(mockDismissMutate).toHaveBeenCalledWith({
+      id: "prop-1",
+      reason: expect.any(String),
+    });
+  });
+
+  it("does not query proposals when matchId is null", () => {
+    mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
+    mockUseProposals.mockReturnValue({ data: [], isLoading: false });
+    render(<DetailPanel item={{ ...baseItem, matchId: null }} onClose={() => {}} />);
+    expect(screen.queryByTestId("proposals-section")).not.toBeInTheDocument();
   });
 });

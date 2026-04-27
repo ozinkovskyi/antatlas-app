@@ -109,3 +109,29 @@ export interface MatchEvidence {
     reason: string | null;
   } | null;
 }
+
+// ── Doc update proposals ──────────────────────────────────────────────
+
+export type DocProposalStatus = "open" | "dismissed" | "applied";
+
+export interface ProposalCommit {
+  sha: string;
+  message: string;
+  author: string;
+  date: string;
+  repoName: string;
+}
+
+export interface DocUpdateProposal {
+  id: string;
+  orgId: string;
+  matchId: string;
+  docSourceId: string;
+  triggeringState: "drifting" | "stale";
+  status: DocProposalStatus;
+  changeSummary: string | null;
+  relatedCommits: ProposalCommit[] | null;
+  dismissedReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
