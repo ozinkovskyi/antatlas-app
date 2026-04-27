@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Check, X, Clock, Pencil, ExternalLink, Sparkles, AlertTriangle, Link2 } from "lucide-react";
-import type {
-  MatchEvidence,
-  MatchSignal,
-  MatchStatus,
-  SignalType,
-  FreshnessState,
-  MatchTarget,
+import {
+  isWeakSignal,
+  type MatchEvidence,
+  type MatchSignal,
+  type MatchStatus,
+  type SignalType,
+  type FreshnessState,
+  type MatchTarget,
 } from "@/data/types";
 
 const TRUSTED_STATUSES: ReadonlyArray<MatchStatus> = ["auto_linked", "confirmed"];
@@ -29,13 +30,20 @@ const STATUS_TONE: Record<MatchStatus, { border: string; bg: string; text: strin
   unmapped: { border: "border-border", bg: "bg-surface-subtle", text: "text-muted-foreground", icon: "text-muted-foreground" },
 };
 
+// Exhaustive: TypeScript fails compile if a SignalType variant is missing here.
 const SIGNAL_LABEL: Record<SignalType, string> = {
-  github_url: "GitHub URL in doc",
+  repo_name: "Repo name in doc",
+  repo_url: "GitHub URL in doc",
+  service_name: "Service name in doc",
+  spec_endpoint: "Spec endpoint in doc",
+  spec_schema: "Spec schema in doc",
+  operation_id: "Spec operation in doc",
+  codeowners: "CODEOWNERS match",
   file_path: "File path in doc",
-  title_overlap: "Title matches repo name",
-  space_key: "Confluence space ↔ repo prefix",
+  package_name: "Package name in doc",
+  doc_link: "Doc cross-link",
   manual_override: "Manual override",
-  llm_inferred: "LLM semantic guess",
+  llm_semantic_support: "LLM semantic guess",
 };
 
 const FRESHNESS_TONE: Record<FreshnessState, { label: string; cls: string }> = {
@@ -50,7 +58,7 @@ function isTrusted(status: MatchStatus) {
 }
 
 function isLLM(type: SignalType) {
-  return type === "llm_inferred";
+  return isWeakSignal(type);
 }
 
 interface ReviewHandlers {

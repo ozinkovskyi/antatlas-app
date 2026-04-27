@@ -20,6 +20,7 @@ export interface FreshnessItem {
   commits: CommitDetail[];
   serviceNodeId?: string;
   isAiGenerated?: boolean;
+  matchId?: string | null;
 }
 
 export type OnboardingStep = 1 | 2 | 3;
@@ -56,13 +57,30 @@ export type MatchStatus =
 
 export type FreshnessState = "fresh" | "drifting" | "stale" | "unknown";
 
+// Mirrors Prisma enum SignalType in antatlas-api/packages/shared/prisma/schema.prisma.
+// The shared package asserts these match at compile time; this mirror is enforced
+// here by the exhaustive Record<SignalType, ...> in MatchEvidencePanel.
 export type SignalType =
-  | "github_url"
+  | "repo_name"
+  | "repo_url"
+  | "service_name"
+  | "spec_endpoint"
+  | "spec_schema"
+  | "operation_id"
+  | "codeowners"
   | "file_path"
-  | "title_overlap"
-  | "space_key"
+  | "package_name"
+  | "doc_link"
   | "manual_override"
-  | "llm_inferred";
+  | "llm_semantic_support";
+
+export const WEAK_EVIDENCE_SIGNAL_TYPES: ReadonlySet<SignalType> = new Set<SignalType>([
+  "llm_semantic_support",
+]);
+
+export function isWeakSignal(type: SignalType): boolean {
+  return WEAK_EVIDENCE_SIGNAL_TYPES.has(type);
+}
 
 export interface MatchSignal {
   type: SignalType;

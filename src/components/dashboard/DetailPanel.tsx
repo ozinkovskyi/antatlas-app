@@ -1,7 +1,7 @@
-import { useEffect } from "react";
-import { X, ExternalLink, GitCommit, User, Clock, Pencil, FolderOpen, BookOpen } from "lucide-react";
+import { useEffect, useState } from "react";
+import { X, ExternalLink, GitCommit, User, Clock, Pencil, FolderOpen, BookOpen, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import type { FreshnessItem, CommitDetail } from "@/data/types";
+import type { FreshnessItem, CommitDetail, MatchTarget } from "@/data/types";
 import {
   parseCommitType,
   commitTypeColor,
@@ -10,6 +10,14 @@ import {
   TYPE_SIGNIFICANCE,
   type CommitType,
 } from "@/lib/freshness";
+import MatchEvidencePanel from "@/components/dashboard/MatchEvidencePanel";
+import {
+  useMatchEvidence,
+  useApproveMatch,
+  useRejectMatch,
+  useDeferMatch,
+  useEditMatch,
+} from "@/hooks/useMatchEvidence";
 
 // ── Change type grouping ────────────────────────────────────────────
 
@@ -232,6 +240,9 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
               </div>
             ) : null}
 
+            {/* Why is this linked? — match evidence panel */}
+            {item.matchId && <MatchEvidenceSection matchId={item.matchId} />}
+
             {/* Grouped changes */}
             {groups.length > 0 && (
               <div className="space-y-4">
@@ -312,6 +323,60 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
         </motion.div>
       </div>
     </AnimatePresence>
+  );
+}
+
+// ── Match evidence section ───────────────────────────────────────────
+
+function MatchEvidenceSection({ matchId }: { matchId: string }) {
+  const [open, setOpen] = useState(false);
+  // Lazy-fetch: don't query until the user expands the section.
+  const { data, isLoading, error } = useMatchEvidence(open ? matchId : null);
+  const approve = useApproveMatch();
+  const reject = useRejectMatch();
+  const defer = useDeferMatch();
+  const edit = useEditMatch();
+  const pending = approve.isPending || reject.isPending || defer.isPending || edit.isPending;
+
+  return (
+    <div className="rounded-lg border border-border" data-testid="match-evidence-section">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        data-testid="match-evidence-toggle"
+        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-semibold text-foreground hover:bg-muted/30 transition-colors"
+      >
+        {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+        Why is this linked?
+      </button>
+      {open && (
+        <div className="border-t border-border px-3 py-3">
+          {isLoading && (
+            <div className="flex items-center gap-2 text-2xs text-muted-foreground" data-testid="match-evidence-loading">
+              <Loader2 className="h-3 w-3 animate-spin" /> Loading evidence…
+            </div>
+          )}
+          {error && (
+            <p className="text-2xs text-destructive" data-testid="match-evidence-error">
+              Failed to load evidence.
+            </p>
+          )}
+          {data && (
+            <MatchEvidencePanel
+              evidence={data}
+              pending={pending}
+              onApprove={(id) => approve.mutate({ matchId: id })}
+              onReject={(id) => reject.mutate({ matchId: id, reason: "rejected from freshness panel" })}
+              onDefer={(id) => defer.mutate({ matchId: id })}
+              onEdit={(id, target: Pick<MatchTarget, "kind" | "id">) =>
+                edit.mutate({ matchId: id, target, reason: "edited from freshness panel" })
+              }
+            />
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

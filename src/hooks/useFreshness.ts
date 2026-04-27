@@ -5,7 +5,7 @@ import fixtures from "@/data/freshnessFixtures.json";
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK_FRESHNESS === "true";
 
-interface ApiFreshnessItem {
+export interface ApiFreshnessItem {
   id: string;
   pageId: string;
   pageTitle: string;
@@ -14,6 +14,7 @@ interface ApiFreshnessItem {
   staleDays: number;
   spaceKey: string;
   spaceName: string;
+  matchId: string | null;
   repoName: string | null;
   siteUrl: string;
   docLastUpdatedAt: string | null;
@@ -52,7 +53,7 @@ function scoreToStatus(score: ApiFreshnessItem["score"]): FreshnessItem["status"
   return "red";
 }
 
-function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
+export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
   const confluenceUrl = item.siteUrl && item.confluencePageId && item.spaceKey
     ? `${item.siteUrl}/wiki/spaces/${item.spaceKey}/pages/${item.confluencePageId}`
     : "";
@@ -68,6 +69,7 @@ function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
     confluenceUrl,
     commits: [],
     isAiGenerated: item.isAiGenerated,
+    matchId: item.matchId ?? null,
   };
 }
 

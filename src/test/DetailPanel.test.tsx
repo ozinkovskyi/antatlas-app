@@ -1,0 +1,112 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
+import type { FreshnessItem, MatchEvidence } from "../data/types";
+
+// Mock the match evidence hooks so DetailPanel can render without an Auth provider
+// or a QueryClient. The contract under test is: DetailPanel mounts MatchEvidencePanel
+// when item.matchId is set, and hides the section entirely when it isn't.
+const mockUseMatchEvidence = vi.fn();
+const mockApproveMutate = vi.fn();
+const mockRejectMutate = vi.fn();
+const mockDeferMutate = vi.fn();
+const mockEditMutate = vi.fn();
+
+vi.mock("../hooks/useMatchEvidence", () => ({
+  useMatchEvidence: (matchId: string | null) => mockUseMatchEvidence(matchId),
+  useApproveMatch: () => ({ mutate: mockApproveMutate, isPending: false }),
+  useRejectMatch: () => ({ mutate: mockRejectMutate, isPending: false }),
+  useDeferMatch: () => ({ mutate: mockDeferMutate, isPending: false }),
+  useEditMatch: () => ({ mutate: mockEditMutate, isPending: false }),
+}));
+
+import DetailPanel from "../components/dashboard/DetailPanel";
+
+const baseItem: FreshnessItem = {
+  id: "fs-1",
+  status: "yellow",
+  pageTitle: "API Reference",
+  space: "API",
+  repo: "acme/api",
+  staleDays: 12,
+  lastCodeChange: "2024-06-01T00:00:00Z",
+  lastDocUpdate: "2024-05-20T00:00:00Z",
+  confluenceUrl: "https://acme.atlassian.net/wiki/spaces/API/pages/cf-1",
+  commits: [],
+  isAiGenerated: false,
+  matchId: "match-1",
+};
+
+const trustedEvidence: MatchEvidence = {
+  matchId: "match-1",
+  docSourceId: "ds-1",
+  status: "auto_linked",
+  target: { kind: "repo", id: "repo-1", name: "acme/api", url: "https://github.com/acme/api" },
+  signals: [
+    {
+      type: "repo_url",
+      source: "doc-body",
+      value: "github.com/acme/api",
+      weight: 1.0,
+      evidenceText: "https://github.com/acme/api",
+      evidenceLocation: "doc body",
+    },
+  ],
+  freshness: { state: "drifting", reason: "code changed 12 days after doc" },
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("DetailPanel — match evidence wiring (T2)", () => {
+  it("does not render the evidence section when item.matchId is null", () => {
+    mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
+    render(
+      <DetailPanel item={{ ...baseItem, matchId: null }} onClose={() => {}} />,
+    );
+    expect(screen.queryByTestId("match-evidence-section")).not.toBeInTheDocument();
+  });
+
+  it("renders the section header but does not fetch until expanded (lazy)", () => {
+    mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
+    render(<DetailPanel item={baseItem} onClose={() => {}} />);
+
+    expect(screen.getByTestId("match-evidence-section")).toBeInTheDocument();
+    // Toggle is collapsed by default — useMatchEvidence is called with null (disabled).
+    expect(mockUseMatchEvidence).toHaveBeenLastCalledWith(null);
+  });
+
+  it("expands on click and fetches evidence for the match id", () => {
+    mockUseMatchEvidence.mockReturnValue({ data: trustedEvidence, isLoading: false, error: null });
+    render(<DetailPanel item={baseItem} onClose={() => {}} />);
+
+    fireEvent.click(screen.getByTestId("match-evidence-toggle"));
+    expect(mockUseMatchEvidence).toHaveBeenLastCalledWith("match-1");
+    expect(screen.getByTestId("match-evidence-panel")).toBeInTheDocument();
+    expect(screen.getByText(/Linked because:/i)).toBeInTheDocument();
+  });
+
+  it("shows a loading state while evidence is fetching", () => {
+    mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: true, error: null });
+    render(<DetailPanel item={baseItem} onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId("match-evidence-toggle"));
+    expect(screen.getByTestId("match-evidence-loading")).toBeInTheDocument();
+  });
+
+  it("shows an error state if evidence fetch fails", () => {
+    mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: new Error("boom") });
+    render(<DetailPanel item={baseItem} onClose={() => {}} />);
+    fireEvent.click(screen.getByTestId("match-evidence-toggle"));
+    expect(screen.getByTestId("match-evidence-error")).toBeInTheDocument();
+  });
+
+  it("approve button on a needs_review match calls useApproveMatch with the match id", () => {
+    const needsReview: MatchEvidence = { ...trustedEvidence, status: "needs_review", freshness: null };
+    mockUseMatchEvidence.mockReturnValue({ data: needsReview, isLoading: false, error: null });
+    render(<DetailPanel item={baseItem} onClose={() => {}} />);
+
+    fireEvent.click(screen.getByTestId("match-evidence-toggle"));
+    fireEvent.click(screen.getByTestId("action-approve"));
+    expect(mockApproveMutate).toHaveBeenCalledWith({ matchId: "match-1" });
+  });
+});

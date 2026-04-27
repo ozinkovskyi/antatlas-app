@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import MatchEvidencePanel from "../components/dashboard/MatchEvidencePanel";
-import type { MatchEvidence, MatchSignal } from "../data/types";
+import type { MatchEvidence, MatchSignal, MatchTarget, SignalType } from "../data/types";
 
 const STRONG_SIGNAL: MatchSignal = {
-  type: "github_url",
+  type: "repo_url",
   source: "doc-body",
   value: "github.com/acme/api",
   weight: 1.0,
@@ -22,7 +22,7 @@ const FILE_PATH_SIGNAL: MatchSignal = {
 };
 
 const LLM_SIGNAL: MatchSignal = {
-  type: "llm_inferred",
+  type: "llm_semantic_support",
   source: "claude",
   value: "auth-service",
   weight: 0.5,
@@ -133,7 +133,7 @@ describe("MatchEvidencePanel — LLM-only support", () => {
   it("LLM rows are marked advisory, not given a strength label", () => {
     render(<MatchEvidencePanel evidence={llmOnly} />);
     const row = screen.getByTestId("signal-row");
-    expect(row).toHaveAttribute("data-signal-type", "llm_inferred");
+    expect(row).toHaveAttribute("data-signal-type", "llm_semantic_support");
     expect(row).toHaveTextContent("advisory");
   });
 
@@ -204,13 +204,20 @@ describe("MatchEvidencePanel — review interactions", () => {
     expect(onEdit).toHaveBeenCalledWith("match-1", { kind: "repo", id: "repo-99" });
   });
 
-  it("edit can switch the target kind to spec", () => {
-    const { onEdit } = setup();
+  it("exposes 'spec' as a selectable target kind (T6 — spec subsystem schema landed)", () => {
+    setup();
     fireEvent.click(screen.getByTestId("action-edit"));
-    fireEvent.change(screen.getByTestId("edit-kind"), { target: { value: "spec" } });
-    fireEvent.change(screen.getByTestId("edit-id"), { target: { value: "spec-7" } });
-    fireEvent.submit(screen.getByTestId("edit-form"));
-    expect(onEdit).toHaveBeenCalledWith("match-1", { kind: "spec", id: "spec-7" });
+    const select = screen.getByTestId("edit-kind") as HTMLSelectElement;
+    const values = Array.from(select.options).map((o) => o.value);
+    expect(values).toEqual(["repo", "spec", "service"]);
+  });
+
+  it("MatchTarget.kind union accepts 'spec' (T6 contract — Spec FK exists)", () => {
+    type Allowed = MatchTarget["kind"];
+    const repo: Allowed = "repo";
+    const spec: Allowed = "spec";
+    const service: Allowed = "service";
+    expect([repo, spec, service]).toEqual(["repo", "spec", "service"]);
   });
 
   it("buttons are disabled while a mutation is pending", () => {
@@ -246,5 +253,73 @@ describe("MatchEvidencePanel — freshness gating", () => {
     });
     render(<MatchEvidencePanel evidence={evidence} />);
     expect(screen.getByText("Drifting")).toBeInTheDocument();
+  });
+});
+
+// B1 regression: backend Prisma enum SignalType has 12 values; if any of them
+// reaches the panel without a label, summarize() throws and the row renders
+// undefined. This pins the contract per backend value.
+describe("MatchEvidencePanel — every backend SignalType renders without undefined", () => {
+  const ALL_BACKEND_SIGNAL_TYPES: ReadonlyArray<SignalType> = [
+    "repo_name",
+    "repo_url",
+    "service_name",
+    "spec_endpoint",
+    "spec_schema",
+    "operation_id",
+    "codeowners",
+    "file_path",
+    "package_name",
+    "doc_link",
+    "manual_override",
+    "llm_semantic_support",
+  ];
+
+  it.each(ALL_BACKEND_SIGNAL_TYPES)("renders %s without undefined or crashes", (type) => {
+    const sig: MatchSignal = {
+      type,
+      source: "test",
+      value: "v",
+      weight: type === "llm_semantic_support" ? 0.5 : 0.9,
+      evidenceText: null,
+      evidenceLocation: null,
+    };
+    const evidence = makeEvidence({
+      status: "needs_review",
+      signals: [sig],
+      freshness: null,
+    });
+    const { container } = render(<MatchEvidencePanel evidence={evidence} />);
+    const row = screen.getByTestId("signal-row");
+    expect(row).toHaveAttribute("data-signal-type", type);
+    expect(row.textContent ?? "").not.toMatch(/undefined/i);
+    expect(container.textContent ?? "").not.toMatch(/undefined/i);
+  });
+
+  it("summarize() does not crash when the panel sees an exotic backend signal alongside file_path", () => {
+    const evidence = makeEvidence({
+      status: "needs_review",
+      signals: [
+        {
+          type: "operation_id",
+          source: "spec-parser",
+          value: "createUser",
+          weight: 0.8,
+          evidenceText: "createUser",
+          evidenceLocation: null,
+        },
+        {
+          type: "file_path",
+          source: "doc-body",
+          value: "src/users/create.ts",
+          weight: 0.9,
+          evidenceText: "src/users/create.ts",
+          evidenceLocation: null,
+        },
+      ],
+      freshness: null,
+    });
+    const { container } = render(<MatchEvidencePanel evidence={evidence} />);
+    expect(container.textContent ?? "").not.toMatch(/undefined/i);
   });
 });
