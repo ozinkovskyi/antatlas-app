@@ -43,3 +43,51 @@ export interface IngestionProgress {
   docs: number;
   complete: boolean;
 }
+
+// ── Match evidence ─────────────────────────────────────────────────────
+
+export type MatchStatus =
+  | "auto_linked"
+  | "confirmed"
+  | "needs_review"
+  | "rejected"
+  | "deferred"
+  | "unmapped";
+
+export type FreshnessState = "fresh" | "drifting" | "stale" | "unknown";
+
+export type SignalType =
+  | "github_url"
+  | "file_path"
+  | "title_overlap"
+  | "space_key"
+  | "manual_override"
+  | "llm_inferred";
+
+export interface MatchSignal {
+  type: SignalType;
+  source: string;
+  value: string;
+  weight: number;
+  evidenceText?: string | null;
+  evidenceLocation?: string | null;
+}
+
+export interface MatchTarget {
+  kind: "repo" | "spec" | "service";
+  id: string;
+  name: string;
+  url?: string | null;
+}
+
+export interface MatchEvidence {
+  matchId: string;
+  docSourceId: string;
+  status: MatchStatus;
+  target: MatchTarget | null;
+  signals: MatchSignal[];
+  freshness: {
+    state: FreshnessState;
+    reason: string | null;
+  } | null;
+}
