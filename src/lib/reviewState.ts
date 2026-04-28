@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
-import type { MatchStatus } from "@/data/types";
+import type { FreshnessItem, MatchStatus } from "@/data/types";
+import { computePriority } from "@/lib/freshness";
 
 export type ReviewState = "needs_review" | "reviewed" | "dismissed";
 
@@ -39,6 +40,27 @@ export function matchStatusToReviewState(status: MatchStatus): ReviewState {
     case "unmapped":
       return "needs_review";
   }
+}
+
+// Precedence for deriving a row's ReviewState. Backend MatchStatus wins whenever
+// the item has a DocCodeMatch row — even if localStorage holds a stale value
+// from before the link was created. See audit gap G4.
+export function deriveReviewState(
+  item: Pick<FreshnessItem, "matchId" | "matchStatus" | "isAiGenerated" | "staleDays" | "status">,
+  stored: Record<string, ReviewState>,
+  itemId: string,
+): ReviewState {
+  if (item.matchId && item.matchStatus) {
+    return matchStatusToReviewState(item.matchStatus);
+  }
+  if (stored[itemId]) {
+    return stored[itemId];
+  }
+  if (item.isAiGenerated) {
+    return "needs_review";
+  }
+  const { level } = computePriority(item as FreshnessItem);
+  return level === "low" ? "reviewed" : "needs_review";
 }
 
 export function useReviewState() {

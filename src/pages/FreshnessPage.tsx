@@ -6,8 +6,7 @@ import FreshnessTable from "@/components/dashboard/FreshnessTable";
 import UndocumentedTable from "@/components/dashboard/UndocumentedTable";
 import DetailPanel from "@/components/dashboard/DetailPanel";
 import type { FreshnessItem } from "@/data/types";
-import { computePriority } from "@/lib/freshness";
-import { useReviewState, matchStatusToReviewState, type ReviewState } from "@/lib/reviewState";
+import { useReviewState, deriveReviewState, type ReviewState } from "@/lib/reviewState";
 import { useFreshnessPages, useFreshnessSummary, useUndocumentedServices, useRefreshFreshness, useConfluenceLastSync } from "@/hooks/useFreshness";
 import type { UndocumentedService } from "@/hooks/useFreshness";
 import { useApproveMatch, useRejectMatch, useDeferMatch } from "@/hooks/useMatchEvidence";
@@ -272,18 +271,7 @@ export default function FreshnessPage() {
   const reviewStateMap = useMemo(() => {
     const map: Record<string, ReviewState> = {};
     docData.forEach((item) => {
-      if (item.matchId && item.matchStatus) {
-        map[item.id] = matchStatusToReviewState(item.matchStatus);
-        return;
-      }
-      if (stored[item.id]) {
-        map[item.id] = stored[item.id];
-      } else if (item.isAiGenerated) {
-        map[item.id] = "needs_review";
-      } else {
-        const { level } = computePriority(item);
-        map[item.id] = level === "low" ? "reviewed" : "needs_review";
-      }
+      map[item.id] = deriveReviewState(item, stored, item.id);
     });
     return map;
   }, [docData, stored]);
