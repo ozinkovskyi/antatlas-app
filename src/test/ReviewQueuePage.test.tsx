@@ -3,15 +3,19 @@ import { render, screen, fireEvent } from "@testing-library/react";
 
 // Mock the match hooks so the page renders without a QueryClient or Auth provider.
 const mockUseReviewQueue = vi.fn();
+const mockUseMatchEvidence = vi.fn();
 const mockApproveMutate = vi.fn();
 const mockRejectMutate = vi.fn();
 const mockDeferMutate = vi.fn();
+const mockEditMutate = vi.fn();
 
 vi.mock("../hooks/useMatchEvidence", () => ({
   useReviewQueue: (opts: unknown) => mockUseReviewQueue(opts),
+  useMatchEvidence: (matchId: string | null) => mockUseMatchEvidence(matchId),
   useApproveMatch: () => ({ mutate: mockApproveMutate, isPending: false }),
   useRejectMatch: () => ({ mutate: mockRejectMutate, isPending: false }),
   useDeferMatch: () => ({ mutate: mockDeferMutate, isPending: false }),
+  useEditMatch: () => ({ mutate: mockEditMutate, isPending: false }),
 }));
 
 const mockToast = vi.fn();
@@ -58,9 +62,32 @@ function pageOf(items: unknown[], opts: { total?: number; hasMore?: boolean } = 
   };
 }
 
+const baseEvidence = {
+  matchId: "match-1",
+  docSourceId: "ds-1",
+  status: "needs_review" as const,
+  target: {
+    kind: "repo" as const,
+    id: "repo-1",
+    name: "acme/api",
+    url: "https://github.com/acme/api",
+  },
+  signals: [
+    {
+      type: "repo_url" as const,
+      weight: 1.0,
+      evidenceText: "https://github.com/acme/api",
+      evidenceLocation: "Page body",
+    },
+  ],
+  freshness: null,
+};
+
 describe("ReviewQueuePage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Default: no row selected → useMatchEvidence is called with null and returns idle.
+    mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
   });
 
   it("requests needs_review by default and renders a queue row with target + top signal", () => {
@@ -184,5 +211,89 @@ describe("ReviewQueuePage", () => {
     rerender(<ReviewQueuePage />);
     const nextLast = screen.getByText("Next").closest("button")!;
     expect(nextLast).toBeDisabled();
+  });
+
+  // RQ-1: row click opens MatchEvidencePanel in a right-side drawer.
+  describe("evidence drawer", () => {
+    it("clicking a row opens the drawer and renders the evidence panel", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
+
+      render(<ReviewQueuePage />);
+      expect(screen.queryByTestId("match-drawer")).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId("queue-row-match-1"));
+
+      expect(screen.getByTestId("match-drawer")).toBeInTheDocument();
+      expect(screen.getByTestId("match-evidence-panel")).toBeInTheDocument();
+    });
+
+    it("clicking an action button does not open the drawer (stopPropagation)", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+
+      render(<ReviewQueuePage />);
+      fireEvent.click(screen.getByTestId("approve-match-1"));
+
+      expect(screen.queryByTestId("match-drawer")).not.toBeInTheDocument();
+      expect(mockApproveMutate).toHaveBeenCalled();
+    });
+
+    it("pressing Escape closes the drawer", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
+
+      render(<ReviewQueuePage />);
+      fireEvent.click(screen.getByTestId("queue-row-match-1"));
+      expect(screen.getByTestId("match-drawer")).toBeInTheDocument();
+
+      fireEvent.keyDown(document, { key: "Escape" });
+
+      expect(screen.queryByTestId("match-drawer")).not.toBeInTheDocument();
+    });
+
+    it("clicking the backdrop closes the drawer", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
+
+      render(<ReviewQueuePage />);
+      fireEvent.click(screen.getByTestId("queue-row-match-1"));
+
+      fireEvent.click(screen.getByTestId("match-drawer-backdrop"));
+
+      expect(screen.queryByTestId("match-drawer")).not.toBeInTheDocument();
+    });
+
+    it("clicking the X button closes the drawer", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
+
+      render(<ReviewQueuePage />);
+      fireEvent.click(screen.getByTestId("queue-row-match-1"));
+
+      fireEvent.click(screen.getByTestId("match-drawer-close"));
+
+      expect(screen.queryByTestId("match-drawer")).not.toBeInTheDocument();
+    });
+
+    it("approving from the drawer fires the approve mutation with the match id", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
+
+      render(<ReviewQueuePage />);
+      fireEvent.click(screen.getByTestId("queue-row-match-1"));
+      fireEvent.click(screen.getByTestId("action-approve"));
+
+      expect(mockApproveMutate).toHaveBeenCalledWith({ matchId: "match-1" });
+    });
+
+    it("renders a loading state while the evidence is being fetched", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: true, error: null });
+
+      render(<ReviewQueuePage />);
+      fireEvent.click(screen.getByTestId("queue-row-match-1"));
+
+      expect(screen.getByTestId("match-drawer-loading")).toBeInTheDocument();
+    });
   });
 });

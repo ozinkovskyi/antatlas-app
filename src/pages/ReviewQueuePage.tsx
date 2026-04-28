@@ -1,14 +1,18 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, X, Clock, ExternalLink, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
-import type { MatchStatus, SignalType } from "@/data/types";
+import { motion, AnimatePresence } from "framer-motion";
+import type { MatchStatus, MatchTarget, SignalType } from "@/data/types";
 import {
   useReviewQueue,
   useApproveMatch,
   useRejectMatch,
   useDeferMatch,
+  useEditMatch,
+  useMatchEvidence,
   type ReviewQueueItem,
 } from "@/hooks/useMatchEvidence";
 import { useToast } from "@/hooks/use-toast";
+import MatchEvidencePanel from "@/components/dashboard/MatchEvidencePanel";
 
 const STATUS_TABS: ReadonlyArray<{ status: MatchStatus; label: string }> = [
   { status: "needs_review", label: "Needs review" },
@@ -40,6 +44,7 @@ const PAGE_SIZE = 50;
 export default function ReviewQueuePage() {
   const [status, setStatus] = useState<MatchStatus>("needs_review");
   const [page, setPage] = useState(1);
+  const [selectedItem, setSelectedItem] = useState<ReviewQueueItem | null>(null);
   const { data, isLoading, isError, error } = useReviewQueue({ status, page, pageSize: PAGE_SIZE });
   const approve = useApproveMatch();
   const reject = useRejectMatch();
@@ -170,7 +175,8 @@ export default function ReviewQueuePage() {
                 <tr
                   key={item.matchId}
                   data-testid={`queue-row-${item.matchId}`}
-                  className="border-t border-border hover:bg-muted/30 transition-colors"
+                  onClick={() => setSelectedItem(item)}
+                  className="border-t border-border hover:bg-muted/30 transition-colors cursor-pointer"
                 >
                   <td className="px-3 py-2.5">
                     {item.docSource.url ? (
@@ -220,7 +226,7 @@ export default function ReviewQueuePage() {
                     <div className="flex items-center justify-end gap-1.5">
                       <button
                         data-testid={`approve-${item.matchId}`}
-                        onClick={() => handleApprove(item)}
+                        onClick={(e) => { e.stopPropagation(); handleApprove(item); }}
                         disabled={isPending}
                         className="inline-flex items-center gap-1 rounded border border-success/30 px-2 py-1 text-2xs font-medium text-success hover:bg-success/10 transition-colors disabled:opacity-40"
                       >
@@ -228,7 +234,7 @@ export default function ReviewQueuePage() {
                       </button>
                       <button
                         data-testid={`reject-${item.matchId}`}
-                        onClick={() => handleReject(item)}
+                        onClick={(e) => { e.stopPropagation(); handleReject(item); }}
                         disabled={isPending}
                         className="inline-flex items-center gap-1 rounded border border-destructive/30 px-2 py-1 text-2xs font-medium text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
                       >
@@ -236,7 +242,7 @@ export default function ReviewQueuePage() {
                       </button>
                       <button
                         data-testid={`defer-${item.matchId}`}
-                        onClick={() => handleDefer(item)}
+                        onClick={(e) => { e.stopPropagation(); handleDefer(item); }}
                         disabled={isPending}
                         className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-2xs font-medium text-muted-foreground hover:bg-muted transition-colors disabled:opacity-40"
                       >
@@ -274,6 +280,120 @@ export default function ReviewQueuePage() {
           </div>
         </div>
       )}
+
+      <MatchDrawer item={selectedItem} onClose={() => setSelectedItem(null)} />
     </div>
+  );
+}
+
+function MatchDrawer({ item, onClose }: { item: ReviewQueueItem | null; onClose: () => void }) {
+  const matchId = item?.matchId ?? null;
+  const { data, isLoading, error } = useMatchEvidence(matchId);
+  const approve = useApproveMatch();
+  const reject = useRejectMatch();
+  const defer = useDeferMatch();
+  const edit = useEditMatch();
+  const pending = approve.isPending || reject.isPending || defer.isPending || edit.isPending;
+
+  useEffect(() => {
+    if (!item) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, [item, onClose]);
+
+  if (!item) return null;
+
+  const handleReject = (id: string) => {
+    const reason = window.prompt(`Reject "${item.docSource.title}" — reason?`);
+    if (!reason) return;
+    reject.mutate({ matchId: id, reason });
+  };
+
+  return (
+    <AnimatePresence>
+      <div className="fixed inset-0 z-50 flex justify-end" data-testid="match-drawer">
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.15 }}
+          className="absolute inset-0 bg-foreground/5 backdrop-blur-[2px]"
+          onClick={onClose}
+          data-testid="match-drawer-backdrop"
+        />
+        <motion.div
+          initial={{ x: "100%" }}
+          animate={{ x: 0 }}
+          exit={{ x: "100%" }}
+          transition={{ type: "spring", damping: 30, stiffness: 350 }}
+          className="relative w-full max-w-[480px] bg-card border-l border-border overflow-y-auto"
+          style={{ boxShadow: "var(--card-shadow-hover)" }}
+        >
+          <div className="sticky top-0 z-10 border-b border-border bg-card px-4 py-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                {item.docSource.url ? (
+                  <a
+                    href={item.docSource.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-sm font-semibold text-foreground hover:text-accent leading-snug"
+                  >
+                    <span className="truncate">{item.docSource.title}</span>
+                    <ExternalLink className="h-3 w-3 shrink-0" />
+                  </a>
+                ) : (
+                  <h2 className="text-sm font-semibold text-foreground leading-snug truncate">
+                    {item.docSource.title}
+                  </h2>
+                )}
+                <div className="mt-1 text-2xs text-muted-foreground uppercase tracking-wide">
+                  {item.docSource.provider}
+                </div>
+              </div>
+              <button
+                onClick={onClose}
+                data-testid="match-drawer-close"
+                aria-label="Close"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="px-4 py-4">
+            {isLoading && (
+              <div className="flex items-center gap-2 text-2xs text-muted-foreground" data-testid="match-drawer-loading">
+                <Loader2 className="h-3 w-3 animate-spin" /> Loading evidence…
+              </div>
+            )}
+            {error && (
+              <p className="text-2xs text-destructive" data-testid="match-drawer-error">
+                Failed to load evidence.
+              </p>
+            )}
+            {data && (
+              <MatchEvidencePanel
+                evidence={data}
+                pending={pending}
+                onApprove={(id) => approve.mutate({ matchId: id })}
+                onReject={handleReject}
+                onDefer={(id) => defer.mutate({ matchId: id })}
+                onEdit={(id, target: Pick<MatchTarget, "kind" | "id">) =>
+                  edit.mutate({ matchId: id, target, reason: "edited from review queue" })
+                }
+              />
+            )}
+          </div>
+        </motion.div>
+      </div>
+    </AnimatePresence>
   );
 }
