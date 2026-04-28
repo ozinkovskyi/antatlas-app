@@ -9,7 +9,7 @@ import type { FreshnessItem } from "@/data/types";
 import { useReviewState, deriveReviewState, type ReviewState } from "@/lib/reviewState";
 import { useFreshnessPages, useFreshnessSummary, useUndocumentedServices, useRefreshFreshness, useConfluenceLastSync } from "@/hooks/useFreshness";
 import type { UndocumentedService } from "@/hooks/useFreshness";
-import { useApproveMatch, useRejectMatch, useDeferMatch } from "@/hooks/useMatchEvidence";
+import { useApproveMatch, useRejectMatch, useDeferMatch, useQueueSummary } from "@/hooks/useMatchEvidence";
 import { useConfluenceSpaces, useGenerateDocs, useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -158,6 +158,7 @@ export default function FreshnessPage() {
 
   const { data: apiData } = useFreshnessPages();
   const { data: summary } = useFreshnessSummary();
+  const { data: queueSummary } = useQueueSummary();
   const { data: undocumentedServices } = useUndocumentedServices();
   const docData: FreshnessItem[] = useMemo(() => apiData ?? [], [apiData]);
   const { stored, setItemState } = useReviewState();
@@ -283,11 +284,16 @@ export default function FreshnessPage() {
     draft: docData.filter((d) => d.status === "draft").length,
   }), [docData]);
 
-  const needsReviewCount = useMemo(
-    () => Object.entries(reviewStateMap)
-      .filter(([, s]) => s === "needs_review").length,
+  // Single source of truth: backend /api/v1/matches/queue/summary aggregates the
+  // canonical "action required" buckets (needs_review + unmapped). The Review
+  // Queue tab counts read from the same endpoint, so this badge cannot drift
+  // apart from the queue. While loading, fall back to a conservative client-side
+  // derivation so the badge isn't blank on first paint.
+  const fallbackNeedsReview = useMemo(
+    () => Object.values(reviewStateMap).filter((s) => s === "needs_review").length,
     [reviewStateMap],
   );
+  const needsReviewCount = queueSummary?.actionRequired ?? fallbackNeedsReview;
 
   // Hide services whose generation already finished (created/skipped) — they live in Review now
   const visibleUndocumentedServices = useMemo(() => {

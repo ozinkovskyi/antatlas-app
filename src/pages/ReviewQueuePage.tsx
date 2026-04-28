@@ -4,12 +4,14 @@ import { motion, AnimatePresence } from "framer-motion";
 import type { MatchStatus, MatchTarget, SignalType } from "@/data/types";
 import {
   useReviewQueue,
+  useQueueSummary,
   useApproveMatch,
   useRejectMatch,
   useDeferMatch,
   useEditMatch,
   useMatchEvidence,
   type ReviewQueueItem,
+  type QueueSummary,
 } from "@/hooks/useMatchEvidence";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
@@ -23,12 +25,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-const STATUS_TABS: ReadonlyArray<{ status: MatchStatus; label: string }> = [
-  { status: "needs_review", label: "Needs review" },
-  { status: "auto_linked", label: "Auto-linked" },
-  { status: "confirmed", label: "Confirmed" },
-  { status: "rejected", label: "Rejected" },
-  { status: "deferred", label: "Deferred" },
+// QUEUE_BUCKETS in @antatlas/shared defines the canonical action-required +
+// history surfaces. `auto_linked` and `confirmed` are intentionally absent —
+// they're trusted and live on the Freshness/architecture surfaces, not triage.
+const STATUS_TABS: ReadonlyArray<{ status: MatchStatus; label: string; bucket?: keyof QueueSummary["buckets"] }> = [
+  { status: "needs_review", label: "Needs review", bucket: "needs_review" },
+  { status: "unmapped", label: "Unmapped", bucket: "unmapped" },
+  { status: "rejected", label: "Rejected", bucket: "rejected" },
+  { status: "deferred", label: "Deferred", bucket: "deferred" },
 ];
 
 const SIGNAL_LABEL: Partial<Record<SignalType, string>> = {
@@ -307,11 +311,7 @@ export default function ReviewQueuePage() {
         </button>
       </div>
 
-      <div className="flex items-center gap-0.5 border-b border-border">
-        {tabs.map((tab) => (
-          <TabButton key={tab.status} tab={tab} onClick={() => handleStatusChange(tab.status)} />
-        ))}
-      </div>
+      <QueueTabBar tabs={tabs} onSelect={handleStatusChange} />
 
       {isLoading ? (
         <div className="flex items-center justify-center py-16 text-xs text-muted-foreground">
@@ -505,38 +505,45 @@ export default function ReviewQueuePage() {
   );
 }
 
-function TabButton({
-  tab,
-  onClick,
+// Reads tab counts from the canonical /api/v1/matches/queue/summary endpoint.
+// One fetch per page render — same numbers the Freshness "Needs review" badge
+// uses, so the two surfaces cannot drift apart.
+function QueueTabBar({
+  tabs,
+  onSelect,
 }: {
-  tab: { status: MatchStatus; label: string; active: boolean };
-  onClick: () => void;
+  tabs: ReadonlyArray<{ status: MatchStatus; label: string; active: boolean; bucket?: keyof QueueSummary["buckets"] }>;
+  onSelect: (status: MatchStatus) => void;
 }) {
-  // Lightweight count fetch (pageSize=1) per tab. TanStack caches per-status so
-  // repeat visits don't refetch. Active-tab redundancy with the main fetch is
-  // accepted to keep the implementation API-change-free.
-  const { data } = useReviewQueue({ status: tab.status, page: 1, pageSize: 1 });
-  const count = data?.total;
+  const { data } = useQueueSummary();
   return (
-    <button
-      onClick={onClick}
-      className={`relative px-3 pb-2 pt-1 text-xs font-medium transition-colors flex items-center gap-1.5 ${
-        tab.active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-      }`}
-    >
-      {tab.label}
-      {count !== undefined && (
-        <span
-          data-testid={`tab-count-${tab.status}`}
-          className={`rounded px-1.5 py-0.5 text-2xs font-semibold tabular-nums ${
-            tab.active ? "bg-accent/10 text-accent" : "bg-surface-subtle text-muted-foreground"
-          }`}
-        >
-          {count}
-        </span>
-      )}
-      {tab.active && <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-accent" />}
-    </button>
+    <div className="flex items-center gap-0.5 border-b border-border">
+      {tabs.map((tab) => {
+        const count = tab.bucket ? data?.buckets[tab.bucket] : undefined;
+        return (
+          <button
+            key={tab.status}
+            onClick={() => onSelect(tab.status)}
+            className={`relative px-3 pb-2 pt-1 text-xs font-medium transition-colors flex items-center gap-1.5 ${
+              tab.active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {tab.label}
+            {count !== undefined && (
+              <span
+                data-testid={`tab-count-${tab.status}`}
+                className={`rounded px-1.5 py-0.5 text-2xs font-semibold tabular-nums ${
+                  tab.active ? "bg-accent/10 text-accent" : "bg-surface-subtle text-muted-foreground"
+                }`}
+              >
+                {count}
+              </span>
+            )}
+            {tab.active && <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-accent" />}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

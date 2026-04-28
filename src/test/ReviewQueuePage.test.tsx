@@ -4,6 +4,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 // Mock the match hooks so the page renders without a QueryClient or Auth provider.
 const mockUseReviewQueue = vi.fn();
 const mockUseMatchEvidence = vi.fn();
+const mockUseQueueSummary = vi.fn();
 const mockApproveMutate = vi.fn();
 const mockRejectMutate = vi.fn();
 const mockDeferMutate = vi.fn();
@@ -12,6 +13,7 @@ const mockEditMutate = vi.fn();
 vi.mock("../hooks/useMatchEvidence", () => ({
   useReviewQueue: (opts: unknown) => mockUseReviewQueue(opts),
   useMatchEvidence: (matchId: string | null) => mockUseMatchEvidence(matchId),
+  useQueueSummary: () => mockUseQueueSummary(),
   useApproveMatch: () => ({ mutate: mockApproveMutate, isPending: false }),
   useRejectMatch: () => ({ mutate: mockRejectMutate, isPending: false }),
   useDeferMatch: () => ({ mutate: mockDeferMutate, isPending: false }),
@@ -88,6 +90,9 @@ describe("ReviewQueuePage", () => {
     vi.clearAllMocks();
     // Default: no row selected → useMatchEvidence is called with null and returns idle.
     mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
+    mockUseQueueSummary.mockReturnValue({
+      data: { actionRequired: 0, buckets: { needs_review: 0, unmapped: 0, rejected: 0, deferred: 0 } },
+    });
   });
 
   it("requests needs_review by default and renders a queue row with target + top signal", () => {
@@ -186,11 +191,10 @@ describe("ReviewQueuePage", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([]));
 
     render(<ReviewQueuePage />);
-    fireEvent.click(screen.getByText("Confirmed"));
+    fireEvent.click(screen.getByText("Unmapped"));
 
-    // pageSize:50 discriminates the main fetch from the count fetches (pageSize:1).
     expect(mockUseReviewQueue).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "confirmed", page: 1, pageSize: 50 }),
+      expect.objectContaining({ status: "unmapped", page: 1, pageSize: 50 }),
     );
   });
 
@@ -287,14 +291,23 @@ describe("ReviewQueuePage", () => {
     });
   });
 
-  // RQ-4: Tab count badges.
+  // RQ-4 + reconciliation: tab counts come from /api/v1/matches/queue/summary,
+  // the same canonical endpoint the Freshness "Needs review" badge reads. Every
+  // tab takes its number from that one response so the surfaces cannot drift.
   describe("tab count badges", () => {
-    it("renders the count returned by the per-tab fetch", () => {
-      mockUseReviewQueue.mockReturnValue(pageOf([baseItem], { total: 7 }));
+    it("renders per-bucket counts from the queue summary endpoint", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      mockUseQueueSummary.mockReturnValue({
+        data: {
+          actionRequired: 17,
+          buckets: { needs_review: 3, unmapped: 14, rejected: 2, deferred: 5 },
+        },
+      });
       render(<ReviewQueuePage />);
-      // All 5 tabs receive the same mocked total → each renders "7".
-      expect(screen.getByTestId("tab-count-needs_review")).toHaveTextContent("7");
-      expect(screen.getByTestId("tab-count-confirmed")).toHaveTextContent("7");
+      expect(screen.getByTestId("tab-count-needs_review")).toHaveTextContent("3");
+      expect(screen.getByTestId("tab-count-unmapped")).toHaveTextContent("14");
+      expect(screen.getByTestId("tab-count-rejected")).toHaveTextContent("2");
+      expect(screen.getByTestId("tab-count-deferred")).toHaveTextContent("5");
     });
   });
 

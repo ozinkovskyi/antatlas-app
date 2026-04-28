@@ -49,6 +49,28 @@ export interface ReviewQueuePage {
   hasMore: boolean;
 }
 
+// Canonical bucket totals — single source of truth for the Freshness "Needs review"
+// badge and the Review Queue tab counts. Backend route is the only place that
+// decides what "action required" means; the UI never re-derives this number.
+// See packages/api/src/routes/matches.ts and packages/shared/.../queueBuckets.ts.
+export interface QueueSummary {
+  actionRequired: number;
+  buckets: {
+    needs_review: number;
+    unmapped: number;
+    rejected: number;
+    deferred: number;
+  };
+}
+
+export function useQueueSummary() {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["matches", "queue", "summary"],
+    queryFn: () => api.get<QueueSummary>("/api/v1/matches/queue/summary"),
+  });
+}
+
 export function useReviewQueue(opts: { status?: MatchStatus; page?: number; pageSize?: number } = {}) {
   const api = useApi();
   const status = opts.status ?? "needs_review";
