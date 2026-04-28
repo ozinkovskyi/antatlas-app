@@ -25,14 +25,24 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-// QUEUE_BUCKETS in @antatlas/shared defines the canonical action-required +
-// history surfaces. `auto_linked` and `confirmed` are intentionally absent —
-// they're trusted and live on the Freshness/architecture surfaces, not triage.
-const STATUS_TABS: ReadonlyArray<{ status: MatchStatus; label: string; bucket?: keyof QueueSummary["buckets"] }> = [
-  { status: "needs_review", label: "Needs review", bucket: "needs_review" },
-  { status: "unmapped", label: "Unmapped", bucket: "unmapped" },
-  { status: "rejected", label: "Rejected", bucket: "rejected" },
-  { status: "deferred", label: "Deferred", bucket: "deferred" },
+// Tab order matches reviewer flow: action-required first, then trusted
+// (read-only audit), then history. `trusted: true` flags Auto-linked + Confirmed
+// — they're surfaced for visibility but pull counts from `summary.trusted`, not
+// `summary.buckets`, so the action-required total stays clean.
+type TabDef = {
+  status: MatchStatus;
+  label: string;
+  trusted?: boolean;
+  count: (s: QueueSummary) => number;
+};
+
+const STATUS_TABS: ReadonlyArray<TabDef> = [
+  { status: "needs_review", label: "Needs review", count: (s) => s.buckets.needs_review },
+  { status: "unmapped", label: "Unmapped", count: (s) => s.buckets.unmapped },
+  { status: "auto_linked", label: "Auto-linked", trusted: true, count: (s) => s.trusted.auto_linked },
+  { status: "confirmed", label: "Confirmed", trusted: true, count: (s) => s.trusted.confirmed },
+  { status: "rejected", label: "Rejected", count: (s) => s.buckets.rejected },
+  { status: "deferred", label: "Deferred", count: (s) => s.buckets.deferred },
 ];
 
 const SIGNAL_LABEL: Partial<Record<SignalType, string>> = {
@@ -507,39 +517,59 @@ export default function ReviewQueuePage() {
 
 // Reads tab counts from the canonical /api/v1/matches/queue/summary endpoint.
 // One fetch per page render — same numbers the Freshness "Needs review" badge
-// uses, so the two surfaces cannot drift apart.
+// uses, so the two surfaces cannot drift apart. Trusted tabs (auto_linked,
+// confirmed) read from `summary.trusted` and are visually distinguished from
+// the action-required ones via the lock-style chip.
 function QueueTabBar({
   tabs,
   onSelect,
 }: {
-  tabs: ReadonlyArray<{ status: MatchStatus; label: string; active: boolean; bucket?: keyof QueueSummary["buckets"] }>;
+  tabs: ReadonlyArray<TabDef & { active: boolean }>;
   onSelect: (status: MatchStatus) => void;
 }) {
   const { data } = useQueueSummary();
   return (
     <div className="flex items-center gap-0.5 border-b border-border">
       {tabs.map((tab) => {
-        const count = tab.bucket ? data?.buckets[tab.bucket] : undefined;
+        const count = data ? tab.count(data) : undefined;
         return (
           <button
             key={tab.status}
             onClick={() => onSelect(tab.status)}
+            data-trusted={tab.trusted ? "true" : undefined}
+            title={tab.trusted ? "Trusted by the engine — read-only" : undefined}
             className={`relative px-3 pb-2 pt-1 text-xs font-medium transition-colors flex items-center gap-1.5 ${
               tab.active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
             }`}
           >
+            {tab.trusted && (
+              <Check
+                aria-hidden="true"
+                className={`h-3 w-3 ${tab.active ? "text-success" : "text-success/60"}`}
+              />
+            )}
             {tab.label}
             {count !== undefined && (
               <span
                 data-testid={`tab-count-${tab.status}`}
                 className={`rounded px-1.5 py-0.5 text-2xs font-semibold tabular-nums ${
-                  tab.active ? "bg-accent/10 text-accent" : "bg-surface-subtle text-muted-foreground"
+                  tab.active
+                    ? tab.trusted
+                      ? "bg-success/10 text-success"
+                      : "bg-accent/10 text-accent"
+                    : "bg-surface-subtle text-muted-foreground"
                 }`}
               >
                 {count}
               </span>
             )}
-            {tab.active && <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-accent" />}
+            {tab.active && (
+              <span
+                className={`absolute bottom-0 left-0 right-0 h-0.5 rounded-full ${
+                  tab.trusted ? "bg-success" : "bg-accent"
+                }`}
+              />
+            )}
           </button>
         );
       })}

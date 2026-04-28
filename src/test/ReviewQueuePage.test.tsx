@@ -91,7 +91,11 @@ describe("ReviewQueuePage", () => {
     // Default: no row selected → useMatchEvidence is called with null and returns idle.
     mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
     mockUseQueueSummary.mockReturnValue({
-      data: { actionRequired: 0, buckets: { needs_review: 0, unmapped: 0, rejected: 0, deferred: 0 } },
+      data: {
+        actionRequired: 0,
+        buckets: { needs_review: 0, unmapped: 0, rejected: 0, deferred: 0 },
+        trusted: { auto_linked: 0, confirmed: 0 },
+      },
     });
   });
 
@@ -301,6 +305,7 @@ describe("ReviewQueuePage", () => {
         data: {
           actionRequired: 17,
           buckets: { needs_review: 3, unmapped: 14, rejected: 2, deferred: 5 },
+          trusted: { auto_linked: 8, confirmed: 4 },
         },
       });
       render(<ReviewQueuePage />);
@@ -308,6 +313,10 @@ describe("ReviewQueuePage", () => {
       expect(screen.getByTestId("tab-count-unmapped")).toHaveTextContent("14");
       expect(screen.getByTestId("tab-count-rejected")).toHaveTextContent("2");
       expect(screen.getByTestId("tab-count-deferred")).toHaveTextContent("5");
+      // Trusted tabs read from summary.trusted, not summary.buckets — keeping
+      // them out of the action-required total.
+      expect(screen.getByTestId("tab-count-auto_linked")).toHaveTextContent("8");
+      expect(screen.getByTestId("tab-count-confirmed")).toHaveTextContent("4");
     });
   });
 

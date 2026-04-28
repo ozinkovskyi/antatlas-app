@@ -61,6 +61,12 @@ export interface QueueSummary {
     rejected: number;
     deferred: number;
   };
+  // Trusted statuses are read-only tabs in the queue UI — kept separate so
+  // they never leak into the action-required total.
+  trusted: {
+    auto_linked: number;
+    confirmed: number;
+  };
 }
 
 export function useQueueSummary() {
