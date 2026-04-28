@@ -72,6 +72,7 @@ export type SignalType =
   | "package_name"
   | "doc_link"
   | "manual_override"
+  | "system_generated"
   | "llm_semantic_support";
 
 export const WEAK_EVIDENCE_SIGNAL_TYPES: ReadonlySet<SignalType> = new Set<SignalType>([

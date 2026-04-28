@@ -43,6 +43,7 @@ const SIGNAL_LABEL: Record<SignalType, string> = {
   package_name: "Package name in doc",
   doc_link: "Doc cross-link",
   manual_override: "Manual override",
+  system_generated: "System-generated link",
   llm_semantic_support: "LLM semantic guess",
 };
 
