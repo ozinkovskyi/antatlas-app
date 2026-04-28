@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Check, X, Clock, ExternalLink, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { useEffect, useMemo, useState, useCallback } from "react";
+import { Check, X, Clock, ExternalLink, ChevronLeft, ChevronRight, Loader2, Sparkles, Inbox, Keyboard, Undo2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { MatchStatus, MatchTarget, SignalType } from "@/data/types";
 import {
@@ -12,7 +12,16 @@ import {
   type ReviewQueueItem,
 } from "@/hooks/useMatchEvidence";
 import { useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 import MatchEvidencePanel from "@/components/dashboard/MatchEvidencePanel";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 const STATUS_TABS: ReadonlyArray<{ status: MatchStatus; label: string }> = [
   { status: "needs_review", label: "Needs review" },
@@ -22,7 +31,6 @@ const STATUS_TABS: ReadonlyArray<{ status: MatchStatus; label: string }> = [
   { status: "deferred", label: "Deferred" },
 ];
 
-// Mirrors MatchEvidencePanel's SIGNAL_LABEL but used in a tighter row layout.
 const SIGNAL_LABEL: Partial<Record<SignalType, string>> = {
   repo_name: "repo name",
   repo_url: "GitHub URL",
@@ -39,12 +47,79 @@ const SIGNAL_LABEL: Partial<Record<SignalType, string>> = {
   llm_semantic_support: "LLM guess",
 };
 
+const REJECT_REASON_PRESETS = ["Wrong target", "Doc is unrelated", "Outdated link"];
+
+// Anchored to engine thresholds in match_decision_engine.ts so the chip never
+// claims "Strong" for a score the backend wouldn't auto-link.
+const SCORE_TIER_AUTO_LINKED = 70;
+const SCORE_TIER_NEEDS_REVIEW = 40;
+
 const PAGE_SIZE = 50;
+
+// Map known backend error codes to user copy. Anything else falls through to a
+// generic message rather than leaking raw Prisma/internal text to the reviewer.
+const ERROR_MESSAGE_MAP: Record<string, string> = {
+  unauthorized: "You don't have permission to act on this match.",
+  not_found: "This match no longer exists — it may have been resolved.",
+  conflict: "Someone else updated this match. Refresh the queue and try again.",
+  bad_request: "The request was invalid. Please try again.",
+};
+
+function formatError(err: unknown, fallback: string): string {
+  const message = (err as { message?: string })?.message;
+  if (!message) return fallback;
+  const lower = message.toLowerCase();
+  for (const [code, copy] of Object.entries(ERROR_MESSAGE_MAP)) {
+    if (lower === code || lower.includes(code)) return copy;
+  }
+  return fallback;
+}
+
+function isLLMOnly(item: ReviewQueueItem): boolean {
+  return item.topSignalType === "llm_semantic_support" && item.signalCount === 1;
+}
+
+function ConfidenceChip({ score }: { score: number | null }) {
+  if (score == null) {
+    return (
+      <span className="rounded px-1.5 py-0.5 text-2xs font-medium text-muted-foreground bg-surface-subtle">
+        —
+      </span>
+    );
+  }
+  const rounded = Math.round(score);
+  let label: string;
+  let cls: string;
+  if (rounded >= SCORE_TIER_AUTO_LINKED) {
+    label = "Strong";
+    cls = "text-success bg-success/10";
+  } else if (rounded >= SCORE_TIER_NEEDS_REVIEW) {
+    label = "Borderline";
+    cls = "text-warning-foreground bg-warning/10";
+  } else {
+    label = "Weak";
+    cls = "text-destructive bg-destructive/10";
+  }
+  return (
+    <span
+      data-testid="confidence-chip"
+      data-confidence-tier={label.toLowerCase()}
+      title={`Score: ${rounded}`}
+      className={`rounded px-1.5 py-0.5 text-2xs font-medium tabular-nums ${cls}`}
+    >
+      {label}
+    </span>
+  );
+}
 
 export default function ReviewQueuePage() {
   const [status, setStatus] = useState<MatchStatus>("needs_review");
   const [page, setPage] = useState(1);
   const [selectedItem, setSelectedItem] = useState<ReviewQueueItem | null>(null);
+  const [rejectingItem, setRejectingItem] = useState<ReviewQueueItem | null>(null);
+  const [focusedIndex, setFocusedIndex] = useState(0);
+  const [helpOpen, setHelpOpen] = useState(false);
+
   const { data, isLoading, isError, error } = useReviewQueue({ status, page, pageSize: PAGE_SIZE });
   const approve = useApproveMatch();
   const reject = useRejectMatch();
@@ -59,60 +134,150 @@ export default function ReviewQueuePage() {
 
   const isPending = approve.isPending || reject.isPending || defer.isPending;
 
+  // Clamp focused index when items shrink (e.g., after approve removes the row).
+  useEffect(() => {
+    if (focusedIndex >= items.length && items.length > 0) {
+      setFocusedIndex(items.length - 1);
+    }
+  }, [items.length, focusedIndex]);
+
   const handleStatusChange = (next: MatchStatus) => {
     setStatus(next);
     setPage(1);
+    setFocusedIndex(0);
   };
 
-  const handleApprove = (item: ReviewQueueItem) => {
-    approve.mutate(
-      { matchId: item.matchId },
-      {
-        onSuccess: () => toast({ title: "Approved", description: item.docSource.title }),
-        onError: (err: unknown) => {
-          const message = (err as { message?: string })?.message ?? "Unknown error";
-          toast({ title: "Approve failed", description: message, variant: "destructive" });
+  const handleApprove = useCallback(
+    (item: ReviewQueueItem) => {
+      approve.mutate(
+        { matchId: item.matchId },
+        {
+          onSuccess: () =>
+            toast({
+              title: "Approved",
+              description: item.docSource.title,
+              action: (
+                <ToastAction
+                  altText="Undo approve"
+                  data-testid="toast-undo-approve"
+                  onClick={() => defer.mutate({ matchId: item.matchId })}
+                >
+                  <Undo2 className="h-3 w-3 mr-1 inline" /> Undo
+                </ToastAction>
+              ),
+            }),
+          onError: (err: unknown) =>
+            toast({
+              title: "Approve failed",
+              description: formatError(err, "Something went wrong while approving."),
+              variant: "destructive",
+            }),
         },
-      },
-    );
-  };
+      );
+    },
+    [approve, defer, toast],
+  );
 
-  const handleReject = (item: ReviewQueueItem) => {
-    // Backend requires a reason for rejection — prompt inline. Future iteration:
-    // open a dialog with prefilled reasons.
-    const reason = window.prompt(`Reject "${item.docSource.title}" — reason?`);
-    if (!reason) return;
-    reject.mutate(
-      { matchId: item.matchId, reason },
-      {
-        onSuccess: () => toast({ title: "Rejected", description: item.docSource.title }),
-        onError: (err: unknown) => {
-          const message = (err as { message?: string })?.message ?? "Unknown error";
-          toast({ title: "Reject failed", description: message, variant: "destructive" });
-        },
-      },
-    );
-  };
+  const handleReject = useCallback((item: ReviewQueueItem) => {
+    setRejectingItem(item);
+  }, []);
 
-  const handleDefer = (item: ReviewQueueItem) => {
-    defer.mutate(
-      { matchId: item.matchId },
-      {
-        onSuccess: () => toast({ title: "Deferred", description: item.docSource.title }),
-        onError: (err: unknown) => {
-          const message = (err as { message?: string })?.message ?? "Unknown error";
-          toast({ title: "Defer failed", description: message, variant: "destructive" });
+  const submitReject = useCallback(
+    (item: ReviewQueueItem, reason: string) => {
+      reject.mutate(
+        { matchId: item.matchId, reason },
+        {
+          onSuccess: () =>
+            toast({
+              title: "Rejected",
+              description: item.docSource.title,
+              action: (
+                <ToastAction
+                  altText="Undo reject"
+                  data-testid="toast-undo-reject"
+                  onClick={() => defer.mutate({ matchId: item.matchId })}
+                >
+                  <Undo2 className="h-3 w-3 mr-1 inline" /> Undo
+                </ToastAction>
+              ),
+            }),
+          onError: (err: unknown) =>
+            toast({
+              title: "Reject failed",
+              description: formatError(err, "Something went wrong while rejecting."),
+              variant: "destructive",
+            }),
         },
-      },
-    );
-  };
+      );
+    },
+    [reject, defer, toast],
+  );
+
+  const handleDefer = useCallback(
+    (item: ReviewQueueItem) => {
+      defer.mutate(
+        { matchId: item.matchId },
+        {
+          onSuccess: () => toast({ title: "Deferred", description: item.docSource.title }),
+          onError: (err: unknown) =>
+            toast({
+              title: "Defer failed",
+              description: formatError(err, "Something went wrong while deferring."),
+              variant: "destructive",
+            }),
+        },
+      );
+    },
+    [defer, toast],
+  );
+
+  // Keyboard shortcuts. Disabled when a modal/drawer is open so typing into a
+  // textarea inside the reject dialog doesn't fire row actions.
+  useEffect(() => {
+    if (selectedItem || rejectingItem || helpOpen) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target instanceof HTMLElement) {
+        const tag = e.target.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA") return;
+      }
+      if (items.length === 0 && e.key !== "?") return;
+      switch (e.key) {
+        case "j":
+          e.preventDefault();
+          setFocusedIndex((i) => Math.min(items.length - 1, i + 1));
+          break;
+        case "k":
+          e.preventDefault();
+          setFocusedIndex((i) => Math.max(0, i - 1));
+          break;
+        case "a": {
+          const item = items[focusedIndex];
+          if (item) { e.preventDefault(); handleApprove(item); }
+          break;
+        }
+        case "r": {
+          const item = items[focusedIndex];
+          if (item) { e.preventDefault(); handleReject(item); }
+          break;
+        }
+        case "d": {
+          const item = items[focusedIndex];
+          if (item) { e.preventDefault(); handleDefer(item); }
+          break;
+        }
+        case "?":
+          e.preventDefault();
+          setHelpOpen(true);
+          break;
+      }
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [items, focusedIndex, selectedItem, rejectingItem, helpOpen, handleApprove, handleReject, handleDefer]);
 
   const tabs = useMemo(
-    () =>
-      STATUS_TABS.map((tab) => ({
-        ...tab,
-        active: tab.status === status,
-      })),
+    () => STATUS_TABS.map((tab) => ({ ...tab, active: tab.status === status })),
     [status],
   );
 
@@ -125,24 +290,19 @@ export default function ReviewQueuePage() {
             Matches the system flagged for human judgment. Approve to confirm; reject to break the link.
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => setHelpOpen(true)}
+          data-testid="keyboard-help-button"
+          className="inline-flex items-center gap-1.5 rounded border border-border px-2 py-1 text-2xs font-medium text-muted-foreground hover:bg-muted transition-colors"
+        >
+          <Keyboard className="h-3 w-3" /> Shortcuts
+        </button>
       </div>
 
       <div className="flex items-center gap-0.5 border-b border-border">
         {tabs.map((tab) => (
-          <button
-            key={tab.status}
-            onClick={() => handleStatusChange(tab.status)}
-            className={`relative px-3 pb-2 pt-1 text-xs font-medium transition-colors ${
-              tab.active
-                ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {tab.label}
-            {tab.active && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-accent" />
-            )}
-          </button>
+          <TabButton key={tab.status} tab={tab} onClick={() => handleStatusChange(tab.status)} />
         ))}
       </div>
 
@@ -152,12 +312,27 @@ export default function ReviewQueuePage() {
         </div>
       ) : isError ? (
         <div className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-xs text-destructive">
-          Failed to load queue: {(error as { message?: string })?.message ?? "Unknown error"}
+          Failed to load queue: {formatError(error, "Something went wrong.")}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-md border border-border bg-surface-subtle px-4 py-8 text-center text-xs text-muted-foreground">
-          No matches with status <span className="font-medium text-foreground">{status}</span>.
-        </div>
+        status === "needs_review" ? (
+          <div
+            data-testid="inbox-zero"
+            className="rounded-md border border-success/30 bg-success/5 px-4 py-10 text-center"
+          >
+            <div className="mx-auto mb-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-success/10">
+              <Inbox className="h-4 w-4 text-success" />
+            </div>
+            <p className="text-xs font-semibold text-foreground">Inbox zero.</p>
+            <p className="mt-1 text-2xs text-muted-foreground">
+              The system has no matches awaiting your judgment.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-md border border-border bg-surface-subtle px-4 py-8 text-center text-xs text-muted-foreground">
+            No matches with status <span className="font-medium text-foreground">{status}</span>.
+          </div>
+        )
       ) : (
         <div className="rounded-md border border-border bg-card overflow-hidden">
           <table className="w-full text-xs">
@@ -166,92 +341,113 @@ export default function ReviewQueuePage() {
                 <th className="px-3 py-2 text-left font-medium">Doc</th>
                 <th className="px-3 py-2 text-left font-medium">Target</th>
                 <th className="px-3 py-2 text-left font-medium">Top signal</th>
-                <th className="px-3 py-2 text-right font-medium">Score</th>
+                <th className="px-3 py-2 text-left font-medium">Confidence</th>
                 <th className="px-3 py-2 text-right font-medium">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => (
-                <tr
-                  key={item.matchId}
-                  data-testid={`queue-row-${item.matchId}`}
-                  onClick={() => setSelectedItem(item)}
-                  className="border-t border-border hover:bg-muted/30 transition-colors cursor-pointer"
-                >
-                  <td className="px-3 py-2.5">
-                    {item.docSource.url ? (
-                      <a
-                        href={item.docSource.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-foreground hover:text-accent"
-                      >
-                        {item.docSource.title}
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    ) : (
-                      <span className="font-medium text-foreground">{item.docSource.title}</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2.5 text-muted-foreground">
-                    {item.target ? (
-                      <span>
-                        <span className="text-2xs uppercase tracking-wide text-muted-foreground/70">
-                          {item.target.kind}
-                        </span>{" "}
-                        <span className="text-foreground">{item.target.name}</span>
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground/60">—</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2.5 text-muted-foreground">
-                    {item.topSignalType ? (
-                      <span>
-                        {SIGNAL_LABEL[item.topSignalType] ?? item.topSignalType}
-                        {item.signalCount > 1 && (
-                          <span className="ml-1 text-2xs text-muted-foreground/70">
-                            +{item.signalCount - 1}
+              {items.map((item, idx) => {
+                const llmOnly = isLLMOnly(item);
+                const focused = idx === focusedIndex;
+                return (
+                  <tr
+                    key={item.matchId}
+                    data-testid={`queue-row-${item.matchId}`}
+                    data-llm-only={llmOnly ? "true" : undefined}
+                    data-focused={focused ? "true" : undefined}
+                    onClick={() => setSelectedItem(item)}
+                    onMouseEnter={() => setFocusedIndex(idx)}
+                    className={`border-t border-border transition-colors cursor-pointer ${
+                      focused ? "bg-muted/40 ring-1 ring-inset ring-accent/40" : "hover:bg-muted/30"
+                    }`}
+                  >
+                    <td className="px-3 py-2.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        {llmOnly && (
+                          <span
+                            data-testid={`llm-only-badge-${item.matchId}`}
+                            title="This match relies only on an LLM semantic guess — verify carefully."
+                            className="inline-flex items-center rounded bg-warning/10 px-1 py-0.5 text-warning-foreground"
+                          >
+                            <Sparkles className="h-2.5 w-2.5" />
                           </span>
                         )}
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground/60">no signals</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">
-                    {item.score == null ? "—" : Math.round(item.score)}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        data-testid={`approve-${item.matchId}`}
-                        onClick={(e) => { e.stopPropagation(); handleApprove(item); }}
-                        disabled={isPending}
-                        className="inline-flex items-center gap-1 rounded border border-success/30 px-2 py-1 text-2xs font-medium text-success hover:bg-success/10 transition-colors disabled:opacity-40"
-                      >
-                        <Check className="h-3 w-3" /> Approve
-                      </button>
-                      <button
-                        data-testid={`reject-${item.matchId}`}
-                        onClick={(e) => { e.stopPropagation(); handleReject(item); }}
-                        disabled={isPending}
-                        className="inline-flex items-center gap-1 rounded border border-destructive/30 px-2 py-1 text-2xs font-medium text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
-                      >
-                        <X className="h-3 w-3" /> Reject
-                      </button>
-                      <button
-                        data-testid={`defer-${item.matchId}`}
-                        onClick={(e) => { e.stopPropagation(); handleDefer(item); }}
-                        disabled={isPending}
-                        className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-2xs font-medium text-muted-foreground hover:bg-muted transition-colors disabled:opacity-40"
-                      >
-                        <Clock className="h-3 w-3" /> Defer
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                        {item.docSource.url ? (
+                          <a
+                            href={item.docSource.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 font-medium text-foreground hover:text-accent truncate"
+                          >
+                            <span className="truncate">{item.docSource.title}</span>
+                            <ExternalLink className="h-3 w-3 shrink-0" />
+                          </a>
+                        ) : (
+                          <span className="font-medium text-foreground truncate">{item.docSource.title}</span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 text-muted-foreground">
+                      {item.target ? (
+                        <span>
+                          <span className="text-2xs uppercase tracking-wide text-muted-foreground/70">
+                            {item.target.kind}
+                          </span>{" "}
+                          <span className="text-foreground">{item.target.name}</span>
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground/60">—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-muted-foreground">
+                      {item.topSignalType ? (
+                        <span>
+                          {SIGNAL_LABEL[item.topSignalType] ?? item.topSignalType}
+                          {item.signalCount > 1 && (
+                            <span className="ml-1 text-2xs text-muted-foreground/70">
+                              +{item.signalCount - 1}
+                            </span>
+                          )}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground/60">no signals</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <ConfidenceChip score={item.score} />
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          data-testid={`approve-${item.matchId}`}
+                          onClick={(e) => { e.stopPropagation(); handleApprove(item); }}
+                          disabled={isPending}
+                          className="inline-flex items-center gap-1 rounded border border-success/30 px-2 py-1 text-2xs font-medium text-success hover:bg-success/10 transition-colors disabled:opacity-40"
+                        >
+                          <Check className="h-3 w-3" /> Approve
+                        </button>
+                        <button
+                          data-testid={`reject-${item.matchId}`}
+                          onClick={(e) => { e.stopPropagation(); handleReject(item); }}
+                          disabled={isPending}
+                          className="inline-flex items-center gap-1 rounded border border-destructive/30 px-2 py-1 text-2xs font-medium text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
+                        >
+                          <X className="h-3 w-3" /> Reject
+                        </button>
+                        <button
+                          data-testid={`defer-${item.matchId}`}
+                          onClick={(e) => { e.stopPropagation(); handleDefer(item); }}
+                          disabled={isPending}
+                          className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-2xs font-medium text-muted-foreground hover:bg-muted transition-colors disabled:opacity-40"
+                        >
+                          <Clock className="h-3 w-3" /> Defer
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -281,19 +477,190 @@ export default function ReviewQueuePage() {
         </div>
       )}
 
-      <MatchDrawer item={selectedItem} onClose={() => setSelectedItem(null)} />
+      <RejectReasonDialog
+        item={rejectingItem}
+        onClose={() => setRejectingItem(null)}
+        onSubmit={(item, reason) => {
+          submitReject(item, reason);
+          setRejectingItem(null);
+        }}
+      />
+      <KeyboardHelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <MatchDrawer
+        item={selectedItem}
+        onClose={() => setSelectedItem(null)}
+        onRequestReject={(item) => {
+          setSelectedItem(null);
+          setRejectingItem(item);
+        }}
+      />
     </div>
   );
 }
 
-function MatchDrawer({ item, onClose }: { item: ReviewQueueItem | null; onClose: () => void }) {
+function TabButton({
+  tab,
+  onClick,
+}: {
+  tab: { status: MatchStatus; label: string; active: boolean };
+  onClick: () => void;
+}) {
+  // Lightweight count fetch (pageSize=1) per tab. TanStack caches per-status so
+  // repeat visits don't refetch. Active-tab redundancy with the main fetch is
+  // accepted to keep the implementation API-change-free.
+  const { data } = useReviewQueue({ status: tab.status, page: 1, pageSize: 1 });
+  const count = data?.total;
+  return (
+    <button
+      onClick={onClick}
+      className={`relative px-3 pb-2 pt-1 text-xs font-medium transition-colors flex items-center gap-1.5 ${
+        tab.active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+      }`}
+    >
+      {tab.label}
+      {count !== undefined && (
+        <span
+          data-testid={`tab-count-${tab.status}`}
+          className={`rounded px-1.5 py-0.5 text-2xs font-semibold tabular-nums ${
+            tab.active ? "bg-accent/10 text-accent" : "bg-surface-subtle text-muted-foreground"
+          }`}
+        >
+          {count}
+        </span>
+      )}
+      {tab.active && <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-accent" />}
+    </button>
+  );
+}
+
+function RejectReasonDialog({
+  item,
+  onClose,
+  onSubmit,
+}: {
+  item: ReviewQueueItem | null;
+  onClose: () => void;
+  onSubmit: (item: ReviewQueueItem, reason: string) => void;
+}) {
+  const [preset, setPreset] = useState<string | null>(null);
+  const [text, setText] = useState("");
+
+  useEffect(() => {
+    if (item) {
+      setPreset(null);
+      setText("");
+    }
+  }, [item]);
+
+  const reason = text.trim() ? text.trim() : preset ?? "";
+  const canSubmit = reason.length > 0;
+
+  return (
+    <Dialog open={item !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent data-testid="reject-reason-dialog" className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Reject match?</DialogTitle>
+          <DialogDescription>
+            {item ? (
+              <>Tell us why <span className="font-medium text-foreground">{item.docSource.title}</span> doesn't belong to this target. The reason is stored on the decision log.</>
+            ) : null}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            {REJECT_REASON_PRESETS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                data-testid={`reject-preset-${p.replace(/\s+/g, "-").toLowerCase()}`}
+                onClick={() => { setPreset(p); setText(""); }}
+                className={`rounded border px-2 py-1 text-2xs transition-colors ${
+                  preset === p && !text
+                    ? "border-destructive/40 bg-destructive/10 text-destructive"
+                    : "border-border text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+          <textarea
+            data-testid="reject-reason-text"
+            placeholder="Or write a custom reason…"
+            value={text}
+            onChange={(e) => { setText(e.target.value); if (e.target.value) setPreset(null); }}
+            rows={3}
+            className="w-full rounded border border-border bg-background px-2 py-1.5 text-2xs"
+          />
+        </div>
+        <DialogFooter>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded border border-border px-3 py-1.5 text-2xs font-medium text-foreground hover:bg-muted transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            data-testid="reject-submit"
+            disabled={!canSubmit || !item}
+            onClick={() => { if (item && canSubmit) onSubmit(item, reason); }}
+            className="rounded bg-destructive px-3 py-1.5 text-2xs font-medium text-destructive-foreground hover:brightness-110 transition-all disabled:opacity-40"
+          >
+            Reject
+          </button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function KeyboardHelpDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent data-testid="keyboard-help-dialog" className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Keyboard shortcuts</DialogTitle>
+          <DialogDescription>Triage faster without leaving the keyboard.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2 text-2xs">
+          {[
+            ["j", "Move focus down"],
+            ["k", "Move focus up"],
+            ["a", "Approve focused match"],
+            ["r", "Reject focused match"],
+            ["d", "Defer focused match"],
+            ["?", "Open this help"],
+          ].map(([key, desc]) => (
+            <div key={key} className="flex items-center justify-between">
+              <span className="text-muted-foreground">{desc}</span>
+              <kbd className="rounded border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-foreground">
+                {key}
+              </kbd>
+            </div>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function MatchDrawer({
+  item,
+  onClose,
+  onRequestReject,
+}: {
+  item: ReviewQueueItem | null;
+  onClose: () => void;
+  onRequestReject: (item: ReviewQueueItem) => void;
+}) {
   const matchId = item?.matchId ?? null;
   const { data, isLoading, error } = useMatchEvidence(matchId);
   const approve = useApproveMatch();
-  const reject = useRejectMatch();
   const defer = useDeferMatch();
   const edit = useEditMatch();
-  const pending = approve.isPending || reject.isPending || defer.isPending || edit.isPending;
+  const pending = approve.isPending || defer.isPending || edit.isPending;
 
   useEffect(() => {
     if (!item) return;
@@ -308,12 +675,6 @@ function MatchDrawer({ item, onClose }: { item: ReviewQueueItem | null; onClose:
   }, [item, onClose]);
 
   if (!item) return null;
-
-  const handleReject = (id: string) => {
-    const reason = window.prompt(`Reject "${item.docSource.title}" — reason?`);
-    if (!reason) return;
-    reject.mutate({ matchId: id, reason });
-  };
 
   return (
     <AnimatePresence>
@@ -384,7 +745,7 @@ function MatchDrawer({ item, onClose }: { item: ReviewQueueItem | null; onClose:
                 evidence={data}
                 pending={pending}
                 onApprove={(id) => approve.mutate({ matchId: id })}
-                onReject={handleReject}
+                onReject={() => onRequestReject(item)}
                 onDefer={(id) => defer.mutate({ matchId: id })}
                 onEdit={(id, target: Pick<MatchTarget, "kind" | "id">) =>
                   edit.mutate({ matchId: id, target, reason: "edited from review queue" })

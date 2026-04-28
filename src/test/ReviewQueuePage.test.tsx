@@ -95,13 +95,13 @@ describe("ReviewQueuePage", () => {
 
     render(<ReviewQueuePage />);
 
+    // pageSize: 50 discriminates the main fetch from the per-tab pageSize:1 count fetches.
     expect(mockUseReviewQueue).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "needs_review", page: 1 }),
+      expect.objectContaining({ status: "needs_review", page: 1, pageSize: 50 }),
     );
     expect(screen.getByText("Payments API Reference")).toBeInTheDocument();
     expect(screen.getByText("acme/api")).toBeInTheDocument();
     expect(screen.getByText("GitHub URL")).toBeInTheDocument();
-    // signalCount=3 → "+2" past the displayed top signal
     expect(screen.getByText("+2")).toBeInTheDocument();
   });
 
@@ -117,30 +117,57 @@ describe("ReviewQueuePage", () => {
     );
   });
 
-  it("reject prompts for a reason and skips the call when canceled (backend requires reason)", () => {
+  it("clicking reject opens the reason dialog and skips the mutation when canceled", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
-    const promptSpy = vi.spyOn(window, "prompt").mockReturnValue(null);
 
     render(<ReviewQueuePage />);
     fireEvent.click(screen.getByTestId("reject-match-1"));
 
-    expect(promptSpy).toHaveBeenCalled();
+    expect(screen.getByTestId("reject-reason-dialog")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Cancel"));
+
     expect(mockRejectMutate).not.toHaveBeenCalled();
-    promptSpy.mockRestore();
   });
 
-  it("reject with a reason calls useRejectMatch", () => {
+  it("submitting reject from a preset chip calls useRejectMatch with that reason", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
-    const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("wrong repo");
+
+    render(<ReviewQueuePage />);
+    fireEvent.click(screen.getByTestId("reject-match-1"));
+    fireEvent.click(screen.getByTestId("reject-preset-wrong-target"));
+    fireEvent.click(screen.getByTestId("reject-submit"));
+
+    expect(mockRejectMutate).toHaveBeenCalledWith(
+      { matchId: "match-1", reason: "Wrong target" },
+      expect.objectContaining({ onSuccess: expect.any(Function) }),
+    );
+  });
+
+  it("typed reject text overrides the selected preset", () => {
+    mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+
+    render(<ReviewQueuePage />);
+    fireEvent.click(screen.getByTestId("reject-match-1"));
+    fireEvent.click(screen.getByTestId("reject-preset-wrong-target"));
+    fireEvent.change(screen.getByTestId("reject-reason-text"), {
+      target: { value: "doc is for v1, repo is v2" },
+    });
+    fireEvent.click(screen.getByTestId("reject-submit"));
+
+    expect(mockRejectMutate).toHaveBeenCalledWith(
+      { matchId: "match-1", reason: "doc is for v1, repo is v2" },
+      expect.objectContaining({ onSuccess: expect.any(Function) }),
+    );
+  });
+
+  it("reject submit is disabled when no preset and no text are provided", () => {
+    mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
 
     render(<ReviewQueuePage />);
     fireEvent.click(screen.getByTestId("reject-match-1"));
 
-    expect(mockRejectMutate).toHaveBeenCalledWith(
-      { matchId: "match-1", reason: "wrong repo" },
-      expect.objectContaining({ onSuccess: expect.any(Function) }),
-    );
-    promptSpy.mockRestore();
+    expect(screen.getByTestId("reject-submit")).toBeDisabled();
   });
 
   it("defer dispatches useDeferMatch", () => {
@@ -161,16 +188,28 @@ describe("ReviewQueuePage", () => {
     render(<ReviewQueuePage />);
     fireEvent.click(screen.getByText("Confirmed"));
 
-    expect(mockUseReviewQueue).toHaveBeenLastCalledWith(
-      expect.objectContaining({ status: "confirmed", page: 1 }),
+    // pageSize:50 discriminates the main fetch from the count fetches (pageSize:1).
+    expect(mockUseReviewQueue).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "confirmed", page: 1, pageSize: 50 }),
     );
   });
 
-  it("renders an empty state when the queue is clear", () => {
+  it("renders the inbox-zero state when needs_review is empty", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([]));
 
     render(<ReviewQueuePage />);
 
+    expect(screen.getByTestId("inbox-zero")).toBeInTheDocument();
+    expect(screen.getByText(/Inbox zero/i)).toBeInTheDocument();
+  });
+
+  it("renders the generic empty state when a non-default tab is empty", () => {
+    mockUseReviewQueue.mockReturnValue(pageOf([]));
+
+    render(<ReviewQueuePage />);
+    fireEvent.click(screen.getByText("Rejected"));
+
+    expect(screen.queryByTestId("inbox-zero")).not.toBeInTheDocument();
     expect(screen.getByText(/No matches with status/)).toBeInTheDocument();
   });
 
@@ -187,7 +226,7 @@ describe("ReviewQueuePage", () => {
     expect(screen.getByText(/Loading queue/)).toBeInTheDocument();
   });
 
-  it("surfaces a fetch error in-line", () => {
+  it("surfaces a fetch error in-line with sanitized fallback for unknown messages", () => {
     mockUseReviewQueue.mockReturnValue({
       data: undefined,
       isLoading: false,
@@ -197,8 +236,9 @@ describe("ReviewQueuePage", () => {
 
     render(<ReviewQueuePage />);
 
+    // formatError sanitizes "boom" (unknown code) to the fallback string.
     expect(screen.getByText(/Failed to load queue/)).toBeInTheDocument();
-    expect(screen.getByText(/boom/)).toBeInTheDocument();
+    expect(screen.getByText(/Something went wrong/)).toBeInTheDocument();
   });
 
   it("hasMore=true keeps Next enabled; hasMore=false disables it", () => {
@@ -211,6 +251,175 @@ describe("ReviewQueuePage", () => {
     rerender(<ReviewQueuePage />);
     const nextLast = screen.getByText("Next").closest("button")!;
     expect(nextLast).toBeDisabled();
+  });
+
+  // RQ-3: Confidence chip replaces raw score.
+  describe("confidence chip", () => {
+    it("renders Strong tier for scores ≥ 70", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([{ ...baseItem, score: 80 }]));
+      render(<ReviewQueuePage />);
+      const chip = screen.getByTestId("confidence-chip");
+      expect(chip).toHaveAttribute("data-confidence-tier", "strong");
+      expect(chip).toHaveTextContent("Strong");
+    });
+
+    it("renders Borderline tier for scores in [40, 70)", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([{ ...baseItem, score: 50 }]));
+      render(<ReviewQueuePage />);
+      const chip = screen.getByTestId("confidence-chip");
+      expect(chip).toHaveAttribute("data-confidence-tier", "borderline");
+      expect(chip).toHaveTextContent("Borderline");
+    });
+
+    it("renders Weak tier for scores below 40", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([{ ...baseItem, score: 20 }]));
+      render(<ReviewQueuePage />);
+      const chip = screen.getByTestId("confidence-chip");
+      expect(chip).toHaveAttribute("data-confidence-tier", "weak");
+      expect(chip).toHaveTextContent("Weak");
+    });
+
+    it("carries the raw score in the title attribute as a tooltip", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([{ ...baseItem, score: 65 }]));
+      render(<ReviewQueuePage />);
+      const chip = screen.getByTestId("confidence-chip");
+      expect(chip).toHaveAttribute("title", "Score: 65");
+    });
+  });
+
+  // RQ-4: Tab count badges.
+  describe("tab count badges", () => {
+    it("renders the count returned by the per-tab fetch", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem], { total: 7 }));
+      render(<ReviewQueuePage />);
+      // All 5 tabs receive the same mocked total → each renders "7".
+      expect(screen.getByTestId("tab-count-needs_review")).toHaveTextContent("7");
+      expect(screen.getByTestId("tab-count-confirmed")).toHaveTextContent("7");
+    });
+  });
+
+  // RQ-5: LLM-only badge.
+  describe("LLM-only badge", () => {
+    it("renders the badge when topSignal is LLM and signalCount is 1", () => {
+      const llmItem = { ...baseItem, topSignalType: "llm_semantic_support" as const, signalCount: 1 };
+      mockUseReviewQueue.mockReturnValue(pageOf([llmItem]));
+      render(<ReviewQueuePage />);
+      expect(screen.getByTestId("llm-only-badge-match-1")).toBeInTheDocument();
+    });
+
+    it("does not render the badge when there are corroborating signals", () => {
+      const mixedItem = { ...baseItem, topSignalType: "llm_semantic_support" as const, signalCount: 3 };
+      mockUseReviewQueue.mockReturnValue(pageOf([mixedItem]));
+      render(<ReviewQueuePage />);
+      expect(screen.queryByTestId("llm-only-badge-match-1")).not.toBeInTheDocument();
+    });
+  });
+
+  // RQ-6: Keyboard shortcuts.
+  describe("keyboard shortcuts", () => {
+    it("'a' approves the focused row", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      render(<ReviewQueuePage />);
+
+      fireEvent.keyDown(document, { key: "a" });
+
+      expect(mockApproveMutate).toHaveBeenCalledWith(
+        { matchId: "match-1" },
+        expect.objectContaining({ onSuccess: expect.any(Function) }),
+      );
+    });
+
+    it("'d' defers the focused row", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      render(<ReviewQueuePage />);
+
+      fireEvent.keyDown(document, { key: "d" });
+
+      expect(mockDeferMutate).toHaveBeenCalled();
+    });
+
+    it("'j' moves focus down then 'a' approves the second row", () => {
+      const second = { ...baseItem, matchId: "match-2", docSource: { ...baseItem.docSource, id: "ds-2" } };
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem, second]));
+      render(<ReviewQueuePage />);
+
+      fireEvent.keyDown(document, { key: "j" });
+      fireEvent.keyDown(document, { key: "a" });
+
+      expect(mockApproveMutate).toHaveBeenCalledWith(
+        { matchId: "match-2" },
+        expect.objectContaining({ onSuccess: expect.any(Function) }),
+      );
+    });
+
+    it("'?' opens the keyboard help dialog", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      render(<ReviewQueuePage />);
+
+      fireEvent.keyDown(document, { key: "?" });
+
+      expect(screen.getByTestId("keyboard-help-dialog")).toBeInTheDocument();
+    });
+
+    it("shortcuts are disabled while the reject dialog is open", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      render(<ReviewQueuePage />);
+
+      fireEvent.click(screen.getByTestId("reject-match-1"));
+      // Dialog open: 'a' must NOT trigger approve.
+      fireEvent.keyDown(document, { key: "a" });
+
+      expect(mockApproveMutate).not.toHaveBeenCalled();
+    });
+  });
+
+  // RQ-7: Toast undo affordance.
+  describe("toast undo", () => {
+    it("approve toast carries an Undo action that fires defer", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      render(<ReviewQueuePage />);
+
+      fireEvent.click(screen.getByTestId("approve-match-1"));
+      const onSuccess = mockApproveMutate.mock.calls[0][1].onSuccess;
+      onSuccess();
+
+      const toastArgs = mockToast.mock.calls[0][0];
+      expect(toastArgs.title).toBe("Approved");
+
+      // Render the action element in isolation and click its undo button.
+      const { getByTestId } = render(toastArgs.action);
+      fireEvent.click(getByTestId("toast-undo-approve"));
+
+      expect(mockDeferMutate).toHaveBeenCalledWith({ matchId: "match-1" });
+    });
+  });
+
+  // RQ-9: Sanitized error mapping.
+  describe("sanitized error mapping", () => {
+    it("maps known backend code 'unauthorized' to user copy", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      render(<ReviewQueuePage />);
+
+      fireEvent.click(screen.getByTestId("approve-match-1"));
+      const onError = mockApproveMutate.mock.calls[0][1].onError;
+      onError({ message: "unauthorized" });
+
+      const lastToast = mockToast.mock.calls.at(-1)![0];
+      expect(lastToast.description).toBe("You don't have permission to act on this match.");
+      expect(lastToast.variant).toBe("destructive");
+    });
+
+    it("falls back when the error message does not match a known code", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      render(<ReviewQueuePage />);
+
+      fireEvent.click(screen.getByTestId("approve-match-1"));
+      const onError = mockApproveMutate.mock.calls[0][1].onError;
+      onError({ message: "weird internal text" });
+
+      const lastToast = mockToast.mock.calls.at(-1)![0];
+      expect(lastToast.description).toBe("Something went wrong while approving.");
+    });
   });
 
   // RQ-1: row click opens MatchEvidencePanel in a right-side drawer.
