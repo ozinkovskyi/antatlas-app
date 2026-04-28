@@ -352,6 +352,58 @@ describe("ReviewQueuePage", () => {
       );
     });
 
+    it("ArrowDown is an alias for 'j'", () => {
+      const second = { ...baseItem, matchId: "match-2", docSource: { ...baseItem.docSource, id: "ds-2" } };
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem, second]));
+      render(<ReviewQueuePage />);
+
+      fireEvent.keyDown(document, { key: "ArrowDown" });
+      fireEvent.keyDown(document, { key: "a" });
+
+      expect(mockApproveMutate).toHaveBeenCalledWith(
+        { matchId: "match-2" },
+        expect.objectContaining({ onSuccess: expect.any(Function) }),
+      );
+    });
+
+    it("ArrowUp is an alias for 'k'", () => {
+      const second = { ...baseItem, matchId: "match-2", docSource: { ...baseItem.docSource, id: "ds-2" } };
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem, second]));
+      render(<ReviewQueuePage />);
+
+      fireEvent.keyDown(document, { key: "ArrowDown" });
+      fireEvent.keyDown(document, { key: "ArrowUp" });
+      fireEvent.keyDown(document, { key: "a" });
+
+      expect(mockApproveMutate).toHaveBeenCalledWith(
+        { matchId: "match-1" },
+        expect.objectContaining({ onSuccess: expect.any(Function) }),
+      );
+    });
+
+    it("Enter opens the evidence drawer for the focused row", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
+      render(<ReviewQueuePage />);
+
+      fireEvent.keyDown(document, { key: "Enter" });
+
+      expect(screen.getByTestId("match-drawer")).toBeInTheDocument();
+    });
+
+    it("Escape closes the drawer when one is open", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
+      render(<ReviewQueuePage />);
+
+      fireEvent.keyDown(document, { key: "Enter" });
+      expect(screen.getByTestId("match-drawer")).toBeInTheDocument();
+
+      fireEvent.keyDown(document, { key: "Escape" });
+
+      expect(screen.queryByTestId("match-drawer")).not.toBeInTheDocument();
+    });
+
     it("'?' opens the keyboard help dialog", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
       render(<ReviewQueuePage />);

@@ -244,13 +244,20 @@ export default function ReviewQueuePage() {
       if (items.length === 0 && e.key !== "?") return;
       switch (e.key) {
         case "j":
+        case "ArrowDown":
           e.preventDefault();
           setFocusedIndex((i) => Math.min(items.length - 1, i + 1));
           break;
         case "k":
+        case "ArrowUp":
           e.preventDefault();
           setFocusedIndex((i) => Math.max(0, i - 1));
           break;
+        case "Enter": {
+          const item = items[focusedIndex];
+          if (item) { e.preventDefault(); setSelectedItem(item); }
+          break;
+        }
         case "a": {
           const item = items[focusedIndex];
           if (item) { e.preventDefault(); handleApprove(item); }
@@ -626,11 +633,13 @@ function KeyboardHelpDialog({ open, onClose }: { open: boolean; onClose: () => v
         </DialogHeader>
         <div className="space-y-2 text-2xs">
           {[
-            ["j", "Move focus down"],
-            ["k", "Move focus up"],
+            ["j / ↓", "Move focus down"],
+            ["k / ↑", "Move focus up"],
+            ["Enter", "Open evidence drawer"],
             ["a", "Approve focused match"],
             ["r", "Reject focused match"],
             ["d", "Defer focused match"],
+            ["Esc", "Close drawer / dialog"],
             ["?", "Open this help"],
           ].map(([key, desc]) => (
             <div key={key} className="flex items-center justify-between">
