@@ -172,4 +172,25 @@ describe("DetailPanel — proposals (T7)", () => {
     render(<DetailPanel item={{ ...baseItem, matchId: null }} onClose={() => {}} />);
     expect(screen.queryByTestId("proposals-section")).not.toBeInTheDocument();
   });
+
+  it("renders an 'unreachable' badge for force-pushed-away commits", () => {
+    const proposalWithForcePushed = {
+      ...driftingProposal,
+      relatedCommits: [
+        { sha: "abc1234567", message: "rename endpoint", author: "alice", date: "2026-04-20", repoName: "api", unreachable: true as const },
+        { sha: "def7654321", message: "drop legacy field", author: "bob",   date: "2026-04-21", repoName: "api" },
+      ],
+    };
+    mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
+    mockUseProposals.mockReturnValue({ data: [proposalWithForcePushed], isLoading: false });
+    render(<DetailPanel item={baseItem} onClose={() => {}} />);
+
+    const rows = screen.getAllByTestId("proposal-commit");
+    expect(rows).toHaveLength(2);
+    // The first commit (force-pushed away) carries the data marker AND the visible badge.
+    expect(rows[0]).toHaveAttribute("data-unreachable", "true");
+    expect(rows[0]).toContainElement(screen.getByTestId("proposal-commit-unreachable-badge"));
+    // The reachable commit must not carry the marker.
+    expect(rows[1]).not.toHaveAttribute("data-unreachable");
+  });
 });

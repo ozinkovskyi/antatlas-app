@@ -448,9 +448,24 @@ function ProposalRow({
             <li
               key={c.sha}
               data-testid="proposal-commit"
-              className="text-2xs font-mono text-muted-foreground truncate"
+              data-unreachable={c.unreachable ? "true" : undefined}
+              className={`text-2xs font-mono text-muted-foreground truncate ${
+                c.unreachable ? "opacity-60" : ""
+              }`}
+              title={c.unreachable ? "This commit was force-pushed away and may not resolve on the remote" : undefined}
             >
-              <span className="text-foreground">{c.sha.slice(0, 7)}</span> {c.message}
+              <span className={`text-foreground ${c.unreachable ? "line-through" : ""}`}>
+                {c.sha.slice(0, 7)}
+              </span>{" "}
+              {c.message}
+              {c.unreachable && (
+                <span
+                  data-testid="proposal-commit-unreachable-badge"
+                  className="ml-1 inline-block rounded bg-warning/10 px-1 py-0.5 text-[10px] font-sans normal-case tracking-normal text-warning-foreground"
+                >
+                  unreachable
+                </span>
+              )}
             </li>
           ))}
           {commits.length > 3 && (

@@ -124,6 +124,11 @@ export interface ProposalCommit {
   author: string;
   date: string;
   repoName: string;
+  // True when the SHA is no longer reachable on the remote branch — typically
+  // after a force-push rewrote history. The proposal snapshot still holds the
+  // commit metadata as a historical record; the UI uses this flag to mark the
+  // link as potentially broken rather than 404-ing the reviewer silently.
+  unreachable?: boolean;
 }
 
 export interface DocUpdateProposal {
