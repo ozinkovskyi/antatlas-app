@@ -1,6 +1,6 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useApi } from "./useApi";
-import type { FreshnessItem } from "@/data/types";
+import type { FreshnessItem, MatchStatus } from "@/data/types";
 import fixtures from "@/data/freshnessFixtures.json";
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK_FRESHNESS === "true";
@@ -15,6 +15,7 @@ export interface ApiFreshnessItem {
   spaceKey: string;
   spaceName: string;
   matchId: string | null;
+  matchStatus: MatchStatus | null;
   repoName: string | null;
   siteUrl: string;
   docLastUpdatedAt: string | null;
@@ -70,6 +71,7 @@ export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
     commits: [],
     isAiGenerated: item.isAiGenerated,
     matchId: item.matchId ?? null,
+    matchStatus: item.matchStatus ?? null,
   };
 }
 

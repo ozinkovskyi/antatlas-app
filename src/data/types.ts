@@ -21,6 +21,9 @@ export interface FreshnessItem {
   serviceNodeId?: string;
   isAiGenerated?: boolean;
   matchId?: string | null;
+  // Backend MatchStatus is the source of truth for review state — see lib/reviewState.ts.
+  // Null when the page has no DocCodeMatch row yet (newly ingested, not linked).
+  matchStatus?: MatchStatus | null;
 }
 
 export type OnboardingStep = 1 | 2 | 3;

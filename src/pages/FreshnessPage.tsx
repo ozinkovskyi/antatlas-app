@@ -7,9 +7,10 @@ import UndocumentedTable from "@/components/dashboard/UndocumentedTable";
 import DetailPanel from "@/components/dashboard/DetailPanel";
 import type { FreshnessItem } from "@/data/types";
 import { computePriority } from "@/lib/freshness";
-import { useReviewState, type ReviewState } from "@/lib/reviewState";
+import { useReviewState, matchStatusToReviewState, type ReviewState } from "@/lib/reviewState";
 import { useFreshnessPages, useFreshnessSummary, useUndocumentedServices, useRefreshFreshness, useConfluenceLastSync } from "@/hooks/useFreshness";
 import type { UndocumentedService } from "@/hooks/useFreshness";
+import { useApproveMatch, useRejectMatch, useDeferMatch } from "@/hooks/useMatchEvidence";
 import { useConfluenceSpaces, useGenerateDocs, useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -161,6 +162,9 @@ export default function FreshnessPage() {
   const { data: undocumentedServices } = useUndocumentedServices();
   const docData: FreshnessItem[] = useMemo(() => apiData ?? [], [apiData]);
   const { stored, setItemState } = useReviewState();
+  const approveMatch = useApproveMatch();
+  const rejectMatch = useRejectMatch();
+  const deferMatch = useDeferMatch();
   const generateDocs = useGenerateDocs();
   const refreshFreshness = useRefreshFreshness();
   // Optimistic state: stores the syncFinishedAt timestamp that was current when the user clicked.
@@ -260,9 +264,18 @@ export default function FreshnessPage() {
     }
   }, [syncStage, qc, toast, confluenceStatus?.syncError]);
 
+  // Derivation order:
+  //   1. Backend MatchStatus (source of truth for any item with a DocCodeMatch row)
+  //   2. localStorage stored state (only for items without a match — pre-link triage)
+  //   3. AI-generated drafts surface as needs_review
+  //   4. Priority heuristic for everything else
   const reviewStateMap = useMemo(() => {
     const map: Record<string, ReviewState> = {};
     docData.forEach((item) => {
+      if (item.matchId && item.matchStatus) {
+        map[item.id] = matchStatusToReviewState(item.matchStatus);
+        return;
+      }
       if (stored[item.id]) {
         map[item.id] = stored[item.id];
       } else if (item.isAiGenerated) {
@@ -320,18 +333,38 @@ export default function FreshnessPage() {
   const setItemStateWithUndo = (id: string, next: ReviewState) => {
     const prev = reviewStateMap[id] ?? "needs_review";
     if (prev === next) return;
-    setItemState(id, next);
-    if (undoTimerRef.current !== null) { window.clearTimeout(undoTimerRef.current); undoTimerRef.current = null; }
-    setUndoToast({
-      message: next === "reviewed" ? "Marked reviewed" : next === "dismissed" ? "Dismissed" : "Restored to needs review",
-      undo: () => setItemState(id, prev),
-    });
-    undoTimerRef.current = window.setTimeout(() => { setUndoToast(null); undoTimerRef.current = null; }, 5000);
+    const item = docData.find((d) => d.id === id);
+    const matchId = item?.matchId ?? null;
+
+    // Backend-backed path: items with a DocCodeMatch row dispatch mutations.
+    // Undo replays the inverse mutation (or a defer when restoring to needs_review).
+    if (matchId) {
+      const dispatch = (state: ReviewState) => {
+        if (state === "reviewed") approveMatch.mutate({ matchId });
+        else if (state === "dismissed") rejectMatch.mutate({ matchId });
+        else deferMatch.mutate({ matchId });
+      };
+      dispatch(next);
+      if (undoTimerRef.current !== null) { window.clearTimeout(undoTimerRef.current); undoTimerRef.current = null; }
+      setUndoToast({
+        message: next === "reviewed" ? "Marked reviewed" : next === "dismissed" ? "Dismissed" : "Restored to needs review",
+        undo: () => dispatch(prev),
+      });
+      undoTimerRef.current = window.setTimeout(() => { setUndoToast(null); undoTimerRef.current = null; }, 5000);
+    } else {
+      // No match yet: keep localStorage triage path.
+      setItemState(id, next);
+      if (undoTimerRef.current !== null) { window.clearTimeout(undoTimerRef.current); undoTimerRef.current = null; }
+      setUndoToast({
+        message: next === "reviewed" ? "Marked reviewed" : next === "dismissed" ? "Dismissed" : "Restored to needs review",
+        undo: () => setItemState(id, prev),
+      });
+      undoTimerRef.current = window.setTimeout(() => { setUndoToast(null); undoTimerRef.current = null; }, 5000);
+    }
 
     // If marking a draft as reviewed, the user likely just published it in Confluence.
     // Trigger a Confluence re-sync so ConfluencePage.status flips from "draft" → "current".
     if (next === "reviewed") {
-      const item = docData.find((d) => d.id === id);
       if (item?.status === "draft" && !refreshFreshness.isPending) {
         setOptimistic({
           clickedAt: Date.now(),

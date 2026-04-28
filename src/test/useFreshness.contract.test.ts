@@ -11,6 +11,7 @@ const baseApiItem: ApiFreshnessItem = {
   spaceKey: "API",
   spaceName: "API Reference",
   matchId: "match-1",
+  matchStatus: "auto_linked",
   repoName: "acme/api",
   siteUrl: "https://acme.atlassian.net",
   docLastUpdatedAt: "2024-05-30T00:00:00.000Z",
@@ -64,6 +65,15 @@ describe("useFreshness contract: toFreshnessItem", () => {
   it("propagates matchId through the mapping (load-bearing for evidence panel)", () => {
     expect(toFreshnessItem(baseApiItem).matchId).toBe("match-1");
     expect(toFreshnessItem({ ...baseApiItem, matchId: null }).matchId).toBeNull();
+  });
+
+  // N3: backend MatchStatus is the source of truth for review-state derivation.
+  // The toFreshnessItem mapper must carry it through so FreshnessPage can apply
+  // matchStatusToReviewState without a second round-trip.
+  it("propagates matchStatus through the mapping (drives review-state derivation)", () => {
+    expect(toFreshnessItem(baseApiItem).matchStatus).toBe("auto_linked");
+    expect(toFreshnessItem({ ...baseApiItem, matchStatus: "needs_review" }).matchStatus).toBe("needs_review");
+    expect(toFreshnessItem({ ...baseApiItem, matchStatus: null }).matchStatus).toBeNull();
   });
 
   it("falls back to staleDays=0 and empty timestamps when nullable fields are absent", () => {
