@@ -1,12 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
 import type { MatchEvidence, MatchStatus, MatchTarget, SignalType } from "@/data/types";
+import evidenceFixtures from "@/data/matchEvidenceFixtures.json";
+
+const USE_MOCK = import.meta.env.VITE_USE_MOCK_FRESHNESS === "true";
+const evidenceById = evidenceFixtures as Record<string, MatchEvidence>;
 
 export function useMatchEvidence(matchId: string | null) {
   const api = useApi();
   return useQuery({
-    queryKey: ["match", "evidence", matchId],
-    queryFn: () => api.get<MatchEvidence>(`/api/v1/matches/${matchId}/evidence`),
+    queryKey: ["match", "evidence", matchId, USE_MOCK],
+    queryFn: async () => {
+      if (USE_MOCK) {
+        const fixture = matchId ? evidenceById[matchId] : undefined;
+        if (!fixture) throw new Error(`No mock evidence for matchId=${matchId}`);
+        return fixture;
+      }
+      return api.get<MatchEvidence>(`/api/v1/matches/${matchId}/evidence`);
+    },
     enabled: matchId != null,
   });
 }

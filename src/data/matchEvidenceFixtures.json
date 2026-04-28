@@ -1,0 +1,442 @@
+{
+  "match-mock-001": {
+    "matchId": "match-mock-001",
+    "docSourceId": "ds-mock-001",
+    "status": "auto_linked",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-api",
+      "name": "acme/antatlas-api",
+      "url": "https://github.com/acme/antatlas-api"
+    },
+    "signals": [
+      {
+        "type": "repo_url",
+        "source": "doc-body",
+        "value": "github.com/acme/antatlas-api",
+        "weight": 1.0,
+        "evidenceText": "See [github.com/acme/antatlas-api](https://github.com/acme/antatlas-api) for the worker source.",
+        "evidenceLocation": "doc body, paragraph 2"
+      },
+      {
+        "type": "file_path",
+        "source": "doc-body",
+        "value": "packages/worker/src/jobs/ingestRepos.ts",
+        "weight": 0.9,
+        "evidenceText": "Logic lives in `packages/worker/src/jobs/ingestRepos.ts`.",
+        "evidenceLocation": "doc body, paragraph 4"
+      }
+    ],
+    "freshness": { "state": "stale", "reason": "code changed 94 days after doc" }
+  },
+  "match-mock-002": {
+    "matchId": "match-mock-002",
+    "docSourceId": "ds-mock-002",
+    "status": "confirmed",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-api",
+      "name": "acme/antatlas-api",
+      "url": "https://github.com/acme/antatlas-api"
+    },
+    "signals": [
+      {
+        "type": "file_path",
+        "source": "doc-body",
+        "value": "packages/worker/src/jobs/computeFreshness.ts",
+        "weight": 0.9,
+        "evidenceText": "The `computeFreshness` job computes staleness tiers.",
+        "evidenceLocation": "doc body, paragraph 1"
+      },
+      {
+        "type": "manual_override",
+        "source": "human",
+        "value": "approved by reviewer",
+        "weight": 1.0,
+        "evidenceText": "Reviewer confirmed mapping on 2026-01-12.",
+        "evidenceLocation": "match audit log"
+      }
+    ],
+    "freshness": { "state": "stale", "reason": "code changed 67 days after doc" }
+  },
+  "match-mock-003": {
+    "matchId": "match-mock-003",
+    "docSourceId": "ds-mock-003",
+    "status": "auto_linked",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-api",
+      "name": "acme/antatlas-api",
+      "url": "https://github.com/acme/antatlas-api"
+    },
+    "signals": [
+      {
+        "type": "repo_url",
+        "source": "doc-body",
+        "value": "github.com/acme/antatlas-api",
+        "weight": 1.0,
+        "evidenceText": "OAuth client lives in [antatlas-api](https://github.com/acme/antatlas-api).",
+        "evidenceLocation": "doc body, paragraph 1"
+      },
+      {
+        "type": "codeowners",
+        "source": "repo",
+        "value": "@platform-team",
+        "weight": 0.6,
+        "evidenceText": "CODEOWNERS routes confluence integration to @platform-team.",
+        "evidenceLocation": ".github/CODEOWNERS"
+      }
+    ],
+    "freshness": { "state": "stale", "reason": "code changed 112 days after doc" }
+  },
+  "match-mock-004": {
+    "matchId": "match-mock-004",
+    "docSourceId": "ds-mock-004",
+    "status": "needs_review",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-api",
+      "name": "acme/antatlas-api",
+      "url": "https://github.com/acme/antatlas-api"
+    },
+    "signals": [
+      {
+        "type": "service_name",
+        "source": "doc-title",
+        "value": "architecture",
+        "weight": 0.5,
+        "evidenceText": "Page title contains \"Architecture Service Graph\".",
+        "evidenceLocation": "doc title"
+      },
+      {
+        "type": "llm_semantic_support",
+        "source": "llm",
+        "value": "antatlas-api",
+        "weight": 0.4,
+        "evidenceText": "LLM inferred the service graph is built by antatlas-api worker.",
+        "evidenceLocation": "claude reasoning"
+      }
+    ],
+    "freshness": null
+  },
+  "match-mock-005": {
+    "matchId": "match-mock-005",
+    "docSourceId": "ds-mock-005",
+    "status": "auto_linked",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-api",
+      "name": "acme/antatlas-api",
+      "url": "https://github.com/acme/antatlas-api"
+    },
+    "signals": [
+      {
+        "type": "repo_url",
+        "source": "doc-body",
+        "value": "github.com/acme/antatlas-api",
+        "weight": 1.0,
+        "evidenceText": "Webhook handler is in [antatlas-api](https://github.com/acme/antatlas-api).",
+        "evidenceLocation": "doc body, paragraph 1"
+      },
+      {
+        "type": "file_path",
+        "source": "doc-body",
+        "value": "packages/worker/src/jobs/processWebhook.ts",
+        "weight": 0.9,
+        "evidenceText": "Blast-radius logic in `packages/worker/src/jobs/processWebhook.ts`.",
+        "evidenceLocation": "doc body, paragraph 3"
+      }
+    ],
+    "freshness": { "state": "stale", "reason": "code changed 38 days after doc" }
+  },
+  "match-mock-006": {
+    "matchId": "match-mock-006",
+    "docSourceId": "ds-mock-006",
+    "status": "auto_linked",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-app",
+      "name": "acme/antatlas-app",
+      "url": "https://github.com/acme/antatlas-app"
+    },
+    "signals": [
+      {
+        "type": "repo_url",
+        "source": "doc-body",
+        "value": "github.com/acme/antatlas-app",
+        "weight": 1.0,
+        "evidenceText": "Frontend dashboard at [antatlas-app](https://github.com/acme/antatlas-app).",
+        "evidenceLocation": "doc body, paragraph 1"
+      },
+      {
+        "type": "file_path",
+        "source": "doc-body",
+        "value": "src/pages/SettingsPage.tsx",
+        "weight": 0.9,
+        "evidenceText": "Settings UI lives at `src/pages/SettingsPage.tsx`.",
+        "evidenceLocation": "doc body, paragraph 2"
+      }
+    ],
+    "freshness": { "state": "drifting", "reason": "code changed 22 days after doc" }
+  },
+  "match-mock-007": {
+    "matchId": "match-mock-007",
+    "docSourceId": "ds-mock-007",
+    "status": "confirmed",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-app",
+      "name": "acme/antatlas-app",
+      "url": "https://github.com/acme/antatlas-app"
+    },
+    "signals": [
+      {
+        "type": "file_path",
+        "source": "doc-body",
+        "value": "src/pages/OnboardingPage.tsx",
+        "weight": 0.9,
+        "evidenceText": "Onboarding wizard at `src/pages/OnboardingPage.tsx`.",
+        "evidenceLocation": "doc body, paragraph 2"
+      },
+      {
+        "type": "manual_override",
+        "source": "human",
+        "value": "approved by reviewer",
+        "weight": 1.0,
+        "evidenceText": "Reviewer confirmed mapping on 2026-01-15.",
+        "evidenceLocation": "match audit log"
+      }
+    ],
+    "freshness": { "state": "drifting", "reason": "code changed 18 days after doc" }
+  },
+  "match-mock-008": {
+    "matchId": "match-mock-008",
+    "docSourceId": "ds-mock-008",
+    "status": "auto_linked",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-api",
+      "name": "acme/antatlas-api",
+      "url": "https://github.com/acme/antatlas-api"
+    },
+    "signals": [
+      {
+        "type": "file_path",
+        "source": "doc-body",
+        "value": "packages/worker/src/integrations/slack.client.ts",
+        "weight": 0.9,
+        "evidenceText": "Slack client at `packages/worker/src/integrations/slack.client.ts`.",
+        "evidenceLocation": "doc body, paragraph 3"
+      },
+      {
+        "type": "package_name",
+        "source": "doc-body",
+        "value": "@antatlas/worker",
+        "weight": 0.7,
+        "evidenceText": "Worker package `@antatlas/worker` dispatches alerts.",
+        "evidenceLocation": "doc body, paragraph 1"
+      }
+    ],
+    "freshness": { "state": "drifting", "reason": "code changed 27 days after doc" }
+  },
+  "match-mock-009": {
+    "matchId": "match-mock-009",
+    "docSourceId": "ds-mock-009",
+    "status": "needs_review",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-api",
+      "name": "acme/antatlas-api",
+      "url": "https://github.com/acme/antatlas-api"
+    },
+    "signals": [
+      {
+        "type": "service_name",
+        "source": "doc-title",
+        "value": "typescript",
+        "weight": 0.4,
+        "evidenceText": "Page title \"Dependency Extraction — TypeScript\" hints at parser.",
+        "evidenceLocation": "doc title"
+      },
+      {
+        "type": "llm_semantic_support",
+        "source": "llm",
+        "value": "antatlas-api",
+        "weight": 0.4,
+        "evidenceText": "LLM inferred the parser lives in worker package.",
+        "evidenceLocation": "claude reasoning"
+      }
+    ],
+    "freshness": null
+  },
+  "match-mock-010": {
+    "matchId": "match-mock-010",
+    "docSourceId": "ds-mock-010",
+    "status": "auto_linked",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-navigator",
+      "name": "acme/antatlas-navigator",
+      "url": "https://github.com/acme/antatlas-navigator"
+    },
+    "signals": [
+      {
+        "type": "repo_url",
+        "source": "doc-body",
+        "value": "github.com/acme/antatlas-navigator",
+        "weight": 1.0,
+        "evidenceText": "Navigator landing at [antatlas-navigator](https://github.com/acme/antatlas-navigator).",
+        "evidenceLocation": "doc body, paragraph 1"
+      }
+    ],
+    "freshness": { "state": "drifting", "reason": "code changed 20 days after doc" }
+  },
+  "match-mock-011": {
+    "matchId": "match-mock-011",
+    "docSourceId": "ds-mock-011",
+    "status": "auto_linked",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-app",
+      "name": "acme/antatlas-app",
+      "url": "https://github.com/acme/antatlas-app"
+    },
+    "signals": [
+      {
+        "type": "repo_url",
+        "source": "doc-body",
+        "value": "github.com/acme/antatlas-app",
+        "weight": 1.0,
+        "evidenceText": "Auth wired in [antatlas-app](https://github.com/acme/antatlas-app).",
+        "evidenceLocation": "doc body, paragraph 1"
+      }
+    ],
+    "freshness": { "state": "fresh", "reason": null }
+  },
+  "match-mock-012": {
+    "matchId": "match-mock-012",
+    "docSourceId": "ds-mock-012",
+    "status": "confirmed",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-api",
+      "name": "acme/antatlas-api",
+      "url": "https://github.com/acme/antatlas-api"
+    },
+    "signals": [
+      {
+        "type": "file_path",
+        "source": "doc-body",
+        "value": "packages/shared/src/utils/crypto.ts",
+        "weight": 0.9,
+        "evidenceText": "Crypto helper at `packages/shared/src/utils/crypto.ts`.",
+        "evidenceLocation": "doc body, paragraph 1"
+      },
+      {
+        "type": "manual_override",
+        "source": "human",
+        "value": "approved by reviewer",
+        "weight": 1.0,
+        "evidenceText": "Reviewer confirmed mapping on 2026-01-30.",
+        "evidenceLocation": "match audit log"
+      }
+    ],
+    "freshness": { "state": "fresh", "reason": null }
+  },
+  "match-mock-013": {
+    "matchId": "match-mock-013",
+    "docSourceId": "ds-mock-013",
+    "status": "auto_linked",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-api",
+      "name": "acme/antatlas-api",
+      "url": "https://github.com/acme/antatlas-api"
+    },
+    "signals": [
+      {
+        "type": "file_path",
+        "source": "doc-body",
+        "value": "packages/worker/src/index.ts",
+        "weight": 0.9,
+        "evidenceText": "Queue setup in `packages/worker/src/index.ts`.",
+        "evidenceLocation": "doc body, paragraph 2"
+      },
+      {
+        "type": "package_name",
+        "source": "doc-body",
+        "value": "bullmq",
+        "weight": 0.5,
+        "evidenceText": "Built on BullMQ; see queue definitions.",
+        "evidenceLocation": "doc body, paragraph 1"
+      }
+    ],
+    "freshness": { "state": "fresh", "reason": null }
+  },
+  "match-mock-014": {
+    "matchId": "match-mock-014",
+    "docSourceId": "ds-mock-014",
+    "status": "deferred",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-api",
+      "name": "acme/antatlas-api",
+      "url": "https://github.com/acme/antatlas-api"
+    },
+    "signals": [
+      {
+        "type": "file_path",
+        "source": "doc-body",
+        "value": "packages/api/src/plugins/cors.ts",
+        "weight": 0.9,
+        "evidenceText": "CORS plugin at `packages/api/src/plugins/cors.ts`.",
+        "evidenceLocation": "doc body, paragraph 2"
+      }
+    ],
+    "freshness": null
+  },
+  "match-mock-015": {
+    "matchId": "match-mock-015",
+    "docSourceId": "ds-mock-015",
+    "status": "auto_linked",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-app",
+      "name": "acme/antatlas-app",
+      "url": "https://github.com/acme/antatlas-app"
+    },
+    "signals": [
+      {
+        "type": "repo_url",
+        "source": "doc-body",
+        "value": "github.com/acme/antatlas-app",
+        "weight": 1.0,
+        "evidenceText": "Frontend at [antatlas-app](https://github.com/acme/antatlas-app).",
+        "evidenceLocation": "doc body, paragraph 1"
+      }
+    ],
+    "freshness": { "state": "fresh", "reason": null }
+  },
+  "match-mock-016": {
+    "matchId": "match-mock-016",
+    "docSourceId": "ds-mock-016",
+    "status": "auto_linked",
+    "target": {
+      "kind": "repo",
+      "id": "repo-antatlas-api",
+      "name": "acme/antatlas-api",
+      "url": "https://github.com/acme/antatlas-api"
+    },
+    "signals": [
+      {
+        "type": "file_path",
+        "source": "doc-body",
+        "value": "packages/worker/src/scheduler.ts",
+        "weight": 0.9,
+        "evidenceText": "Scheduler at `packages/worker/src/scheduler.ts`.",
+        "evidenceLocation": "doc body, paragraph 1"
+      }
+    ],
+    "freshness": { "state": "fresh", "reason": null }
+  }
+}
