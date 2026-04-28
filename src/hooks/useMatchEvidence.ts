@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
-import type { MatchEvidence, MatchTarget } from "@/data/types";
+import type { MatchEvidence, MatchStatus, MatchTarget, SignalType } from "@/data/types";
 
 export function useMatchEvidence(matchId: string | null) {
   const api = useApi();
@@ -8,6 +8,51 @@ export function useMatchEvidence(matchId: string | null) {
     queryKey: ["match", "evidence", matchId],
     queryFn: () => api.get<MatchEvidence>(`/api/v1/matches/${matchId}/evidence`),
     enabled: matchId != null,
+  });
+}
+
+// N5: Review queue listing — backed by GET /api/v1/matches.
+// Default status is "needs_review" so the page can be opened with no params.
+export interface ReviewQueueItem {
+  matchId: string;
+  status: MatchStatus;
+  score: number | null;
+  decidedAt: string;
+  updatedAt: string;
+  docSource: {
+    id: string;
+    title: string;
+    url: string | null;
+    provider: string;
+  };
+  target: MatchTarget | null;
+  signalCount: number;
+  topSignalType: SignalType | null;
+}
+
+export interface ReviewQueuePage {
+  items: ReviewQueueItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+}
+
+export function useReviewQueue(opts: { status?: MatchStatus; page?: number; pageSize?: number } = {}) {
+  const api = useApi();
+  const status = opts.status ?? "needs_review";
+  const page = opts.page ?? 1;
+  const pageSize = opts.pageSize ?? 50;
+  return useQuery({
+    queryKey: ["matches", "queue", status, page, pageSize],
+    queryFn: () => {
+      const params = new URLSearchParams({
+        status,
+        page: String(page),
+        pageSize: String(pageSize),
+      });
+      return api.get<ReviewQueuePage>(`/api/v1/matches?${params}`);
+    },
   });
 }
 
@@ -40,6 +85,7 @@ export function useApproveMatch() {
       api.post<MatchEvidence>(`/api/v1/matches/${matchId}/approve`, { reason }),
     onSuccess: (_, { matchId }) => {
       qc.invalidateQueries({ queryKey: ["match", "evidence", matchId] });
+      qc.invalidateQueries({ queryKey: ["matches", "queue"] });
       qc.invalidateQueries({ queryKey: ["freshness"] });
     },
   });
@@ -53,6 +99,7 @@ export function useRejectMatch() {
       api.post<MatchEvidence>(`/api/v1/matches/${matchId}/reject`, { reason }),
     onSuccess: (_, { matchId }) => {
       qc.invalidateQueries({ queryKey: ["match", "evidence", matchId] });
+      qc.invalidateQueries({ queryKey: ["matches", "queue"] });
       qc.invalidateQueries({ queryKey: ["freshness"] });
     },
   });
@@ -66,6 +113,7 @@ export function useDeferMatch() {
       api.post<MatchEvidence>(`/api/v1/matches/${matchId}/defer`, { reason }),
     onSuccess: (_, { matchId }) => {
       qc.invalidateQueries({ queryKey: ["match", "evidence", matchId] });
+      qc.invalidateQueries({ queryKey: ["matches", "queue"] });
     },
   });
 }
@@ -78,6 +126,7 @@ export function useEditMatch() {
       api.post<MatchEvidence>(`/api/v1/matches/${matchId}/edit`, { target, reason }),
     onSuccess: (_, { matchId }) => {
       qc.invalidateQueries({ queryKey: ["match", "evidence", matchId] });
+      qc.invalidateQueries({ queryKey: ["matches", "queue"] });
       qc.invalidateQueries({ queryKey: ["freshness"] });
     },
   });

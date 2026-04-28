@@ -11,6 +11,7 @@ import SignupPage from "@/pages/SignupPage";
 import OnboardingPage from "@/pages/OnboardingPage";
 import GitHubCallbackPage from "@/pages/GitHubCallbackPage";
 import FreshnessPage from "@/pages/FreshnessPage";
+import ReviewQueuePage from "@/pages/ReviewQueuePage";
 import SettingsPage from "@/pages/SettingsPage";
 import { ArchitecturePage, FeatureTrailsPage } from "@/pages/PlaceholderPages";
 import NotFound from "@/pages/NotFound";
@@ -83,6 +84,7 @@ const App = () => (
             }
           >
             <Route index element={<FreshnessPage />} />
+            <Route path="review" element={<ReviewQueuePage />} />
             <Route path="architecture" element={<ArchitecturePage />} />
             <Route path="trails" element={<FeatureTrailsPage />} />
             <Route path="settings" element={<SettingsPage />} />
