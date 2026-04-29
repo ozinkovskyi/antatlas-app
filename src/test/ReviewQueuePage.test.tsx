@@ -854,4 +854,28 @@ describe("ReviewQueuePage", () => {
       expect(empty).toHaveTextContent("banana");
     });
   });
+
+  // RA-1: Non-actionable rows (unmapped / confirmed / rejected / deferred)
+  // render `—` instead of buttons. Without a tooltip, reviewers see a row with
+  // no controls and assume the page is broken. Each non-actionable status now
+  // explains itself on hover.
+  describe("non-actionable row tooltip", () => {
+    it.each([
+      { status: "unmapped" as const, expected: "No target to act on. Open the row to assign one." },
+      { status: "confirmed" as const, expected: "Already confirmed by a reviewer." },
+      { status: "rejected" as const, expected: "Rejected — see the row's drawer for the reason." },
+      { status: "deferred" as const, expected: "Deferred — open the row to revive." },
+    ])("$status row carries a tooltip explaining why no actions are shown", ({ status, expected }) => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: `m-${status}`, status }]),
+      );
+      renderPage();
+      const cell = screen.getByTestId(`row-actions-empty-m-${status}`);
+      expect(cell).toHaveAttribute("title", expected);
+      // Action buttons must not render for non-actionable rows.
+      expect(screen.queryByTestId(`approve-m-${status}`)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(`reject-m-${status}`)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(`defer-m-${status}`)).not.toBeInTheDocument();
+    });
+  });
 });

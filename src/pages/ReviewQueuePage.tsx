@@ -200,6 +200,18 @@ const ACTIONABLE_STATUSES: ReadonlySet<MatchStatus> = new Set<MatchStatus>([
   "auto_linked",
 ]);
 
+// Tooltip explaining why the row's action column is empty. Stops reviewers from
+// concluding "the page is broken" when they see a `—` cell with no buttons.
+const NON_ACTIONABLE_REASON: Record<MatchStatus, string> = {
+  unmapped: "No target to act on. Open the row to assign one.",
+  confirmed: "Already confirmed by a reviewer.",
+  rejected: "Rejected — see the row's drawer for the reason.",
+  deferred: "Deferred — open the row to revive.",
+  // Filled for completeness; ACTIONABLE_STATUSES short-circuits before lookup.
+  needs_review: "",
+  auto_linked: "",
+};
+
 function StatusBadge({ status }: { status: MatchStatus }) {
   const meta = STATUS_BADGE[status];
   return (
@@ -272,7 +284,15 @@ function RowActions({
   onDefer: (item: ReviewQueueItem) => void;
 }) {
   if (!ACTIONABLE_STATUSES.has(item.status)) {
-    return <span className="text-muted-foreground/40 text-2xs">—</span>;
+    return (
+      <span
+        data-testid={`row-actions-empty-${item.matchId}`}
+        title={NON_ACTIONABLE_REASON[item.status]}
+        className="text-muted-foreground/40 text-2xs"
+      >
+        —
+      </span>
+    );
   }
   return (
     <div
