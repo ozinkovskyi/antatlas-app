@@ -477,9 +477,13 @@ describe("ReviewQueuePage", () => {
     });
   });
 
-  // RQ-7: Toast undo affordance.
+  // RQ-7 / RB-1: Toast undo affordance.
+  // Approve and Reject toasts no longer carry Undo — both lead to HUMAN_LOCKED
+  // statuses (confirmed/rejected) that defer.mutate cannot flip back.
+  // Pre-RA-4 the dishonesty was silent; post-RA-4 the optimistic patch made it
+  // visibly flicker. Defer Undo stays — revive (RA-2) is the real backend path.
   describe("toast undo", () => {
-    it("approve toast carries an Undo action that fires defer", () => {
+    it("approve toast does NOT carry an Undo action (RB-1)", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
       renderPage();
 
@@ -489,12 +493,22 @@ describe("ReviewQueuePage", () => {
 
       const toastArgs = mockToast.mock.calls[0][0];
       expect(toastArgs.title).toBe("Approved");
+      expect(toastArgs.action).toBeUndefined();
+    });
 
-      // Render the action element in isolation and click its undo button.
-      const { getByTestId } = render(toastArgs.action);
-      fireEvent.click(getByTestId("toast-undo-approve"));
+    it("reject toast does NOT carry an Undo action (RB-1)", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      renderPage();
 
-      expect(mockDeferMutate).toHaveBeenCalledWith({ matchId: "match-1" });
+      fireEvent.click(screen.getByTestId("reject-match-1"));
+      fireEvent.click(screen.getByTestId("reject-preset-wrong-target"));
+      fireEvent.click(screen.getByTestId("reject-submit"));
+      const onSuccess = mockRejectMutate.mock.calls[0][1].onSuccess;
+      onSuccess();
+
+      const toastArgs = mockToast.mock.calls[0][0];
+      expect(toastArgs.title).toBe("Rejected");
+      expect(toastArgs.action).toBeUndefined();
     });
 
     // RA-2: Defer is the most-likely-to-be-misclick action (single-key 'd'

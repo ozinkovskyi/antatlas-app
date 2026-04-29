@@ -446,19 +446,14 @@ export default function ReviewQueuePage() {
       approve.mutate(
         { matchId: item.matchId },
         {
+          // RB-1: no Undo here. confirmed is HUMAN_LOCKED (REVIEWABLE_STATUSES
+          // in matchReview.ts) so defer.mutate would 409 — pre-RA-4 that failed
+          // silently, post-RA-4 the optimistic patch makes it visibly flicker.
+          // Dropping the button until a real `unconfirm` backend action exists.
           onSuccess: () =>
             toast({
               title: "Approved",
               description: item.docSource.title,
-              action: (
-                <ToastAction
-                  altText="Undo approve"
-                  data-testid="toast-undo-approve"
-                  onClick={() => defer.mutate({ matchId: item.matchId })}
-                >
-                  <Undo2 className="h-3 w-3 mr-1 inline" /> Undo
-                </ToastAction>
-              ),
             }),
           onError: (err: unknown) =>
             toast({
@@ -471,7 +466,7 @@ export default function ReviewQueuePage() {
         },
       );
     },
-    [approve, defer, toast],
+    [approve, toast],
   );
 
   const handleReject = useCallback((item: ReviewQueueItem) => {
@@ -484,19 +479,12 @@ export default function ReviewQueuePage() {
       reject.mutate(
         { matchId: item.matchId, reason },
         {
+          // RB-1: no Undo. rejected is HUMAN_LOCKED — same dishonesty story as
+          // Approve. The reason dialog already serves as a confirmation step.
           onSuccess: () =>
             toast({
               title: "Rejected",
               description: item.docSource.title,
-              action: (
-                <ToastAction
-                  altText="Undo reject"
-                  data-testid="toast-undo-reject"
-                  onClick={() => defer.mutate({ matchId: item.matchId })}
-                >
-                  <Undo2 className="h-3 w-3 mr-1 inline" /> Undo
-                </ToastAction>
-              ),
             }),
           onError: (err: unknown) =>
             toast({
@@ -509,7 +497,7 @@ export default function ReviewQueuePage() {
         },
       );
     },
-    [reject, defer, toast],
+    [reject, toast],
   );
 
   const handleDefer = useCallback(
