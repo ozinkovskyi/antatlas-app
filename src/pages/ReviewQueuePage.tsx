@@ -930,10 +930,14 @@ export default function ReviewQueuePage() {
       <KeyboardHelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
       <MatchDrawer
         item={selectedItem}
-        // RB-2 wires `pending={false}` to keep this ticket self-contained.
-        // RB-3 swaps it for `pendingMatchId === selectedItem.matchId` so a
-        // mid-flight row mutation also disables the drawer for that row.
-        pending={false}
+        // RB-3: source-of-truth `pendingMatchId` covers both surfaces — a row
+        // click that locks the row also disables the drawer's actions on that
+        // same row, and a drawer click feeds back into the same per-row state
+        // (because the page handlers wrap setPendingMatchId). Without this,
+        // a reviewer who fired Approve on a row, then opened the drawer for
+        // that row mid-flight, could fire a second mutation against the same
+        // match.
+        pending={selectedItem ? pendingMatchId === selectedItem.matchId : false}
         onClose={() => setSelectedItem(null)}
         onRequestReject={(item) => {
           setSelectedItem(null);

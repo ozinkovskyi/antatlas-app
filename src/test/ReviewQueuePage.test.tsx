@@ -691,6 +691,34 @@ describe("ReviewQueuePage", () => {
       expect(screen.getByTestId("match-drawer")).toBeInTheDocument();
     });
 
+    // RB-3: drawer shares per-row pending with the page. A row click that locks
+    // pendingMatchId must also disable the drawer's actions for that same row,
+    // so opening the drawer mid-flight can't double-dispatch.
+    it("drawer actions are disabled while the row's mutation is in flight (RB-3)", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
+
+      renderPage();
+
+      // Lock pendingMatchId via a row click first.
+      fireEvent.click(screen.getByTestId("approve-match-1"));
+      expect(screen.getByTestId("approve-match-1")).toBeDisabled();
+
+      // Now open the drawer for the same row mid-flight.
+      fireEvent.click(screen.getByTestId("queue-row-match-1"));
+      expect(screen.getByTestId("action-approve")).toBeDisabled();
+      expect(screen.getByTestId("action-reject")).toBeDisabled();
+      expect(screen.getByTestId("action-defer")).toBeDisabled();
+
+      // Drive onSettled — both row and drawer re-enable.
+      const onSettled = mockApproveMutate.mock.calls[0][1].onSettled;
+      act(() => onSettled());
+
+      expect(screen.getByTestId("action-approve")).not.toBeDisabled();
+      expect(screen.getByTestId("action-reject")).not.toBeDisabled();
+      expect(screen.getByTestId("action-defer")).not.toBeDisabled();
+    });
+
     it("renders a loading state while the evidence is being fetched", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
       mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: true, error: null });
