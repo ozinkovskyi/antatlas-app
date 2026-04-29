@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 
 // Mock the match hooks so the page renders without a QueryClient or Auth provider.
 const mockUseReviewQueue = vi.fn();
@@ -26,6 +27,24 @@ vi.mock("../hooks/use-toast", () => ({
 }));
 
 import ReviewQueuePage from "../pages/ReviewQueuePage";
+
+// Tab state is URL-driven (NR-2), so the page must mount inside a Router. The
+// LocationProbe lets a few tests assert the URL after a tab click.
+let lastSearch = "";
+function LocationProbe() {
+  const location = useLocation();
+  lastSearch = location.search;
+  return null;
+}
+
+function renderPage(initialEntry: string = "/dashboard/review") {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <LocationProbe />
+      <ReviewQueuePage />
+    </MemoryRouter>,
+  );
+}
 
 const baseItem = {
   matchId: "match-1",
@@ -102,7 +121,7 @@ describe("ReviewQueuePage", () => {
   it("requests needs_review by default and renders a queue row with target + top signal", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
 
-    render(<ReviewQueuePage />);
+    renderPage();
 
     // pageSize: 50 discriminates the main fetch from the per-tab pageSize:1 count fetches.
     expect(mockUseReviewQueue).toHaveBeenCalledWith(
@@ -117,7 +136,7 @@ describe("ReviewQueuePage", () => {
   it("approve button on a queue row dispatches useApproveMatch with the match id", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
 
-    render(<ReviewQueuePage />);
+    renderPage();
     fireEvent.click(screen.getByTestId("approve-match-1"));
 
     expect(mockApproveMutate).toHaveBeenCalledWith(
@@ -129,7 +148,7 @@ describe("ReviewQueuePage", () => {
   it("clicking reject opens the reason dialog and skips the mutation when canceled", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
 
-    render(<ReviewQueuePage />);
+    renderPage();
     fireEvent.click(screen.getByTestId("reject-match-1"));
 
     expect(screen.getByTestId("reject-reason-dialog")).toBeInTheDocument();
@@ -142,7 +161,7 @@ describe("ReviewQueuePage", () => {
   it("submitting reject from a preset chip calls useRejectMatch with that reason", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
 
-    render(<ReviewQueuePage />);
+    renderPage();
     fireEvent.click(screen.getByTestId("reject-match-1"));
     fireEvent.click(screen.getByTestId("reject-preset-wrong-target"));
     fireEvent.click(screen.getByTestId("reject-submit"));
@@ -156,7 +175,7 @@ describe("ReviewQueuePage", () => {
   it("typed reject text overrides the selected preset", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
 
-    render(<ReviewQueuePage />);
+    renderPage();
     fireEvent.click(screen.getByTestId("reject-match-1"));
     fireEvent.click(screen.getByTestId("reject-preset-wrong-target"));
     fireEvent.change(screen.getByTestId("reject-reason-text"), {
@@ -173,7 +192,7 @@ describe("ReviewQueuePage", () => {
   it("reject submit is disabled when no preset and no text are provided", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
 
-    render(<ReviewQueuePage />);
+    renderPage();
     fireEvent.click(screen.getByTestId("reject-match-1"));
 
     expect(screen.getByTestId("reject-submit")).toBeDisabled();
@@ -182,7 +201,7 @@ describe("ReviewQueuePage", () => {
   it("defer dispatches useDeferMatch", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
 
-    render(<ReviewQueuePage />);
+    renderPage();
     fireEvent.click(screen.getByTestId("defer-match-1"));
 
     expect(mockDeferMutate).toHaveBeenCalledWith(
@@ -194,7 +213,7 @@ describe("ReviewQueuePage", () => {
   it("switching tab refetches the chosen status and resets page to 1", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([]));
 
-    render(<ReviewQueuePage />);
+    renderPage();
     fireEvent.click(screen.getByText("Unmapped"));
 
     expect(mockUseReviewQueue).toHaveBeenCalledWith(
@@ -205,7 +224,7 @@ describe("ReviewQueuePage", () => {
   it("renders the inbox-zero state when needs_review is empty", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([]));
 
-    render(<ReviewQueuePage />);
+    renderPage();
 
     expect(screen.getByTestId("inbox-zero")).toBeInTheDocument();
     expect(screen.getByText(/Inbox zero/i)).toBeInTheDocument();
@@ -214,7 +233,7 @@ describe("ReviewQueuePage", () => {
   it("renders the generic empty state when a non-default tab is empty", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([]));
 
-    render(<ReviewQueuePage />);
+    renderPage();
     fireEvent.click(screen.getByText("Rejected"));
 
     expect(screen.queryByTestId("inbox-zero")).not.toBeInTheDocument();
@@ -229,7 +248,7 @@ describe("ReviewQueuePage", () => {
       error: null,
     });
 
-    render(<ReviewQueuePage />);
+    renderPage();
 
     expect(screen.getByText(/Loading queue/)).toBeInTheDocument();
   });
@@ -242,7 +261,7 @@ describe("ReviewQueuePage", () => {
       error: { message: "boom" },
     });
 
-    render(<ReviewQueuePage />);
+    renderPage();
 
     // formatError sanitizes "boom" (unknown code) to the fallback string.
     expect(screen.getByText(/Failed to load queue/)).toBeInTheDocument();
@@ -250,13 +269,19 @@ describe("ReviewQueuePage", () => {
   });
 
   it("hasMore=true keeps Next enabled; hasMore=false disables it", () => {
+    const buildWrap = () => (
+      <MemoryRouter initialEntries={["/dashboard/review"]}>
+        <LocationProbe />
+        <ReviewQueuePage />
+      </MemoryRouter>
+    );
     mockUseReviewQueue.mockReturnValueOnce(pageOf([baseItem], { total: 100, hasMore: true }));
-    const { rerender } = render(<ReviewQueuePage />);
+    const { rerender } = render(buildWrap());
     const nextActive = screen.getByText("Next").closest("button")!;
     expect(nextActive).not.toBeDisabled();
 
     mockUseReviewQueue.mockReturnValueOnce(pageOf([baseItem], { total: 1, hasMore: false }));
-    rerender(<ReviewQueuePage />);
+    rerender(buildWrap());
     const nextLast = screen.getByText("Next").closest("button")!;
     expect(nextLast).toBeDisabled();
   });
@@ -265,7 +290,7 @@ describe("ReviewQueuePage", () => {
   describe("confidence chip", () => {
     it("renders Strong tier for scores ≥ 70", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([{ ...baseItem, score: 80 }]));
-      render(<ReviewQueuePage />);
+      renderPage();
       const chip = screen.getByTestId("confidence-chip");
       expect(chip).toHaveAttribute("data-confidence-tier", "strong");
       expect(chip).toHaveTextContent("Strong");
@@ -273,7 +298,7 @@ describe("ReviewQueuePage", () => {
 
     it("renders Borderline tier for scores in [40, 70)", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([{ ...baseItem, score: 50 }]));
-      render(<ReviewQueuePage />);
+      renderPage();
       const chip = screen.getByTestId("confidence-chip");
       expect(chip).toHaveAttribute("data-confidence-tier", "borderline");
       expect(chip).toHaveTextContent("Borderline");
@@ -281,7 +306,7 @@ describe("ReviewQueuePage", () => {
 
     it("renders Weak tier for scores below 40", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([{ ...baseItem, score: 20 }]));
-      render(<ReviewQueuePage />);
+      renderPage();
       const chip = screen.getByTestId("confidence-chip");
       expect(chip).toHaveAttribute("data-confidence-tier", "weak");
       expect(chip).toHaveTextContent("Weak");
@@ -289,7 +314,7 @@ describe("ReviewQueuePage", () => {
 
     it("carries the raw score in the title attribute as a tooltip", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([{ ...baseItem, score: 65 }]));
-      render(<ReviewQueuePage />);
+      renderPage();
       const chip = screen.getByTestId("confidence-chip");
       expect(chip).toHaveAttribute("title", "Score: 65");
     });
@@ -308,7 +333,7 @@ describe("ReviewQueuePage", () => {
           trusted: { auto_linked: 8, confirmed: 4 },
         },
       });
-      render(<ReviewQueuePage />);
+      renderPage();
       expect(screen.getByTestId("tab-count-needs_review")).toHaveTextContent("3");
       expect(screen.getByTestId("tab-count-unmapped")).toHaveTextContent("14");
       expect(screen.getByTestId("tab-count-rejected")).toHaveTextContent("2");
@@ -325,14 +350,14 @@ describe("ReviewQueuePage", () => {
     it("renders the badge when topSignal is LLM and signalCount is 1", () => {
       const llmItem = { ...baseItem, topSignalType: "llm_semantic_support" as const, signalCount: 1 };
       mockUseReviewQueue.mockReturnValue(pageOf([llmItem]));
-      render(<ReviewQueuePage />);
+      renderPage();
       expect(screen.getByTestId("llm-only-badge-match-1")).toBeInTheDocument();
     });
 
     it("does not render the badge when there are corroborating signals", () => {
       const mixedItem = { ...baseItem, topSignalType: "llm_semantic_support" as const, signalCount: 3 };
       mockUseReviewQueue.mockReturnValue(pageOf([mixedItem]));
-      render(<ReviewQueuePage />);
+      renderPage();
       expect(screen.queryByTestId("llm-only-badge-match-1")).not.toBeInTheDocument();
     });
   });
@@ -341,7 +366,7 @@ describe("ReviewQueuePage", () => {
   describe("keyboard shortcuts", () => {
     it("'a' approves the focused row", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
-      render(<ReviewQueuePage />);
+      renderPage();
 
       fireEvent.keyDown(document, { key: "a" });
 
@@ -353,7 +378,7 @@ describe("ReviewQueuePage", () => {
 
     it("'d' defers the focused row", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
-      render(<ReviewQueuePage />);
+      renderPage();
 
       fireEvent.keyDown(document, { key: "d" });
 
@@ -363,7 +388,7 @@ describe("ReviewQueuePage", () => {
     it("'j' moves focus down then 'a' approves the second row", () => {
       const second = { ...baseItem, matchId: "match-2", docSource: { ...baseItem.docSource, id: "ds-2" } };
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem, second]));
-      render(<ReviewQueuePage />);
+      renderPage();
 
       fireEvent.keyDown(document, { key: "j" });
       fireEvent.keyDown(document, { key: "a" });
@@ -377,7 +402,7 @@ describe("ReviewQueuePage", () => {
     it("ArrowDown is an alias for 'j'", () => {
       const second = { ...baseItem, matchId: "match-2", docSource: { ...baseItem.docSource, id: "ds-2" } };
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem, second]));
-      render(<ReviewQueuePage />);
+      renderPage();
 
       fireEvent.keyDown(document, { key: "ArrowDown" });
       fireEvent.keyDown(document, { key: "a" });
@@ -391,7 +416,7 @@ describe("ReviewQueuePage", () => {
     it("ArrowUp is an alias for 'k'", () => {
       const second = { ...baseItem, matchId: "match-2", docSource: { ...baseItem.docSource, id: "ds-2" } };
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem, second]));
-      render(<ReviewQueuePage />);
+      renderPage();
 
       fireEvent.keyDown(document, { key: "ArrowDown" });
       fireEvent.keyDown(document, { key: "ArrowUp" });
@@ -406,7 +431,7 @@ describe("ReviewQueuePage", () => {
     it("Enter opens the evidence drawer for the focused row", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
       mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
-      render(<ReviewQueuePage />);
+      renderPage();
 
       fireEvent.keyDown(document, { key: "Enter" });
 
@@ -416,7 +441,7 @@ describe("ReviewQueuePage", () => {
     it("Escape closes the drawer when one is open", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
       mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
-      render(<ReviewQueuePage />);
+      renderPage();
 
       fireEvent.keyDown(document, { key: "Enter" });
       expect(screen.getByTestId("match-drawer")).toBeInTheDocument();
@@ -428,7 +453,7 @@ describe("ReviewQueuePage", () => {
 
     it("'?' opens the keyboard help dialog", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
-      render(<ReviewQueuePage />);
+      renderPage();
 
       fireEvent.keyDown(document, { key: "?" });
 
@@ -437,7 +462,7 @@ describe("ReviewQueuePage", () => {
 
     it("shortcuts are disabled while the reject dialog is open", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
-      render(<ReviewQueuePage />);
+      renderPage();
 
       fireEvent.click(screen.getByTestId("reject-match-1"));
       // Dialog open: 'a' must NOT trigger approve.
@@ -451,7 +476,7 @@ describe("ReviewQueuePage", () => {
   describe("toast undo", () => {
     it("approve toast carries an Undo action that fires defer", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
-      render(<ReviewQueuePage />);
+      renderPage();
 
       fireEvent.click(screen.getByTestId("approve-match-1"));
       const onSuccess = mockApproveMutate.mock.calls[0][1].onSuccess;
@@ -472,7 +497,7 @@ describe("ReviewQueuePage", () => {
   describe("sanitized error mapping", () => {
     it("maps known backend code 'unauthorized' to user copy", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
-      render(<ReviewQueuePage />);
+      renderPage();
 
       fireEvent.click(screen.getByTestId("approve-match-1"));
       const onError = mockApproveMutate.mock.calls[0][1].onError;
@@ -485,7 +510,7 @@ describe("ReviewQueuePage", () => {
 
     it("falls back when the error message does not match a known code", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
-      render(<ReviewQueuePage />);
+      renderPage();
 
       fireEvent.click(screen.getByTestId("approve-match-1"));
       const onError = mockApproveMutate.mock.calls[0][1].onError;
@@ -502,7 +527,7 @@ describe("ReviewQueuePage", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
       mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
 
-      render(<ReviewQueuePage />);
+      renderPage();
       expect(screen.queryByTestId("match-drawer")).not.toBeInTheDocument();
 
       fireEvent.click(screen.getByTestId("queue-row-match-1"));
@@ -514,7 +539,7 @@ describe("ReviewQueuePage", () => {
     it("clicking an action button does not open the drawer (stopPropagation)", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
 
-      render(<ReviewQueuePage />);
+      renderPage();
       fireEvent.click(screen.getByTestId("approve-match-1"));
 
       expect(screen.queryByTestId("match-drawer")).not.toBeInTheDocument();
@@ -525,7 +550,7 @@ describe("ReviewQueuePage", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
       mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
 
-      render(<ReviewQueuePage />);
+      renderPage();
       fireEvent.click(screen.getByTestId("queue-row-match-1"));
       expect(screen.getByTestId("match-drawer")).toBeInTheDocument();
 
@@ -538,7 +563,7 @@ describe("ReviewQueuePage", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
       mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
 
-      render(<ReviewQueuePage />);
+      renderPage();
       fireEvent.click(screen.getByTestId("queue-row-match-1"));
 
       fireEvent.click(screen.getByTestId("match-drawer-backdrop"));
@@ -550,7 +575,7 @@ describe("ReviewQueuePage", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
       mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
 
-      render(<ReviewQueuePage />);
+      renderPage();
       fireEvent.click(screen.getByTestId("queue-row-match-1"));
 
       fireEvent.click(screen.getByTestId("match-drawer-close"));
@@ -562,7 +587,7 @@ describe("ReviewQueuePage", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
       mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
 
-      render(<ReviewQueuePage />);
+      renderPage();
       fireEvent.click(screen.getByTestId("queue-row-match-1"));
       fireEvent.click(screen.getByTestId("action-approve"));
 
@@ -573,10 +598,37 @@ describe("ReviewQueuePage", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
       mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: true, error: null });
 
-      render(<ReviewQueuePage />);
+      renderPage();
       fireEvent.click(screen.getByTestId("queue-row-match-1"));
 
       expect(screen.getByTestId("match-drawer-loading")).toBeInTheDocument();
+    });
+  });
+
+  // NR-2: URL drives the active tab so the Freshness "needs review" badge can
+  // deep-link to a specific bucket and browser back/forward replays naturally.
+  describe("URL-driven status tab", () => {
+    it("opens directly on the bucket named in ?status=", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=unmapped");
+      expect(mockUseReviewQueue).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "unmapped", page: 1, pageSize: 50 }),
+      );
+    });
+
+    it("falls back to needs_review when ?status= is unknown", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=banana");
+      expect(mockUseReviewQueue).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "needs_review", page: 1, pageSize: 50 }),
+      );
+    });
+
+    it("clicking a tab updates the URL search param", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage();
+      fireEvent.click(screen.getByText("Confirmed"));
+      expect(lastSearch).toBe("?status=confirmed");
     });
   });
 });

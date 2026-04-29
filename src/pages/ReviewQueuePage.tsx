@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Check, X, Clock, ExternalLink, ChevronLeft, ChevronRight, Loader2, Sparkles, Inbox, Keyboard, Undo2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { MatchStatus, MatchTarget, SignalType } from "@/data/types";
@@ -44,6 +45,13 @@ const STATUS_TABS: ReadonlyArray<TabDef> = [
   { status: "rejected", label: "Rejected", count: (s) => s.buckets.rejected },
   { status: "deferred", label: "Deferred", count: (s) => s.buckets.deferred },
 ];
+
+const VALID_STATUS_PARAMS = new Set<MatchStatus>(STATUS_TABS.map((t) => t.status));
+
+function parseStatusParam(raw: string | null): MatchStatus {
+  if (raw && VALID_STATUS_PARAMS.has(raw as MatchStatus)) return raw as MatchStatus;
+  return "needs_review";
+}
 
 const SIGNAL_LABEL: Partial<Record<SignalType, string>> = {
   repo_name: "repo name",
@@ -127,7 +135,11 @@ function ConfidenceChip({ score }: { score: number | null }) {
 }
 
 export default function ReviewQueuePage() {
-  const [status, setStatus] = useState<MatchStatus>("needs_review");
+  // Tab state lives in the URL so deep-links from the Freshness "needs review"
+  // badge land on the right tab and the browser back button replays navigation.
+  // Junk values fall back to needs_review rather than crashing the page.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const status = parseStatusParam(searchParams.get("status"));
   const [page, setPage] = useState(1);
   const [selectedItem, setSelectedItem] = useState<ReviewQueueItem | null>(null);
   const [rejectingItem, setRejectingItem] = useState<ReviewQueueItem | null>(null);
@@ -156,7 +168,8 @@ export default function ReviewQueuePage() {
   }, [items.length, focusedIndex]);
 
   const handleStatusChange = (next: MatchStatus) => {
-    setStatus(next);
+    if (next === status) return;
+    setSearchParams({ status: next });
     setPage(1);
     setFocusedIndex(0);
   };
