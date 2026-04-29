@@ -633,7 +633,62 @@ describe("ReviewQueuePage", () => {
       fireEvent.click(screen.getByTestId("queue-row-match-1"));
       fireEvent.click(screen.getByTestId("action-approve"));
 
-      expect(mockApproveMutate).toHaveBeenCalledWith({ matchId: "match-1" });
+      expect(mockApproveMutate).toHaveBeenCalledWith(
+        { matchId: "match-1" },
+        expect.objectContaining({ onSuccess: expect.any(Function) }),
+      );
+    });
+
+    // RB-2: drawer-initiated mutations now route through the page's handler so
+    // they share the toast + per-row pending pipeline. onSuccess fires the toast
+    // and dismisses the drawer; onError leaves the drawer open and surfaces a
+    // destructive toast so the reviewer can retry without re-navigating.
+    it("approving from the drawer shows a toast and closes the drawer on success (RB-2)", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
+
+      renderPage();
+      fireEvent.click(screen.getByTestId("queue-row-match-1"));
+      expect(screen.getByTestId("match-drawer")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId("action-approve"));
+      const onSuccess = mockApproveMutate.mock.calls[0][1].onSuccess;
+      act(() => onSuccess());
+
+      const toastArgs = mockToast.mock.calls.at(-1)![0];
+      expect(toastArgs.title).toBe("Approved");
+      expect(screen.queryByTestId("match-drawer")).not.toBeInTheDocument();
+    });
+
+    it("deferring from the drawer shows a toast and closes the drawer on success (RB-2)", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
+
+      renderPage();
+      fireEvent.click(screen.getByTestId("queue-row-match-1"));
+      fireEvent.click(screen.getByTestId("action-defer"));
+      const onSuccess = mockDeferMutate.mock.calls[0][1].onSuccess;
+      act(() => onSuccess());
+
+      const toastArgs = mockToast.mock.calls.at(-1)![0];
+      expect(toastArgs.title).toBe("Deferred");
+      expect(screen.queryByTestId("match-drawer")).not.toBeInTheDocument();
+    });
+
+    it("a failed approve from the drawer keeps the drawer open and shows a destructive toast (RB-2)", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      mockUseMatchEvidence.mockReturnValue({ data: baseEvidence, isLoading: false, error: null });
+
+      renderPage();
+      fireEvent.click(screen.getByTestId("queue-row-match-1"));
+      fireEvent.click(screen.getByTestId("action-approve"));
+      const onError = mockApproveMutate.mock.calls[0][1].onError;
+      act(() => onError({ message: "conflict" }));
+
+      const toastArgs = mockToast.mock.calls.at(-1)![0];
+      expect(toastArgs.title).toBe("Approve failed");
+      expect(toastArgs.variant).toBe("destructive");
+      expect(screen.getByTestId("match-drawer")).toBeInTheDocument();
     });
 
     it("renders a loading state while the evidence is being fetched", () => {

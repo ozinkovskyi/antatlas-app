@@ -373,6 +373,7 @@ export default function ReviewQueuePage() {
   const reject = useRejectMatch();
   const defer = useDeferMatch();
   const revive = useReviveMatch();
+  const edit = useEditMatch();
   const { toast } = useToast();
 
   const items = data?.items ?? [];
@@ -440,8 +441,13 @@ export default function ReviewQueuePage() {
     setFocusedIndex(0);
   };
 
+  // RB-2: opts.onSuccess lets the caller (drawer) tack a side effect onto the
+  // existing toast/pending pipeline — the drawer passes setSelectedItem(null) so
+  // the panel auto-dismisses on success but stays open on error so the reviewer
+  // can retry or re-read evidence. Row clicks pass no opts and behave exactly
+  // as before. Same shape on handleDefer / handleEdit.
   const handleApprove = useCallback(
-    (item: ReviewQueueItem) => {
+    (item: ReviewQueueItem, opts?: { onSuccess?: () => void }) => {
       setPendingMatchId(item.matchId);
       approve.mutate(
         { matchId: item.matchId },
@@ -450,11 +456,13 @@ export default function ReviewQueuePage() {
           // in matchReview.ts) so defer.mutate would 409 — pre-RA-4 that failed
           // silently, post-RA-4 the optimistic patch makes it visibly flicker.
           // Dropping the button until a real `unconfirm` backend action exists.
-          onSuccess: () =>
+          onSuccess: () => {
             toast({
               title: "Approved",
               description: item.docSource.title,
-            }),
+            });
+            opts?.onSuccess?.();
+          },
           onError: (err: unknown) =>
             toast({
               title: "Approve failed",
@@ -501,12 +509,12 @@ export default function ReviewQueuePage() {
   );
 
   const handleDefer = useCallback(
-    (item: ReviewQueueItem) => {
+    (item: ReviewQueueItem, opts?: { onSuccess?: () => void }) => {
       setPendingMatchId(item.matchId);
       defer.mutate(
         { matchId: item.matchId },
         {
-          onSuccess: () =>
+          onSuccess: () => {
             toast({
               title: "Deferred",
               description: item.docSource.title,
@@ -535,7 +543,9 @@ export default function ReviewQueuePage() {
                   <Undo2 className="h-3 w-3 mr-1 inline" /> Undo
                 </ToastAction>
               ),
-            }),
+            });
+            opts?.onSuccess?.();
+          },
           onError: (err: unknown) =>
             toast({
               title: "Defer failed",
@@ -548,6 +558,37 @@ export default function ReviewQueuePage() {
       );
     },
     [defer, revive, toast],
+  );
+
+  const handleEdit = useCallback(
+    (
+      item: ReviewQueueItem,
+      target: Pick<MatchTarget, "kind" | "id">,
+      opts?: { onSuccess?: () => void },
+    ) => {
+      setPendingMatchId(item.matchId);
+      edit.mutate(
+        { matchId: item.matchId, target, reason: "edited from review queue" },
+        {
+          onSuccess: () => {
+            toast({
+              title: "Target updated",
+              description: item.docSource.title,
+            });
+            opts?.onSuccess?.();
+          },
+          onError: (err: unknown) =>
+            toast({
+              title: "Edit failed",
+              description: formatError(err, "Something went wrong while editing."),
+              variant: "destructive",
+            }),
+          onSettled: () =>
+            setPendingMatchId((prev) => (prev === item.matchId ? null : prev)),
+        },
+      );
+    },
+    [edit, toast],
   );
 
   // Keyboard shortcuts. Disabled when a modal/drawer is open so typing into a
@@ -889,11 +930,24 @@ export default function ReviewQueuePage() {
       <KeyboardHelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
       <MatchDrawer
         item={selectedItem}
+        // RB-2 wires `pending={false}` to keep this ticket self-contained.
+        // RB-3 swaps it for `pendingMatchId === selectedItem.matchId` so a
+        // mid-flight row mutation also disables the drawer for that row.
+        pending={false}
         onClose={() => setSelectedItem(null)}
         onRequestReject={(item) => {
           setSelectedItem(null);
           setRejectingItem(item);
         }}
+        onApprove={(item) =>
+          handleApprove(item, { onSuccess: () => setSelectedItem(null) })
+        }
+        onDefer={(item) =>
+          handleDefer(item, { onSuccess: () => setSelectedItem(null) })
+        }
+        onEdit={(item, target) =>
+          handleEdit(item, target, { onSuccess: () => setSelectedItem(null) })
+        }
       />
     </div>
   );
@@ -1143,19 +1197,23 @@ function KeyboardHelpDialog({ open, onClose }: { open: boolean; onClose: () => v
 
 function MatchDrawer({
   item,
+  pending,
   onClose,
   onRequestReject,
+  onApprove,
+  onDefer,
+  onEdit,
 }: {
   item: ReviewQueueItem | null;
+  pending: boolean;
   onClose: () => void;
   onRequestReject: (item: ReviewQueueItem) => void;
+  onApprove: (item: ReviewQueueItem) => void;
+  onDefer: (item: ReviewQueueItem) => void;
+  onEdit: (item: ReviewQueueItem, target: Pick<MatchTarget, "kind" | "id">) => void;
 }) {
   const matchId = item?.matchId ?? null;
   const { data, isLoading, error } = useMatchEvidence(matchId);
-  const approve = useApproveMatch();
-  const defer = useDeferMatch();
-  const edit = useEditMatch();
-  const pending = approve.isPending || defer.isPending || edit.isPending;
 
   useEffect(() => {
     if (!item) return;
@@ -1239,12 +1297,10 @@ function MatchDrawer({
               <MatchEvidencePanel
                 evidence={data}
                 pending={pending}
-                onApprove={(id) => approve.mutate({ matchId: id })}
+                onApprove={() => onApprove(item)}
                 onReject={() => onRequestReject(item)}
-                onDefer={(id) => defer.mutate({ matchId: id })}
-                onEdit={(id, target: Pick<MatchTarget, "kind" | "id">) =>
-                  edit.mutate({ matchId: id, target, reason: "edited from review queue" })
-                }
+                onDefer={() => onDefer(item)}
+                onEdit={(_id, target) => onEdit(item, target)}
               />
             )}
           </div>
