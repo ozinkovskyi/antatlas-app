@@ -118,14 +118,15 @@ describe("ReviewQueuePage", () => {
     });
   });
 
-  it("requests needs_review by default and renders a queue row with target + top signal", () => {
+  it("requests the Open tab by default and renders a queue row with target + top signal", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
 
     renderPage();
 
+    // "open" is the virtual tab that aggregates needs_review + unmapped on the API side.
     // pageSize: 50 discriminates the main fetch from the per-tab pageSize:1 count fetches.
     expect(mockUseReviewQueue).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "needs_review", page: 1, pageSize: 50 }),
+      expect.objectContaining({ status: "open", page: 1, pageSize: 50 }),
     );
     expect(screen.getByText("Payments API Reference")).toBeInTheDocument();
     expect(screen.getByText("acme/api")).toBeInTheDocument();
@@ -214,14 +215,14 @@ describe("ReviewQueuePage", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([]));
 
     renderPage();
-    fireEvent.click(screen.getByText("Unmapped"));
+    fireEvent.click(screen.getByText("Confirmed"));
 
     expect(mockUseReviewQueue).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "unmapped", page: 1, pageSize: 50 }),
+      expect.objectContaining({ status: "confirmed", page: 1, pageSize: 50 }),
     );
   });
 
-  it("renders the inbox-zero state when needs_review is empty", () => {
+  it("renders the inbox-zero state when the Open tab is empty", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([]));
 
     renderPage();
@@ -334,8 +335,8 @@ describe("ReviewQueuePage", () => {
         },
       });
       renderPage();
-      expect(screen.getByTestId("tab-count-needs_review")).toHaveTextContent("3");
-      expect(screen.getByTestId("tab-count-unmapped")).toHaveTextContent("14");
+      // Open tab aggregates needs_review + unmapped via summary.actionRequired.
+      expect(screen.getByTestId("tab-count-open")).toHaveTextContent("17");
       expect(screen.getByTestId("tab-count-rejected")).toHaveTextContent("2");
       expect(screen.getByTestId("tab-count-deferred")).toHaveTextContent("5");
       // Trusted tabs read from summary.trusted, not summary.buckets — keeping
@@ -610,17 +611,35 @@ describe("ReviewQueuePage", () => {
   describe("URL-driven status tab", () => {
     it("opens directly on the bucket named in ?status=", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([]));
-      renderPage("/dashboard/review?status=unmapped");
+      renderPage("/dashboard/review?status=confirmed");
       expect(mockUseReviewQueue).toHaveBeenCalledWith(
-        expect.objectContaining({ status: "unmapped", page: 1, pageSize: 50 }),
+        expect.objectContaining({ status: "confirmed", page: 1, pageSize: 50 }),
       );
     });
 
-    it("falls back to needs_review when ?status= is unknown", () => {
+    it("falls back to the Open tab when ?status= is unknown", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([]));
       renderPage("/dashboard/review?status=banana");
       expect(mockUseReviewQueue).toHaveBeenCalledWith(
-        expect.objectContaining({ status: "needs_review", page: 1, pageSize: 50 }),
+        expect.objectContaining({ status: "open", page: 1, pageSize: 50 }),
+      );
+    });
+
+    // Backwards-compat: NR-1 (and any saved bookmarks) deep-link to ?status=needs_review
+    // or ?status=unmapped. Both must keep working — they now resolve to the Open tab.
+    it("redirects legacy ?status=needs_review to the Open tab", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=needs_review");
+      expect(mockUseReviewQueue).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "open", page: 1, pageSize: 50 }),
+      );
+    });
+
+    it("redirects legacy ?status=unmapped to the Open tab", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=unmapped");
+      expect(mockUseReviewQueue).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "open", page: 1, pageSize: 50 }),
       );
     });
 

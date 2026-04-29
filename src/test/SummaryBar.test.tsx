@@ -31,17 +31,17 @@ describe("SummaryBar — needs review badge", () => {
     expect(link.textContent).toMatch(/14\s*need review/i);
   });
 
-  it("links to the Review Queue's needs_review tab", () => {
+  it("links to the Review Queue's Open tab", () => {
     renderBar();
     const link = screen.getByTestId("needs-review-link");
-    expect(link.getAttribute("href")).toBe("/dashboard/review?status=needs_review");
+    expect(link.getAttribute("href")).toBe("/dashboard/review?status=open");
   });
 
   it("still renders the link with a zero count", () => {
     renderBar({ needsReviewCount: 0 });
     const link = screen.getByTestId("needs-review-link");
     expect(link.textContent).toMatch(/0\s*need review/i);
-    expect(link.getAttribute("href")).toBe("/dashboard/review?status=needs_review");
+    expect(link.getAttribute("href")).toBe("/dashboard/review?status=open");
   });
 
   it("undocumented pill remains a button (not a link) and uses the filter callback", () => {

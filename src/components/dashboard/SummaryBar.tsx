@@ -78,7 +78,7 @@ export default function SummaryBar({ counts, activeFilter, onFilter, totalPages,
           <span><strong className="text-foreground font-medium">{totalSpaces}</strong> spaces</span>
           <span className="text-border">·</span>
           <Link
-            to="/dashboard/review?status=needs_review"
+            to="/dashboard/review?status=open"
             data-testid="needs-review-link"
             className="hover:text-foreground transition-colors"
           >

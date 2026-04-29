@@ -77,9 +77,14 @@ export function useQueueSummary() {
   });
 }
 
-export function useReviewQueue(opts: { status?: MatchStatus; page?: number; pageSize?: number } = {}) {
+// "open" is a virtual queue tab that the API resolves to needs_review + unmapped.
+// The two were separate tabs historically; reviewers triage them as a single
+// action-required list, so the UI now exposes one "Open" tab.
+export type QueueTab = MatchStatus | "open";
+
+export function useReviewQueue(opts: { status?: QueueTab; page?: number; pageSize?: number } = {}) {
   const api = useApi();
-  const status = opts.status ?? "needs_review";
+  const status = opts.status ?? "open";
   const page = opts.page ?? 1;
   const pageSize = opts.pageSize ?? 50;
   return useQuery({

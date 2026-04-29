@@ -13,6 +13,7 @@ import {
   useMatchEvidence,
   type ReviewQueueItem,
   type QueueSummary,
+  type QueueTab,
 } from "@/hooks/useMatchEvidence";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
@@ -30,27 +31,34 @@ import {
 // (read-only audit), then history. `trusted: true` flags Auto-linked + Confirmed
 // — they're surfaced for visibility but pull counts from `summary.trusted`, not
 // `summary.buckets`, so the action-required total stays clean.
+//
+// The "open" tab aggregates needs_review + unmapped: same reviewer job, same
+// `actionRequired` total. Engine-level distinction (40-70 vs <40 confidence)
+// is exposed per-row via ConfidenceChip, not via tab navigation.
 type TabDef = {
-  status: MatchStatus;
+  status: QueueTab;
   label: string;
   trusted?: boolean;
   count: (s: QueueSummary) => number;
 };
 
 const STATUS_TABS: ReadonlyArray<TabDef> = [
-  { status: "needs_review", label: "Needs review", count: (s) => s.buckets.needs_review },
-  { status: "unmapped", label: "Unmapped", count: (s) => s.buckets.unmapped },
+  { status: "open", label: "Open", count: (s) => s.actionRequired },
   { status: "auto_linked", label: "Auto-linked", trusted: true, count: (s) => s.trusted.auto_linked },
   { status: "confirmed", label: "Confirmed", trusted: true, count: (s) => s.trusted.confirmed },
   { status: "rejected", label: "Rejected", count: (s) => s.buckets.rejected },
   { status: "deferred", label: "Deferred", count: (s) => s.buckets.deferred },
 ];
 
-const VALID_STATUS_PARAMS = new Set<MatchStatus>(STATUS_TABS.map((t) => t.status));
+const VALID_STATUS_PARAMS = new Set<QueueTab>(STATUS_TABS.map((t) => t.status));
 
-function parseStatusParam(raw: string | null): MatchStatus {
-  if (raw && VALID_STATUS_PARAMS.has(raw as MatchStatus)) return raw as MatchStatus;
-  return "needs_review";
+// Backwards-compat: NR-1 (and any saved bookmarks) deep-link to ?status=needs_review
+// or ?status=unmapped. Both now resolve to the unified "open" tab so old URLs
+// keep working without a 404 or empty-state regression.
+function parseStatusParam(raw: string | null): QueueTab {
+  if (raw === "needs_review" || raw === "unmapped") return "open";
+  if (raw && VALID_STATUS_PARAMS.has(raw as QueueTab)) return raw as QueueTab;
+  return "open";
 }
 
 const SIGNAL_LABEL: Partial<Record<SignalType, string>> = {
@@ -137,7 +145,7 @@ function ConfidenceChip({ score }: { score: number | null }) {
 export default function ReviewQueuePage() {
   // Tab state lives in the URL so deep-links from the Freshness "needs review"
   // badge land on the right tab and the browser back button replays navigation.
-  // Junk values fall back to needs_review rather than crashing the page.
+  // Junk values fall back to "open" rather than crashing the page.
   const [searchParams, setSearchParams] = useSearchParams();
   const status = parseStatusParam(searchParams.get("status"));
   const [page, setPage] = useState(1);
@@ -167,7 +175,7 @@ export default function ReviewQueuePage() {
     }
   }, [items.length, focusedIndex]);
 
-  const handleStatusChange = (next: MatchStatus) => {
+  const handleStatusChange = (next: QueueTab) => {
     if (next === status) return;
     setSearchParams({ status: next });
     setPage(1);
@@ -345,7 +353,7 @@ export default function ReviewQueuePage() {
           Failed to load queue: {formatError(error, "Something went wrong.")}
         </div>
       ) : items.length === 0 ? (
-        status === "needs_review" ? (
+        status === "open" ? (
           <div
             data-testid="inbox-zero"
             className="rounded-md border border-success/30 bg-success/5 px-4 py-10 text-center"
@@ -538,7 +546,7 @@ function QueueTabBar({
   onSelect,
 }: {
   tabs: ReadonlyArray<TabDef & { active: boolean }>;
-  onSelect: (status: MatchStatus) => void;
+  onSelect: (status: QueueTab) => void;
 }) {
   const { data } = useQueueSummary();
   return (
