@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { Link } from "react-router-dom";
 import { isMockFreshness } from "@/hooks/useFreshness";
 
 interface SummaryBarProps {
@@ -76,7 +77,13 @@ export default function SummaryBar({ counts, activeFilter, onFilter, totalPages,
           <span className="text-border">·</span>
           <span><strong className="text-foreground font-medium">{totalSpaces}</strong> spaces</span>
           <span className="text-border">·</span>
-          <span><strong className="text-foreground font-medium">{needsReviewCount}</strong> need review</span>
+          <Link
+            to="/dashboard/review?status=needs_review"
+            data-testid="needs-review-link"
+            className="hover:text-foreground transition-colors"
+          >
+            <strong className="text-foreground font-medium">{needsReviewCount}</strong> need review
+          </Link>
           {undocumentedCount > 0 && (
             <>
               <span className="text-border">·</span>
