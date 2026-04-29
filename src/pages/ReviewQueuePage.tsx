@@ -398,6 +398,17 @@ export default function ReviewQueuePage() {
     }
   }, [items.length, focusedIndex]);
 
+  // RB-5: After an optimistic removal empties the current page, step back so
+  // the reviewer doesn't land on a dead page with just a Prev button. Page 1
+  // falls through to the inbox-zero / no-results UI which is the right empty
+  // state — only pages > 1 are degenerate.
+  useEffect(() => {
+    if (!isLoading && items.length === 0 && page > 1) {
+      setPage((p) => Math.max(1, p - 1));
+      setFocusedIndex(0);
+    }
+  }, [isLoading, items.length, page]);
+
   // Sync local input when the URL q changes externally (back button, deep
   // link). Local edits are debounced down into the URL by the next effect.
   useEffect(() => {

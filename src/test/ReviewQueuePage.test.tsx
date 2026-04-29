@@ -1091,4 +1091,43 @@ describe("ReviewQueuePage", () => {
       expect(screen.queryByTestId(`defer-m-${status}`)).not.toBeInTheDocument();
     });
   });
+
+  // RB-5: paginating to page 2 then approving the last row would leave the
+  // reviewer staring at an empty page with only a Prev button. Effect detects
+  // the dead-page state (page > 1, items.length === 0) and steps back.
+  describe("auto-page-back on empty page (RB-5)", () => {
+    it("steps back to page 1 when an optimistic removal empties page 2", () => {
+      const buildWrap = () => (
+        <MemoryRouter initialEntries={["/dashboard/review"]}>
+          <LocationProbe />
+          <ReviewQueuePage />
+        </MemoryRouter>
+      );
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem], { total: 100, hasMore: true }));
+      const { rerender } = render(buildWrap());
+
+      fireEvent.click(screen.getByText("Next").closest("button")!);
+      // After the click, the most recent useReviewQueue call asks for page 2.
+      const afterNext = mockUseReviewQueue.mock.calls.at(-1)![0] as { page: number };
+      expect(afterNext.page).toBe(2);
+
+      // Optimistic removal empties the page — mock now returns []. Rerender so
+      // the effect sees items.length === 0 && page > 1 and steps back.
+      mockUseReviewQueue.mockReturnValue(pageOf([], { total: 0, hasMore: false }));
+      rerender(buildWrap());
+
+      // Auto-page-back: the latest call asks for page 1.
+      const lastCall = mockUseReviewQueue.mock.calls.at(-1)![0] as { page: number };
+      expect(lastCall.page).toBe(1);
+    });
+
+    it("does not step back when page 1 is empty (inbox-zero state)", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([], { total: 0, hasMore: false }));
+      renderPage();
+
+      // Page 1 with no items is the legitimate empty state — never auto-step.
+      const lastCall = mockUseReviewQueue.mock.calls.at(-1)![0] as { page: number };
+      expect(lastCall.page).toBe(1);
+    });
+  });
 });
