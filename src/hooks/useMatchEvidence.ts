@@ -2,6 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
 import type { MatchEvidence, MatchStatus, MatchTarget, SignalType } from "@/data/types";
 import evidenceFixtures from "@/data/matchEvidenceFixtures.json";
+import {
+  optimisticPatchOnMutate,
+  rollbackOptimistic,
+  type OptimisticContext,
+} from "./queueOptimistic";
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK_FRESHNESS === "true";
 const evidenceById = evidenceFixtures as Record<string, MatchEvidence>;
@@ -125,13 +130,22 @@ interface EditInput {
   reason?: string;
 }
 
+// RA-4: optimistic queue updates. onMutate snapshots the current cache and
+// rewrites it as if the server had already accepted the action — the row
+// drops out of (or stays in) the visible page instantly. onError rolls back
+// from the snapshot. onSettled keeps the existing invalidate so the server
+// reconciles whatever the optimistic prediction got wrong.
 export function useApproveMatch() {
   const api = useApi();
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ matchId, reason }: ApproveInput) =>
+  return useMutation<MatchEvidence, unknown, ApproveInput, OptimisticContext>({
+    mutationFn: ({ matchId, reason }) =>
       api.post<MatchEvidence>(`/api/v1/matches/${matchId}/approve`, { reason }),
-    onSuccess: (_, { matchId }) => {
+    onMutate: ({ matchId }) => optimisticPatchOnMutate(qc, matchId, "approve"),
+    onError: (_err, _vars, ctx) => {
+      if (ctx) rollbackOptimistic(qc, ctx);
+    },
+    onSettled: (_data, _err, { matchId }) => {
       qc.invalidateQueries({ queryKey: ["match", "evidence", matchId] });
       qc.invalidateQueries({ queryKey: ["matches", "queue"] });
       qc.invalidateQueries({ queryKey: ["freshness"] });
@@ -142,10 +156,14 @@ export function useApproveMatch() {
 export function useRejectMatch() {
   const api = useApi();
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ matchId, reason }: RejectInput) =>
+  return useMutation<MatchEvidence, unknown, RejectInput, OptimisticContext>({
+    mutationFn: ({ matchId, reason }) =>
       api.post<MatchEvidence>(`/api/v1/matches/${matchId}/reject`, { reason }),
-    onSuccess: (_, { matchId }) => {
+    onMutate: ({ matchId }) => optimisticPatchOnMutate(qc, matchId, "reject"),
+    onError: (_err, _vars, ctx) => {
+      if (ctx) rollbackOptimistic(qc, ctx);
+    },
+    onSettled: (_data, _err, { matchId }) => {
       qc.invalidateQueries({ queryKey: ["match", "evidence", matchId] });
       qc.invalidateQueries({ queryKey: ["matches", "queue"] });
       qc.invalidateQueries({ queryKey: ["freshness"] });
@@ -156,10 +174,14 @@ export function useRejectMatch() {
 export function useDeferMatch() {
   const api = useApi();
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ matchId, reason }: DeferInput) =>
+  return useMutation<MatchEvidence, unknown, DeferInput, OptimisticContext>({
+    mutationFn: ({ matchId, reason }) =>
       api.post<MatchEvidence>(`/api/v1/matches/${matchId}/defer`, { reason }),
-    onSuccess: (_, { matchId }) => {
+    onMutate: ({ matchId }) => optimisticPatchOnMutate(qc, matchId, "defer"),
+    onError: (_err, _vars, ctx) => {
+      if (ctx) rollbackOptimistic(qc, ctx);
+    },
+    onSettled: (_data, _err, { matchId }) => {
       qc.invalidateQueries({ queryKey: ["match", "evidence", matchId] });
       qc.invalidateQueries({ queryKey: ["matches", "queue"] });
     },
