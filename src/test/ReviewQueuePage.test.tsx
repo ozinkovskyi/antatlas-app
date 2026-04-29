@@ -235,7 +235,7 @@ describe("ReviewQueuePage", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([]));
 
     renderPage();
-    fireEvent.click(screen.getByText("Rejected"));
+    fireEvent.click(screen.getByText("Confirmed"));
 
     expect(screen.queryByTestId("inbox-zero")).not.toBeInTheDocument();
     expect(screen.getByText(/No matches with status/)).toBeInTheDocument();
@@ -337,8 +337,9 @@ describe("ReviewQueuePage", () => {
       renderPage();
       // Open tab aggregates needs_review + unmapped via summary.actionRequired.
       expect(screen.getByTestId("tab-count-open")).toHaveTextContent("17");
-      expect(screen.getByTestId("tab-count-rejected")).toHaveTextContent("2");
-      expect(screen.getByTestId("tab-count-deferred")).toHaveTextContent("5");
+      // Archive tab aggregates rejected + deferred — both are terminal in this
+      // codebase, so they share one audit-history surface.
+      expect(screen.getByTestId("tab-count-archive")).toHaveTextContent("7");
       // Trusted tabs read from summary.trusted, not summary.buckets — keeping
       // them out of the action-required total.
       expect(screen.getByTestId("tab-count-auto_linked")).toHaveTextContent("8");
@@ -648,6 +649,60 @@ describe("ReviewQueuePage", () => {
       renderPage();
       fireEvent.click(screen.getByText("Confirmed"));
       expect(lastSearch).toBe("?status=confirmed");
+    });
+  });
+
+  // H3: Rejected + Deferred collapsed into a single Archive tab. Both are
+  // terminal in this codebase (deferred is HUMAN_LOCKED; no resurface job),
+  // so they share an audit-only surface with an inner sub-filter.
+  describe("Archive tab", () => {
+    it("clicking Archive sets ?status=archive and queries the aggregated bucket", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage();
+      fireEvent.click(screen.getByText("Archive"));
+      expect(lastSearch).toBe("?status=archive");
+      expect(mockUseReviewQueue).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: "archive", page: 1, pageSize: 50 }),
+      );
+    });
+
+    it("legacy ?status=rejected opens Archive tab with Rejected sub-filter active", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=rejected");
+      // API still gets the raw status — the chip narrows the view, not the URL.
+      expect(mockUseReviewQueue).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "rejected", page: 1, pageSize: 50 }),
+      );
+      expect(screen.getByTestId("archive-subfilter")).toBeInTheDocument();
+      expect(screen.getByTestId("archive-filter-rejected")).toHaveAttribute("data-active", "true");
+    });
+
+    it("legacy ?status=deferred opens Archive tab with Deferred sub-filter active", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=deferred");
+      expect(mockUseReviewQueue).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "deferred", page: 1, pageSize: 50 }),
+      );
+      expect(screen.getByTestId("archive-filter-deferred")).toHaveAttribute("data-active", "true");
+    });
+
+    it("clicking the Rejected sub-filter narrows the URL to ?status=rejected", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=archive");
+      fireEvent.click(screen.getByTestId("archive-filter-rejected"));
+      expect(lastSearch).toBe("?status=rejected");
+    });
+
+    it("Archive sub-filter is hidden on non-archive tabs", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage();
+      expect(screen.queryByTestId("archive-subfilter")).not.toBeInTheDocument();
+    });
+
+    it("renders 'No archived decisions yet.' when the bucket is empty", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=archive");
+      expect(screen.getByText(/No archived decisions yet/i)).toBeInTheDocument();
     });
   });
 });

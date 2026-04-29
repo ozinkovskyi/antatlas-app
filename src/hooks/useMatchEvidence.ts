@@ -78,9 +78,10 @@ export function useQueueSummary() {
 }
 
 // "open" is a virtual queue tab that the API resolves to needs_review + unmapped.
-// The two were separate tabs historically; reviewers triage them as a single
-// action-required list, so the UI now exposes one "Open" tab.
-export type QueueTab = MatchStatus | "open";
+// "open" aggregates needs_review + unmapped (action-required); "archive"
+// aggregates rejected + deferred (terminal audit history). The two were
+// separate tabs historically; reviewers triage them as one list each.
+export type QueueTab = MatchStatus | "open" | "archive";
 
 export function useReviewQueue(opts: { status?: QueueTab; page?: number; pageSize?: number } = {}) {
   const api = useApi();

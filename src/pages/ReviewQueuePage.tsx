@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Check, X, Clock, ExternalLink, ChevronLeft, ChevronRight, Loader2, Sparkles, Inbox, Keyboard, Undo2 } from "lucide-react";
+import { Check, X, Clock, ExternalLink, ChevronLeft, ChevronRight, Loader2, Sparkles, Inbox, Keyboard, Undo2, Archive } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { MatchStatus, MatchTarget, SignalType } from "@/data/types";
 import {
@@ -28,17 +28,21 @@ import {
 } from "@/components/ui/dialog";
 
 // Tab order matches reviewer flow: action-required first, then trusted
-// (read-only audit), then history. `trusted: true` flags Auto-linked + Confirmed
-// — they're surfaced for visibility but pull counts from `summary.trusted`, not
-// `summary.buckets`, so the action-required total stays clean.
+// (read-only audit), then archive (terminal history). `trusted: true` flags
+// Auto-linked + Confirmed — they pull counts from `summary.trusted`, not
+// `summary.buckets`, so the action-required total stays clean. `archived: true`
+// flags the muted Archive tab.
 //
-// The "open" tab aggregates needs_review + unmapped: same reviewer job, same
-// `actionRequired` total. Engine-level distinction (40-70 vs <40 confidence)
-// is exposed per-row via ConfidenceChip, not via tab navigation.
+// "open" aggregates needs_review + unmapped (same reviewer job, same
+// `actionRequired` total). "archive" aggregates rejected + deferred — both are
+// terminal in this codebase (deferred is HUMAN_LOCKED with no resurface path),
+// so they share an audit-only view. Engine-level distinctions are exposed
+// per-row via StatusBadge / ConfidenceChip, not via tab navigation.
 type TabDef = {
   status: QueueTab;
   label: string;
   trusted?: boolean;
+  archived?: boolean;
   count: (s: QueueSummary) => number;
 };
 
@@ -46,11 +50,20 @@ const STATUS_TABS: ReadonlyArray<TabDef> = [
   { status: "open", label: "Open", count: (s) => s.actionRequired },
   { status: "auto_linked", label: "Auto-linked", trusted: true, count: (s) => s.trusted.auto_linked },
   { status: "confirmed", label: "Confirmed", trusted: true, count: (s) => s.trusted.confirmed },
-  { status: "rejected", label: "Rejected", count: (s) => s.buckets.rejected },
-  { status: "deferred", label: "Deferred", count: (s) => s.buckets.deferred },
+  { status: "archive", label: "Archive", archived: true, count: (s) => s.buckets.rejected + s.buckets.deferred },
 ];
 
-const VALID_STATUS_PARAMS = new Set<QueueTab>(STATUS_TABS.map((t) => t.status));
+// All status values the URL may carry. Includes the two virtual tabs plus the
+// raw enum values used as Archive sub-filters (rejected/deferred) and as
+// trusted tab targets (auto_linked/confirmed).
+const VALID_STATUS_PARAMS: ReadonlySet<QueueTab> = new Set<QueueTab>([
+  "open",
+  "auto_linked",
+  "confirmed",
+  "archive",
+  "rejected",
+  "deferred",
+]);
 
 // Backwards-compat: NR-1 (and any saved bookmarks) deep-link to ?status=needs_review
 // or ?status=unmapped. Both now resolve to the unified "open" tab so old URLs
@@ -60,6 +73,19 @@ function parseStatusParam(raw: string | null): QueueTab {
   if (raw && VALID_STATUS_PARAMS.has(raw as QueueTab)) return raw as QueueTab;
   return "open";
 }
+
+// rejected/deferred URLs still work — they open the Archive tab with the
+// matching sub-filter chip pre-selected, so old bookmarks land somewhere sane.
+function activeTabFor(status: QueueTab): QueueTab {
+  if (status === "rejected" || status === "deferred") return "archive";
+  return status;
+}
+
+const ARCHIVE_FILTERS: ReadonlyArray<{ value: QueueTab; label: string }> = [
+  { value: "archive", label: "All" },
+  { value: "rejected", label: "Rejected" },
+  { value: "deferred", label: "Deferred" },
+];
 
 const SIGNAL_LABEL: Partial<Record<SignalType, string>> = {
   repo_name: "repo name",
@@ -107,6 +133,57 @@ function formatError(err: unknown, fallback: string): string {
 
 function isLLMOnly(item: ReviewQueueItem): boolean {
   return item.topSignalType === "llm_semantic_support" && item.signalCount === 1;
+}
+
+// Per-row status badge. The Open tab aggregates needs_review + unmapped, so
+// reviewers need to tell which is which without opening the drawer. Colors mirror
+// the engine's trust gradient: green = trusted, yellow = uncertain, red = orphan,
+// muted = terminal/snoozed.
+const STATUS_BADGE: Record<MatchStatus, { label: string; cls: string; title: string }> = {
+  auto_linked: {
+    label: "Auto-linked",
+    cls: "text-success bg-success/10",
+    title: "Engine linked this with high confidence (score ≥ 70).",
+  },
+  confirmed: {
+    label: "Confirmed",
+    cls: "text-success bg-success/15",
+    title: "A reviewer approved this link.",
+  },
+  needs_review: {
+    label: "Needs review",
+    cls: "text-warning-foreground bg-warning/10",
+    title: "Engine has a candidate but score is in the 40–70 gray band, conflicted, or LLM-only.",
+  },
+  unmapped: {
+    label: "Unmapped",
+    cls: "text-destructive bg-destructive/10",
+    title: "Engine couldn't find a strong-enough target (score < 40 or no signals).",
+  },
+  rejected: {
+    label: "Rejected",
+    cls: "text-muted-foreground bg-surface-subtle",
+    title: "A reviewer rejected this link.",
+  },
+  deferred: {
+    label: "Deferred",
+    cls: "text-muted-foreground bg-surface-subtle",
+    title: "A reviewer snoozed this match.",
+  },
+};
+
+function StatusBadge({ status }: { status: MatchStatus }) {
+  const meta = STATUS_BADGE[status];
+  return (
+    <span
+      data-testid="status-badge"
+      data-status={status}
+      title={meta.title}
+      className={`rounded px-1.5 py-0.5 text-2xs font-medium ${meta.cls}`}
+    >
+      {meta.label}
+    </span>
+  );
 }
 
 function ConfidenceChip({ score }: { score: number | null }) {
@@ -318,9 +395,10 @@ export default function ReviewQueuePage() {
     return () => document.removeEventListener("keydown", handler);
   }, [items, focusedIndex, selectedItem, rejectingItem, helpOpen, handleApprove, handleReject, handleDefer]);
 
+  const activeTab = activeTabFor(status);
   const tabs = useMemo(
-    () => STATUS_TABS.map((tab) => ({ ...tab, active: tab.status === status })),
-    [status],
+    () => STATUS_TABS.map((tab) => ({ ...tab, active: tab.status === activeTab })),
+    [activeTab],
   );
 
   return (
@@ -344,6 +422,31 @@ export default function ReviewQueuePage() {
 
       <QueueTabBar tabs={tabs} onSelect={handleStatusChange} />
 
+      {activeTab === "archive" && (
+        <div data-testid="archive-subfilter" className="flex items-center gap-1.5 text-2xs">
+          <span className="text-muted-foreground">Filter</span>
+          {ARCHIVE_FILTERS.map((chip) => {
+            const active = status === chip.value;
+            return (
+              <button
+                key={chip.value}
+                type="button"
+                onClick={() => handleStatusChange(chip.value)}
+                data-testid={`archive-filter-${chip.value}`}
+                data-active={active ? "true" : undefined}
+                className={`rounded border px-2 py-0.5 transition-colors ${
+                  active
+                    ? "border-accent/40 bg-accent/10 text-accent"
+                    : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {isLoading ? (
         <div className="flex items-center justify-center py-16 text-xs text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin mr-2" /> Loading queue…
@@ -366,6 +469,10 @@ export default function ReviewQueuePage() {
               The system has no matches awaiting your judgment.
             </p>
           </div>
+        ) : status === "archive" ? (
+          <div className="rounded-md border border-border bg-surface-subtle px-4 py-8 text-center text-xs text-muted-foreground">
+            No archived decisions yet.
+          </div>
         ) : (
           <div className="rounded-md border border-border bg-surface-subtle px-4 py-8 text-center text-xs text-muted-foreground">
             No matches with status <span className="font-medium text-foreground">{status}</span>.
@@ -377,6 +484,7 @@ export default function ReviewQueuePage() {
             <thead className="bg-surface-subtle text-2xs uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 text-left font-medium">Doc</th>
+                <th className="px-3 py-2 text-left font-medium">Status</th>
                 <th className="px-3 py-2 text-left font-medium">Target</th>
                 <th className="px-3 py-2 text-left font-medium">Top signal</th>
                 <th className="px-3 py-2 text-left font-medium">Confidence</th>
@@ -425,6 +533,9 @@ export default function ReviewQueuePage() {
                           <span className="font-medium text-foreground truncate">{item.docSource.title}</span>
                         )}
                       </div>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <StatusBadge status={item.status} />
                     </td>
                     <td className="px-3 py-2.5 text-muted-foreground">
                       {item.target ? (
@@ -558,15 +669,28 @@ function QueueTabBar({
             key={tab.status}
             onClick={() => onSelect(tab.status)}
             data-trusted={tab.trusted ? "true" : undefined}
-            title={tab.trusted ? "Trusted by the engine — read-only" : undefined}
+            data-archived={tab.archived ? "true" : undefined}
+            title={
+              tab.trusted
+                ? "Trusted by the engine — read-only"
+                : tab.archived
+                  ? "Past decisions — terminal audit history"
+                  : undefined
+            }
             className={`relative px-3 pb-2 pt-1 text-xs font-medium transition-colors flex items-center gap-1.5 ${
-              tab.active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-            }`}
+              tab.archived ? "ml-auto" : ""
+            } ${tab.active ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}
           >
             {tab.trusted && (
               <Check
                 aria-hidden="true"
                 className={`h-3 w-3 ${tab.active ? "text-success" : "text-success/60"}`}
+              />
+            )}
+            {tab.archived && (
+              <Archive
+                aria-hidden="true"
+                className={`h-3 w-3 ${tab.active ? "text-foreground" : "text-muted-foreground"}`}
               />
             )}
             {tab.label}
@@ -577,7 +701,9 @@ function QueueTabBar({
                   tab.active
                     ? tab.trusted
                       ? "bg-success/10 text-success"
-                      : "bg-accent/10 text-accent"
+                      : tab.archived
+                        ? "bg-muted text-foreground"
+                        : "bg-accent/10 text-accent"
                     : "bg-surface-subtle text-muted-foreground"
                 }`}
               >
@@ -587,7 +713,7 @@ function QueueTabBar({
             {tab.active && (
               <span
                 className={`absolute bottom-0 left-0 right-0 h-0.5 rounded-full ${
-                  tab.trusted ? "bg-success" : "bg-accent"
+                  tab.trusted ? "bg-success" : tab.archived ? "bg-muted-foreground/40" : "bg-accent"
                 }`}
               />
             )}
