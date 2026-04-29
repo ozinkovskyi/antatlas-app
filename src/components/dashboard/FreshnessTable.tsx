@@ -602,7 +602,7 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
     { id: "repo", label: "Repository", count: selectedRepos.size },
     { id: "teamOwner", label: "Team owner", count: selectedTeamOwners.size },
     { id: "drift", label: "Drift", count: driftMin !== null ? 1 : 0 },
-    { id: "review", label: "Review", count: selectedReviewFilter !== null ? 1 : 0 },
+    { id: "review", label: "Triage", count: selectedReviewFilter !== null ? 1 : 0 },
   ];
 
   // ── Keyboard navigation ───────────────────────────────────────────
