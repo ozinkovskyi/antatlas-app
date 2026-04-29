@@ -855,6 +855,34 @@ describe("ReviewQueuePage", () => {
     });
   });
 
+  // RA-5: row label parity with the drawer. "Approve" reads honestly for
+  // needs_review (engine proposed a candidate); "Confirm" reads honestly for
+  // auto_linked (engine already linked, reviewer is endorsing). The verb
+  // change matters because the action column is the busiest part of the
+  // queue and the wrong word makes a high-confidence row look like a fresh
+  // candidate to scrutinise.
+  describe("auto_linked row Confirm verb", () => {
+    it("primary action reads 'Confirm' (not 'Approve') for auto_linked rows", () => {
+      const autoLinked = { ...baseItem, status: "auto_linked" as const };
+      mockUseReviewQueue.mockReturnValue(pageOf([autoLinked]));
+      renderPage("/dashboard/review?status=trusted");
+
+      const button = screen.getByTestId("approve-match-1");
+      expect(button).toHaveTextContent("Confirm");
+      expect(button).not.toHaveTextContent("Approve");
+      expect(button).toHaveAttribute("title", "Confirm match (a)");
+    });
+
+    it("primary action keeps 'Approve' for needs_review rows", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      renderPage();
+
+      const button = screen.getByTestId("approve-match-1");
+      expect(button).toHaveTextContent("Approve");
+      expect(button).toHaveAttribute("title", "Approve match (a)");
+    });
+  });
+
   // RA-3: per-row pending state. A single in-flight mutation must NOT lock the
   // entire visible page — only the row whose request is on the wire disables
   // and shows a spinner. Mock mutate captures the options without invoking any

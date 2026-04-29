@@ -89,7 +89,15 @@ export default function MatchEvidencePanel({
   const strongSignals = signals.filter((s) => !isLLM(s.type));
   const llmSignals = signals.filter((s) => isLLM(s.type));
   const showFreshness = freshness != null && isTrusted(status);
-  const showReviewActions = status === "needs_review";
+  // RA-5: drawer/row parity. The row's action column already offers
+  // approve/reject/defer for `auto_linked` (the engine's call is a candidate,
+  // not a verdict — a reviewer who opens the drawer to inspect should be able
+  // to act there too). `confirmed` stays terminal; `confirmed` is human-locked.
+  const showReviewActions = status === "needs_review" || status === "auto_linked";
+  // The verb shifts with the status. "Approve link" reads as accepting a
+  // candidate (needs_review). "Confirm link" reads as ratifying the engine's
+  // existing call (auto_linked) — the user is endorsing, not approving.
+  const approveLabel = status === "auto_linked" ? "Confirm link" : "Approve link";
 
   return (
     <section
@@ -193,7 +201,7 @@ export default function MatchEvidencePanel({
             disabled={pending}
             onClick={() => onApprove?.(matchId)}
           >
-            <Check className="h-3 w-3" /> Approve link
+            <Check className="h-3 w-3" /> {approveLabel}
           </ActionButton>
           <ActionButton
             data-testid="action-reject"

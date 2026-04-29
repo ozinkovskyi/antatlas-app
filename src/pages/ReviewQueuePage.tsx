@@ -309,7 +309,7 @@ function RowActions({
         data-testid={`approve-${item.matchId}`}
         onClick={(e) => { e.stopPropagation(); onApprove(item); }}
         disabled={pending}
-        title="Approve match (a)"
+        title={item.status === "auto_linked" ? "Confirm match (a)" : "Approve match (a)"}
         className="inline-flex items-center gap-1 rounded-md bg-success/10 px-2.5 py-1 text-2xs font-semibold text-success hover:bg-success/20 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/40"
       >
         {pending ? (
@@ -317,7 +317,10 @@ function RowActions({
         ) : (
           <Check className="h-3 w-3" />
         )}
-        Approve
+        {/* RA-5: "Confirm" reads honestly when the engine has already linked
+            the row (auto_linked). "Approve" reads honestly for needs_review,
+            where the engine has only proposed a candidate. */}
+        {item.status === "auto_linked" ? "Confirm" : "Approve"}
       </button>
       <button
         data-testid={`reject-${item.matchId}`}

@@ -49,9 +49,26 @@ describe("MatchEvidencePanel — auto_linked", () => {
     expect(screen.getByText("acme/api")).toBeInTheDocument();
   });
 
-  it("does NOT show review actions for trusted matches", () => {
+  // RA-5: row→drawer parity. The row's action column already lets a reviewer
+  // confirm/reject/defer an auto_linked match — the engine's auto-link is a
+  // strong candidate, not a verdict, and the reviewer who opens the drawer to
+  // inspect evidence must be able to act there too.
+  it("shows review actions for auto_linked (parity with row)", () => {
+    render(<MatchEvidencePanel evidence={makeEvidence()} onEdit={vi.fn()} />);
+    expect(screen.getByTestId("review-actions")).toBeInTheDocument();
+    expect(screen.getByTestId("action-approve")).toBeInTheDocument();
+    expect(screen.getByTestId("action-reject")).toBeInTheDocument();
+    expect(screen.getByTestId("action-defer")).toBeInTheDocument();
+    expect(screen.getByTestId("action-edit")).toBeInTheDocument();
+  });
+
+  // RA-5: "Confirm link" reads honestly — the engine has already linked the
+  // row, the reviewer is endorsing rather than approving a fresh candidate.
+  it("primary action reads 'Confirm link' (not 'Approve link') for auto_linked", () => {
     render(<MatchEvidencePanel evidence={makeEvidence()} />);
-    expect(screen.queryByTestId("review-actions")).not.toBeInTheDocument();
+    const approve = screen.getByTestId("action-approve");
+    expect(approve).toHaveTextContent("Confirm link");
+    expect(approve).not.toHaveTextContent("Approve link");
   });
 
   it("shows freshness state for trusted matches", () => {
@@ -86,6 +103,13 @@ describe("MatchEvidencePanel — needs_review", () => {
     expect(screen.getByTestId("action-reject")).toBeInTheDocument();
     expect(screen.getByTestId("action-defer")).toBeInTheDocument();
     expect(screen.getByTestId("action-edit")).toBeInTheDocument();
+  });
+
+  // RA-5: the verb still reads "Approve link" for needs_review — the engine
+  // has only proposed a candidate, the reviewer is approving (not endorsing).
+  it("primary action reads 'Approve link' for needs_review", () => {
+    render(<MatchEvidencePanel evidence={needsReview} />);
+    expect(screen.getByTestId("action-approve")).toHaveTextContent("Approve link");
   });
 
   it("hides freshness for untrusted matches and explains why", () => {
@@ -253,6 +277,17 @@ describe("MatchEvidencePanel — freshness gating", () => {
     });
     render(<MatchEvidencePanel evidence={evidence} />);
     expect(screen.getByText("Drifting")).toBeInTheDocument();
+  });
+
+  // RA-5: confirmed is human-locked terminal — no review actions, even though
+  // auto_linked (the other "trusted" status) does show them. The asymmetry is
+  // intentional: auto_linked is the engine's proposal, confirmed is the
+  // reviewer's existing verdict.
+  it("does NOT show review actions for confirmed", () => {
+    const evidence = makeEvidence({ status: "confirmed" });
+    render(<MatchEvidencePanel evidence={evidence} onEdit={vi.fn()} />);
+    expect(screen.queryByTestId("review-actions")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("action-approve")).not.toBeInTheDocument();
   });
 });
 
