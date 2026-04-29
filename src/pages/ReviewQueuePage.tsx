@@ -191,6 +191,15 @@ const STATUS_BADGE: Record<MatchStatus, { label: string; cls: string; title: str
   },
 };
 
+// Statuses where the row's API actions can actually fire. Mirrors
+// REVIEWABLE_STATUSES in @antatlas/shared/matching/matchReview.ts:
+// human-locked statuses (confirmed/rejected/deferred) and unmapped (no target)
+// don't render action buttons — the row is still clickable to open the drawer.
+const ACTIONABLE_STATUSES: ReadonlySet<MatchStatus> = new Set<MatchStatus>([
+  "needs_review",
+  "auto_linked",
+]);
+
 function StatusBadge({ status }: { status: MatchStatus }) {
   const meta = STATUS_BADGE[status];
   return (
@@ -235,6 +244,73 @@ function ConfidenceChip({ score }: { score: number | null }) {
     >
       {label}
     </span>
+  );
+}
+
+// Row-level triage actions. Visual hierarchy:
+//   - Approve = primary (filled success tone, keeps its label).
+//   - Reject + Defer = icon-only ghost buttons with tooltips — they're rare
+//     paths and shouldn't compete with Approve for attention.
+// Default opacity 70% on idle rows; bumps to 100% on row hover or keyboard
+// focus so the column reads quietly when scanning a long queue but stays
+// fully visible when you're acting on a row. Returns null on non-actionable
+// statuses (confirmed/rejected/deferred/unmapped) — the API would reject the
+// call anyway, so showing dead buttons is just noise.
+function RowActions({
+  item,
+  focused,
+  isPending,
+  onApprove,
+  onReject,
+  onDefer,
+}: {
+  item: ReviewQueueItem;
+  focused: boolean;
+  isPending: boolean;
+  onApprove: (item: ReviewQueueItem) => void;
+  onReject: (item: ReviewQueueItem) => void;
+  onDefer: (item: ReviewQueueItem) => void;
+}) {
+  if (!ACTIONABLE_STATUSES.has(item.status)) {
+    return <span className="text-muted-foreground/40 text-2xs">—</span>;
+  }
+  return (
+    <div
+      className={`flex items-center justify-end gap-0.5 transition-opacity ${
+        focused ? "opacity-100" : "opacity-70 group-hover:opacity-100"
+      }`}
+    >
+      <button
+        data-testid={`approve-${item.matchId}`}
+        onClick={(e) => { e.stopPropagation(); onApprove(item); }}
+        disabled={isPending}
+        title="Approve match (a)"
+        className="inline-flex items-center gap-1 rounded-md bg-success/10 px-2.5 py-1 text-2xs font-semibold text-success hover:bg-success/20 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/40"
+      >
+        <Check className="h-3 w-3" />
+        Approve
+      </button>
+      <button
+        data-testid={`reject-${item.matchId}`}
+        onClick={(e) => { e.stopPropagation(); onReject(item); }}
+        disabled={isPending}
+        title="Reject match (r)"
+        aria-label="Reject match"
+        className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+      <button
+        data-testid={`defer-${item.matchId}`}
+        onClick={(e) => { e.stopPropagation(); onDefer(item); }}
+        disabled={isPending}
+        title="Defer match (d)"
+        aria-label="Defer match"
+        className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
+      >
+        <Clock className="h-3.5 w-3.5" />
+      </button>
+    </div>
   );
 }
 
@@ -475,7 +551,7 @@ export default function ReviewQueuePage() {
         <div>
           <h1 className="text-base font-bold text-foreground tracking-tight">Review queue</h1>
           <p className="mt-1 text-xs text-muted-foreground">
-            Matches the system flagged for human judgment. Approve to confirm; reject to break the link.
+            Triage open matches the engine couldn't decide, and audit trusted and archived ones.
           </p>
         </div>
         <button
@@ -618,7 +694,7 @@ export default function ReviewQueuePage() {
                     data-focused={focused ? "true" : undefined}
                     onClick={() => setSelectedItem(item)}
                     onMouseEnter={() => setFocusedIndex(idx)}
-                    className={`border-t border-border transition-colors cursor-pointer ${
+                    className={`group border-t border-border transition-colors cursor-pointer ${
                       focused ? "bg-muted/40 ring-1 ring-inset ring-accent/40" : "hover:bg-muted/30"
                     }`}
                   >
@@ -682,32 +758,14 @@ export default function ReviewQueuePage() {
                       <ConfidenceChip score={item.score} />
                     </td>
                     <td className="px-3 py-2.5">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          data-testid={`approve-${item.matchId}`}
-                          onClick={(e) => { e.stopPropagation(); handleApprove(item); }}
-                          disabled={isPending}
-                          className="inline-flex items-center gap-1 rounded border border-success/30 px-2 py-1 text-2xs font-medium text-success hover:bg-success/10 transition-colors disabled:opacity-40"
-                        >
-                          <Check className="h-3 w-3" /> Approve
-                        </button>
-                        <button
-                          data-testid={`reject-${item.matchId}`}
-                          onClick={(e) => { e.stopPropagation(); handleReject(item); }}
-                          disabled={isPending}
-                          className="inline-flex items-center gap-1 rounded border border-destructive/30 px-2 py-1 text-2xs font-medium text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
-                        >
-                          <X className="h-3 w-3" /> Reject
-                        </button>
-                        <button
-                          data-testid={`defer-${item.matchId}`}
-                          onClick={(e) => { e.stopPropagation(); handleDefer(item); }}
-                          disabled={isPending}
-                          className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-2xs font-medium text-muted-foreground hover:bg-muted transition-colors disabled:opacity-40"
-                        >
-                          <Clock className="h-3 w-3" /> Defer
-                        </button>
-                      </div>
+                      <RowActions
+                        item={item}
+                        focused={focused}
+                        isPending={isPending}
+                        onApprove={handleApprove}
+                        onReject={handleReject}
+                        onDefer={handleDefer}
+                      />
                     </td>
                   </tr>
                 );
