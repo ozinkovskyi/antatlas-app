@@ -9,6 +9,7 @@ import {
   useApproveMatch,
   useRejectMatch,
   useDeferMatch,
+  useReviveMatch,
   useEditMatch,
   useMatchEvidence,
   type ReviewQueueItem,
@@ -371,6 +372,7 @@ export default function ReviewQueuePage() {
   const approve = useApproveMatch();
   const reject = useRejectMatch();
   const defer = useDeferMatch();
+  const revive = useReviveMatch();
   const { toast } = useToast();
 
   const items = data?.items ?? [];
@@ -516,7 +518,36 @@ export default function ReviewQueuePage() {
       defer.mutate(
         { matchId: item.matchId },
         {
-          onSuccess: () => toast({ title: "Deferred", description: item.docSource.title }),
+          onSuccess: () =>
+            toast({
+              title: "Deferred",
+              description: item.docSource.title,
+              // RA-2: Undo flips deferred → needs_review via reviveMatch. The
+              // server-side gate ensures this only succeeds while the match is
+              // still deferred — if the user already revived it elsewhere, the
+              // mutation 409s and onError surfaces the stale-undo toast.
+              action: (
+                <ToastAction
+                  altText="Undo defer"
+                  data-testid="toast-undo-defer"
+                  onClick={() =>
+                    revive.mutate(
+                      { matchId: item.matchId, reason: "undo defer" },
+                      {
+                        onError: (err: unknown) =>
+                          toast({
+                            title: "Undo failed",
+                            description: formatError(err, "Match is no longer deferred."),
+                            variant: "destructive",
+                          }),
+                      },
+                    )
+                  }
+                >
+                  <Undo2 className="h-3 w-3 mr-1 inline" /> Undo
+                </ToastAction>
+              ),
+            }),
           onError: (err: unknown) =>
             toast({
               title: "Defer failed",
@@ -528,7 +559,7 @@ export default function ReviewQueuePage() {
         },
       );
     },
-    [defer, toast],
+    [defer, revive, toast],
   );
 
   // Keyboard shortcuts. Disabled when a modal/drawer is open so typing into a

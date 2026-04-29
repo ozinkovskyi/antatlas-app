@@ -10,6 +10,7 @@ const mockApproveMutate = vi.fn();
 const mockRejectMutate = vi.fn();
 const mockDeferMutate = vi.fn();
 const mockEditMutate = vi.fn();
+const mockReviveMutate = vi.fn();
 
 vi.mock("../hooks/useMatchEvidence", () => ({
   useReviewQueue: (opts: unknown) => mockUseReviewQueue(opts),
@@ -19,6 +20,7 @@ vi.mock("../hooks/useMatchEvidence", () => ({
   useRejectMatch: () => ({ mutate: mockRejectMutate, isPending: false }),
   useDeferMatch: () => ({ mutate: mockDeferMutate, isPending: false }),
   useEditMatch: () => ({ mutate: mockEditMutate, isPending: false }),
+  useReviveMatch: () => ({ mutate: mockReviveMutate, isPending: false }),
 }));
 
 const mockToast = vi.fn();
@@ -493,6 +495,29 @@ describe("ReviewQueuePage", () => {
       fireEvent.click(getByTestId("toast-undo-approve"));
 
       expect(mockDeferMutate).toHaveBeenCalledWith({ matchId: "match-1" });
+    });
+
+    // RA-2: Defer is the most-likely-to-be-misclick action (single-key 'd'
+    // shortcut, no confirm dialog). Undo flips deferred → needs_review via
+    // reviveMatch so accidental defers aren't a one-way trip.
+    it("defer toast carries an Undo action that fires revive", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      renderPage();
+
+      fireEvent.click(screen.getByTestId("defer-match-1"));
+      const onSuccess = mockDeferMutate.mock.calls[0][1].onSuccess;
+      onSuccess();
+
+      const toastArgs = mockToast.mock.calls[0][0];
+      expect(toastArgs.title).toBe("Deferred");
+
+      const { getByTestId } = render(toastArgs.action);
+      fireEvent.click(getByTestId("toast-undo-defer"));
+
+      expect(mockReviveMutate).toHaveBeenCalledWith(
+        { matchId: "match-1", reason: "undo defer" },
+        expect.objectContaining({ onError: expect.any(Function) }),
+      );
     });
   });
 

@@ -10,16 +10,17 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { MatchStatus } from "@/data/types";
 import type { ReviewQueuePage, QueueSummary, QueueTab } from "./useMatchEvidence";
 
-export type ReviewAction = "approve" | "reject" | "defer";
+export type ReviewAction = "approve" | "reject" | "defer" | "revive";
 
 // Mutation → terminal status the row will land on if the server accepts.
 // Anchored to matchReview.ts: approveMatch → "confirmed", rejectMatch →
-// "rejected", deferMatch → "deferred". editMatch is intentionally excluded —
-// retargeting changes more than just status (target ids), so optimistic
-// rewrite is unsafe there.
+// "rejected", deferMatch → "deferred", reviveMatch → "needs_review". editMatch
+// is intentionally excluded — retargeting changes more than just status (target
+// ids), so optimistic rewrite is unsafe there.
 export function predictNextStatus(action: ReviewAction): MatchStatus {
   if (action === "approve") return "confirmed";
   if (action === "reject") return "rejected";
+  if (action === "revive") return "needs_review";
   return "deferred";
 }
 

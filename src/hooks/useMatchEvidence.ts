@@ -124,6 +124,11 @@ interface DeferInput {
   reason?: string;
 }
 
+interface ReviveInput {
+  matchId: string;
+  reason?: string;
+}
+
 interface EditInput {
   matchId: string;
   target: Pick<MatchTarget, "kind" | "id">;
@@ -178,6 +183,27 @@ export function useDeferMatch() {
     mutationFn: ({ matchId, reason }) =>
       api.post<MatchEvidence>(`/api/v1/matches/${matchId}/defer`, { reason }),
     onMutate: ({ matchId }) => optimisticPatchOnMutate(qc, matchId, "defer"),
+    onError: (_err, _vars, ctx) => {
+      if (ctx) rollbackOptimistic(qc, ctx);
+    },
+    onSettled: (_data, _err, { matchId }) => {
+      qc.invalidateQueries({ queryKey: ["match", "evidence", matchId] });
+      qc.invalidateQueries({ queryKey: ["matches", "queue"] });
+    },
+  });
+}
+
+// RA-2: revives a deferred match back into needs_review. Powers the Defer
+// toast Undo. Optimistic patch removes the row from any cached archive page
+// and updates the summary; onSettled invalidate refetches Open so the row
+// reappears in the action-required tab.
+export function useReviveMatch() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation<MatchEvidence, unknown, ReviveInput, OptimisticContext>({
+    mutationFn: ({ matchId, reason }) =>
+      api.post<MatchEvidence>(`/api/v1/matches/${matchId}/revive`, { reason }),
+    onMutate: ({ matchId }) => optimisticPatchOnMutate(qc, matchId, "revive"),
     onError: (_err, _vars, ctx) => {
       if (ctx) rollbackOptimistic(qc, ctx);
     },
