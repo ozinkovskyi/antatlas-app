@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 
 // Mock the match hooks so the page renders without a QueryClient or Auth provider.
@@ -760,6 +760,98 @@ describe("ReviewQueuePage", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([]));
       renderPage("/dashboard/review?status=archive");
       expect(screen.getByText(/No archived decisions yet/i)).toBeInTheDocument();
+    });
+  });
+
+  // Free-text search — URL-driven q param, server-side pushdown via the hook.
+  // Mirrors the Freshness toolbar UX (Search icon, Clear button, "/" hint kbd)
+  // but with debounced URL writes instead of TanStack Table client filtering.
+  describe("search (q param)", () => {
+    it("forwards ?q=foo from the URL into the hook", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?q=payments");
+
+      expect(mockUseReviewQueue).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "open", q: "payments" }),
+      );
+    });
+
+    it("seeds the input with the current q from the URL", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?q=auth");
+
+      const input = screen.getByTestId("review-search-input") as HTMLInputElement;
+      expect(input.value).toBe("auth");
+    });
+
+    it("debounces typing into a URL update and refetches with the trimmed q", () => {
+      vi.useFakeTimers();
+      try {
+        mockUseReviewQueue.mockReturnValue(pageOf([]));
+        renderPage();
+
+        const input = screen.getByTestId("review-search-input");
+        fireEvent.change(input, { target: { value: "  pay " } });
+
+        // No URL write before debounce expires.
+        expect(lastSearch).not.toContain("q=");
+
+        act(() => {
+          vi.advanceTimersByTime(300);
+        });
+
+        // URL gets the trimmed value; hook is called with q="pay".
+        expect(lastSearch).toContain("q=pay");
+        expect(mockUseReviewQueue).toHaveBeenLastCalledWith(
+          expect.objectContaining({ q: "pay", page: 1 }),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("Clear button empties the input and removes q from the URL", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?q=foo");
+
+      fireEvent.click(screen.getByTestId("review-search-clear"));
+
+      const input = screen.getByTestId("review-search-input") as HTMLInputElement;
+      expect(input.value).toBe("");
+      expect(lastSearch).not.toContain("q=");
+    });
+
+    it("/ keyboard shortcut focuses the search input", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      renderPage();
+
+      // Simulate the page-level "/" handler (fires only when target is not an
+      // INPUT/TEXTAREA — i.e., the user is on the table, not already typing).
+      fireEvent.keyDown(document.body, { key: "/" });
+
+      const input = screen.getByTestId("review-search-input");
+      expect(input).toHaveFocus();
+    });
+
+    it("preserves q when switching tabs", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?q=auth");
+
+      fireEvent.click(screen.getByText("Trusted"));
+
+      expect(lastSearch).toContain("status=trusted");
+      expect(lastSearch).toContain("q=auth");
+    });
+
+    it("renders the no-results empty state when q matches nothing", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?q=banana");
+
+      // The q-specific empty state takes precedence over inbox-zero / generic.
+      expect(screen.queryByTestId("inbox-zero")).not.toBeInTheDocument();
+      const empty = screen.getByTestId("search-no-results");
+      expect(empty).toHaveTextContent(/No matches for/i);
+      expect(empty).toHaveTextContent("banana");
     });
   });
 });

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Check, X, Clock, ExternalLink, ChevronLeft, ChevronRight, Loader2, Sparkles, Inbox, Keyboard, Undo2, Archive } from "lucide-react";
+import { Check, X, Clock, ExternalLink, ChevronLeft, ChevronRight, Loader2, Sparkles, Inbox, Keyboard, Undo2, Archive, Search, ListFilter } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { MatchStatus, MatchTarget, SignalType } from "@/data/types";
 import {
@@ -93,14 +93,15 @@ function activeTabFor(status: QueueTab): QueueTab {
   return status;
 }
 
+// Sub-filter chips drill into one underlying status. Clicking an inactive chip
+// selects it; clicking the active chip clears back to the parent virtual tab.
+// No "All" sentinel — the parent tab itself fills that role (mirrors Freshness).
 const TRUSTED_FILTERS: ReadonlyArray<{ value: QueueTab; label: string }> = [
-  { value: "trusted", label: "All" },
   { value: "auto_linked", label: "Auto-linked" },
   { value: "confirmed", label: "Confirmed" },
 ];
 
 const ARCHIVE_FILTERS: ReadonlyArray<{ value: QueueTab; label: string }> = [
-  { value: "archive", label: "All" },
   { value: "rejected", label: "Rejected" },
   { value: "deferred", label: "Deferred" },
 ];
@@ -243,13 +244,22 @@ export default function ReviewQueuePage() {
   // Junk values fall back to "open" rather than crashing the page.
   const [searchParams, setSearchParams] = useSearchParams();
   const status = parseStatusParam(searchParams.get("status"));
+  // q is also URL-driven so a search can be deep-linked / shared. It survives
+  // tab switches (cross-tab reuse) — see handleStatusChange.
+  const q = searchParams.get("q") ?? "";
   const [page, setPage] = useState(1);
   const [selectedItem, setSelectedItem] = useState<ReviewQueueItem | null>(null);
   const [rejectingItem, setRejectingItem] = useState<ReviewQueueItem | null>(null);
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
+  // searchInput is the live controlled value; q is the debounced version
+  // synced to the URL and used by the fetch. Keeps typing snappy without
+  // refetching on every keystroke.
+  const [searchInput, setSearchInput] = useState(q);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const { data, isLoading, isError, error } = useReviewQueue({ status, page, pageSize: PAGE_SIZE });
+  const { data, isLoading, isError, error } = useReviewQueue({ status, q, page, pageSize: PAGE_SIZE });
   const approve = useApproveMatch();
   const reject = useRejectMatch();
   const defer = useDeferMatch();
@@ -270,9 +280,45 @@ export default function ReviewQueuePage() {
     }
   }, [items.length, focusedIndex]);
 
+  // Sync local input when the URL q changes externally (back button, deep
+  // link). Local edits are debounced down into the URL by the next effect.
+  useEffect(() => {
+    setSearchInput(q);
+  }, [q]);
+
+  // Debounce the controlled input → URL. 300ms matches what users perceive as
+  // "instant" while keeping the server query rate sane on long words.
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === q) return;
+    const handle = setTimeout(() => {
+      const next = new URLSearchParams(searchParams);
+      if (trimmed) next.set("q", trimmed);
+      else next.delete("q");
+      setSearchParams(next, { replace: true });
+      setPage(1);
+      setFocusedIndex(0);
+    }, 300);
+    return () => clearTimeout(handle);
+  }, [searchInput, q, searchParams, setSearchParams]);
+
   const handleStatusChange = (next: QueueTab) => {
     if (next === status) return;
-    setSearchParams({ status: next });
+    // Preserve q across tab switches so a reviewer can sweep one search query
+    // through Open → Trusted → Archive without retyping.
+    const params = new URLSearchParams();
+    params.set("status", next);
+    if (q) params.set("q", q);
+    setSearchParams(params);
+    setPage(1);
+    setFocusedIndex(0);
+  };
+
+  const handleSearchClear = () => {
+    setSearchInput("");
+    const next = new URLSearchParams(searchParams);
+    next.delete("q");
+    setSearchParams(next, { replace: true });
     setPage(1);
     setFocusedIndex(0);
   };
@@ -371,7 +417,7 @@ export default function ReviewQueuePage() {
         const tag = e.target.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA") return;
       }
-      if (items.length === 0 && e.key !== "?") return;
+      if (items.length === 0 && e.key !== "?" && e.key !== "/") return;
       switch (e.key) {
         case "j":
         case "ArrowDown":
@@ -407,6 +453,10 @@ export default function ReviewQueuePage() {
           e.preventDefault();
           setHelpOpen(true);
           break;
+        case "/":
+          e.preventDefault();
+          searchInputRef.current?.focus();
+          break;
       }
     };
     document.addEventListener("keydown", handler);
@@ -440,65 +490,111 @@ export default function ReviewQueuePage() {
 
       <QueueTabBar tabs={tabs} onSelect={handleStatusChange} />
 
-      {activeTab === "trusted" && (
-        <SubFilter
-          testIdPrefix="trusted-filter"
-          containerTestId="trusted-subfilter"
-          chips={TRUSTED_FILTERS}
-          activeStatus={status}
-          onSelect={handleStatusChange}
-          tone="success"
-        />
-      )}
-
-      {activeTab === "archive" && (
-        <SubFilter
-          testIdPrefix="archive-filter"
-          containerTestId="archive-subfilter"
-          chips={ARCHIVE_FILTERS}
-          activeStatus={status}
-          onSelect={handleStatusChange}
-          tone="muted"
-        />
-      )}
-
-      {isLoading ? (
-        <div className="flex items-center justify-center py-16 text-xs text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin mr-2" /> Loading queue…
+      <div className="rounded-md border border-border bg-card overflow-hidden">
+        {/* Toolbar — Search lives inside the table card, mirroring FreshnessTable. */}
+        <div
+          data-testid="review-search-toolbar"
+          className="flex items-center gap-2 border-b border-border px-3 py-2"
+        >
+          <Search className="h-3.5 w-3.5 text-muted-foreground/50 shrink-0" />
+          <input
+            ref={searchInputRef}
+            data-testid="review-search-input"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
+            placeholder="Search docs, repos, specs, services…"
+            className="flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground/40 focus:outline-none min-w-[120px]"
+          />
+          {searchInput ? (
+            <button
+              type="button"
+              data-testid="review-search-clear"
+              onClick={handleSearchClear}
+              className="text-2xs text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Clear
+            </button>
+          ) : !searchFocused ? (
+            <kbd className="rounded border border-border bg-surface-subtle px-1.5 py-0.5 text-2xs font-mono text-muted-foreground/40 leading-none">
+              /
+            </kbd>
+          ) : null}
         </div>
-      ) : isError ? (
-        <div className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-xs text-destructive">
-          Failed to load queue: {formatError(error, "Something went wrong.")}
-        </div>
-      ) : items.length === 0 ? (
-        status === "open" ? (
-          <div
-            data-testid="inbox-zero"
-            className="rounded-md border border-success/30 bg-success/5 px-4 py-10 text-center"
-          >
-            <div className="mx-auto mb-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-success/10">
-              <Inbox className="h-4 w-4 text-success" />
+
+        {/* Filter bar — only on tabs that have sub-filters. Same shape as
+            FreshnessTable's filter row: bg-surface-subtle/30 strip, ListFilter
+            icon, accent-toned active chips. */}
+        {activeTab === "trusted" && (
+          <SubFilter
+            testIdPrefix="trusted-filter"
+            containerTestId="trusted-subfilter"
+            chips={TRUSTED_FILTERS}
+            parentTab="trusted"
+            activeStatus={status}
+            onSelect={handleStatusChange}
+          />
+        )}
+
+        {activeTab === "archive" && (
+          <SubFilter
+            testIdPrefix="archive-filter"
+            containerTestId="archive-subfilter"
+            chips={ARCHIVE_FILTERS}
+            parentTab="archive"
+            activeStatus={status}
+            onSelect={handleStatusChange}
+          />
+        )}
+
+        {isLoading ? (
+          <div className="flex items-center justify-center py-16 text-xs text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin mr-2" /> Loading queue…
+          </div>
+        ) : isError ? (
+          <div className="border-b border-destructive/30 bg-destructive/5 px-4 py-3 text-xs text-destructive">
+            Failed to load queue: {formatError(error, "Something went wrong.")}
+          </div>
+        ) : items.length === 0 ? (
+          q ? (
+            <div
+              data-testid="search-no-results"
+              className="px-4 py-8 text-center text-xs text-muted-foreground"
+            >
+              No matches for <span className="font-medium text-foreground">"{q}"</span>.{" "}
+              <button
+                type="button"
+                onClick={handleSearchClear}
+                className="ml-1 underline hover:text-foreground transition-colors"
+              >
+                Clear search
+              </button>
             </div>
-            <p className="text-xs font-semibold text-foreground">Inbox zero.</p>
-            <p className="mt-1 text-2xs text-muted-foreground">
-              The system has no matches awaiting your judgment.
-            </p>
-          </div>
-        ) : status === "trusted" ? (
-          <div className="rounded-md border border-border bg-surface-subtle px-4 py-8 text-center text-xs text-muted-foreground">
-            No trusted matches yet.
-          </div>
-        ) : status === "archive" ? (
-          <div className="rounded-md border border-border bg-surface-subtle px-4 py-8 text-center text-xs text-muted-foreground">
-            No archived decisions yet.
-          </div>
+          ) : status === "open" ? (
+            <div data-testid="inbox-zero" className="bg-success/5 px-4 py-10 text-center">
+              <div className="mx-auto mb-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-success/10">
+                <Inbox className="h-4 w-4 text-success" />
+              </div>
+              <p className="text-xs font-semibold text-foreground">Inbox zero.</p>
+              <p className="mt-1 text-2xs text-muted-foreground">
+                The system has no matches awaiting your judgment.
+              </p>
+            </div>
+          ) : status === "trusted" ? (
+            <div className="bg-surface-subtle px-4 py-8 text-center text-xs text-muted-foreground">
+              No trusted matches yet.
+            </div>
+          ) : status === "archive" ? (
+            <div className="bg-surface-subtle px-4 py-8 text-center text-xs text-muted-foreground">
+              No archived decisions yet.
+            </div>
+          ) : (
+            <div className="bg-surface-subtle px-4 py-8 text-center text-xs text-muted-foreground">
+              No matches with status <span className="font-medium text-foreground">{status}</span>.
+            </div>
+          )
         ) : (
-          <div className="rounded-md border border-border bg-surface-subtle px-4 py-8 text-center text-xs text-muted-foreground">
-            No matches with status <span className="font-medium text-foreground">{status}</span>.
-          </div>
-        )
-      ) : (
-        <div className="rounded-md border border-border bg-card overflow-hidden">
           <table className="w-full text-xs">
             <thead className="bg-surface-subtle text-2xs uppercase tracking-wide text-muted-foreground">
               <tr>
@@ -618,8 +714,8 @@ export default function ReviewQueuePage() {
               })}
             </tbody>
           </table>
-        </div>
-      )}
+        )}
+      </div>
 
       {total > 0 && (
         <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -666,44 +762,45 @@ export default function ReviewQueuePage() {
   );
 }
 
-// Sub-filter chip row that appears under Trusted / Archive. Each chip narrows
-// the URL to a single underlying MatchStatus while keeping the parent tab
-// active. Tone is chosen to match the parent tab's color signal.
+// Sub-filter chip row inside Trusted / Archive. Each chip narrows the URL to
+// a single underlying MatchStatus; clicking the active chip clears back to the
+// parent virtual tab. Visual language mirrors FreshnessTable's filter bar
+// (bg-surface-subtle/30 strip, ListFilter icon, accent-toned active chip).
 function SubFilter({
   testIdPrefix,
   containerTestId,
   chips,
+  parentTab,
   activeStatus,
   onSelect,
-  tone,
 }: {
   testIdPrefix: string;
   containerTestId: string;
   chips: ReadonlyArray<{ value: QueueTab; label: string }>;
+  parentTab: QueueTab;
   activeStatus: QueueTab;
   onSelect: (status: QueueTab) => void;
-  tone: "success" | "muted";
 }) {
-  const activeCls =
-    tone === "success"
-      ? "border-success/40 bg-success/10 text-success"
-      : "border-accent/40 bg-accent/10 text-accent";
   return (
-    <div data-testid={containerTestId} className="flex items-center gap-1.5 text-2xs">
-      <span className="text-muted-foreground">Filter</span>
+    <div
+      data-testid={containerTestId}
+      className="flex items-center gap-1.5 border-b border-border px-3 bg-surface-subtle/30 py-1.5"
+    >
+      <ListFilter className="h-3 w-3 text-muted-foreground/50 shrink-0 mr-0.5" />
       {chips.map((chip) => {
         const active = activeStatus === chip.value;
         return (
           <button
             key={chip.value}
             type="button"
-            onClick={() => onSelect(chip.value)}
+            // Toggle: clicking the active chip clears back to the parent tab.
+            onClick={() => onSelect(active ? parentTab : chip.value)}
             data-testid={`${testIdPrefix}-${chip.value}`}
             data-active={active ? "true" : undefined}
-            className={`rounded border px-2 py-0.5 transition-colors ${
+            className={`flex items-center gap-1 rounded-md px-2 py-1 text-2xs font-medium transition-all ${
               active
-                ? activeCls
-                : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                ? "bg-accent/10 text-accent border border-accent/20"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/50 border border-transparent"
             }`}
           >
             {chip.label}
@@ -890,6 +987,7 @@ function KeyboardHelpDialog({ open, onClose }: { open: boolean; onClose: () => v
             ["a", "Approve focused match"],
             ["r", "Reject focused match"],
             ["d", "Defer focused match"],
+            ["/", "Focus search"],
             ["Esc", "Close drawer / dialog"],
             ["?", "Open this help"],
           ].map(([key, desc]) => (

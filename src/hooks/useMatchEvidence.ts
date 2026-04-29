@@ -84,19 +84,21 @@ export function useQueueSummary() {
 // historically; reviewers treat each pair as a single list.
 export type QueueTab = MatchStatus | "open" | "trusted" | "archive";
 
-export function useReviewQueue(opts: { status?: QueueTab; page?: number; pageSize?: number } = {}) {
+export function useReviewQueue(opts: { status?: QueueTab; q?: string; page?: number; pageSize?: number } = {}) {
   const api = useApi();
   const status = opts.status ?? "open";
+  const q = opts.q?.trim() ?? "";
   const page = opts.page ?? 1;
   const pageSize = opts.pageSize ?? 50;
   return useQuery({
-    queryKey: ["matches", "queue", status, page, pageSize],
+    queryKey: ["matches", "queue", status, q, page, pageSize],
     queryFn: () => {
       const params = new URLSearchParams({
         status,
         page: String(page),
         pageSize: String(pageSize),
       });
+      if (q) params.set("q", q);
       return api.get<ReviewQueuePage>(`/api/v1/matches?${params}`);
     },
   });
