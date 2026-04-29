@@ -1179,7 +1179,7 @@ function KeyboardHelpDialog({ open, onClose }: { open: boolean; onClose: () => v
             ["j / ↓", "Move focus down"],
             ["k / ↑", "Move focus up"],
             ["Enter", "Open evidence drawer"],
-            ["a", "Approve focused match"],
+            ["a", "Approve / confirm focused match"],
             ["r", "Reject focused match"],
             ["d", "Defer focused match"],
             ["/", "Focus search"],
