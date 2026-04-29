@@ -78,10 +78,11 @@ export function useQueueSummary() {
 }
 
 // "open" is a virtual queue tab that the API resolves to needs_review + unmapped.
-// "open" aggregates needs_review + unmapped (action-required); "archive"
-// aggregates rejected + deferred (terminal audit history). The two were
-// separate tabs historically; reviewers triage them as one list each.
-export type QueueTab = MatchStatus | "open" | "archive";
+// "open" aggregates needs_review + unmapped (action-required); "trusted"
+// aggregates auto_linked + confirmed (read-only audit); "archive" aggregates
+// rejected + deferred (terminal audit history). All three were separate tabs
+// historically; reviewers treat each pair as a single list.
+export type QueueTab = MatchStatus | "open" | "trusted" | "archive";
 
 export function useReviewQueue(opts: { status?: QueueTab; page?: number; pageSize?: number } = {}) {
   const api = useApi();

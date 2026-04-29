@@ -28,16 +28,17 @@ import {
 } from "@/components/ui/dialog";
 
 // Tab order matches reviewer flow: action-required first, then trusted
-// (read-only audit), then archive (terminal history). `trusted: true` flags
-// Auto-linked + Confirmed — they pull counts from `summary.trusted`, not
-// `summary.buckets`, so the action-required total stays clean. `archived: true`
-// flags the muted Archive tab.
+// (read-only audit), then archive (terminal history). The `trusted` flag drives
+// success-toned styling and pulls counts from `summary.trusted` so they never
+// pollute the action-required total. `archived` drives muted styling.
 //
-// "open" aggregates needs_review + unmapped (same reviewer job, same
-// `actionRequired` total). "archive" aggregates rejected + deferred — both are
-// terminal in this codebase (deferred is HUMAN_LOCKED with no resurface path),
-// so they share an audit-only view. Engine-level distinctions are exposed
-// per-row via StatusBadge / ConfidenceChip, not via tab navigation.
+// Three virtual statuses each fold a pair of MatchStatus values into one tab:
+//   - "open"    = needs_review + unmapped   (same reviewer job)
+//   - "trusted" = auto_linked + confirmed   (engine-trust vs. human-trust is
+//                                            an audit detail, not a workspace)
+//   - "archive" = rejected + deferred       (deferred is HUMAN_LOCKED with no
+//                                            resurface path → both terminal)
+// Engine-level distinctions surface per-row via StatusBadge / ConfidenceChip.
 type TabDef = {
   status: QueueTab;
   label: string;
@@ -48,16 +49,25 @@ type TabDef = {
 
 const STATUS_TABS: ReadonlyArray<TabDef> = [
   { status: "open", label: "Open", count: (s) => s.actionRequired },
-  { status: "auto_linked", label: "Auto-linked", trusted: true, count: (s) => s.trusted.auto_linked },
-  { status: "confirmed", label: "Confirmed", trusted: true, count: (s) => s.trusted.confirmed },
-  { status: "archive", label: "Archive", archived: true, count: (s) => s.buckets.rejected + s.buckets.deferred },
+  {
+    status: "trusted",
+    label: "Trusted",
+    trusted: true,
+    count: (s) => s.trusted.auto_linked + s.trusted.confirmed,
+  },
+  {
+    status: "archive",
+    label: "Archive",
+    archived: true,
+    count: (s) => s.buckets.rejected + s.buckets.deferred,
+  },
 ];
 
-// All status values the URL may carry. Includes the two virtual tabs plus the
-// raw enum values used as Archive sub-filters (rejected/deferred) and as
-// trusted tab targets (auto_linked/confirmed).
+// All status values the URL may carry. Includes the three virtual tabs plus
+// the raw enum values used as sub-filter chips inside Trusted/Archive.
 const VALID_STATUS_PARAMS: ReadonlySet<QueueTab> = new Set<QueueTab>([
   "open",
+  "trusted",
   "auto_linked",
   "confirmed",
   "archive",
@@ -65,21 +75,29 @@ const VALID_STATUS_PARAMS: ReadonlySet<QueueTab> = new Set<QueueTab>([
   "deferred",
 ]);
 
-// Backwards-compat: NR-1 (and any saved bookmarks) deep-link to ?status=needs_review
-// or ?status=unmapped. Both now resolve to the unified "open" tab so old URLs
-// keep working without a 404 or empty-state regression.
+// Backwards-compat: legacy NR-1 deep links and saved bookmarks may carry
+// ?status=needs_review or ?status=unmapped. Both now resolve to the unified
+// "open" tab so old URLs keep working without a 404 or empty-state regression.
 function parseStatusParam(raw: string | null): QueueTab {
   if (raw === "needs_review" || raw === "unmapped") return "open";
   if (raw && VALID_STATUS_PARAMS.has(raw as QueueTab)) return raw as QueueTab;
   return "open";
 }
 
-// rejected/deferred URLs still work — they open the Archive tab with the
-// matching sub-filter chip pre-selected, so old bookmarks land somewhere sane.
+// auto_linked/confirmed URLs open Trusted with the matching chip selected;
+// rejected/deferred URLs do the same for Archive. Old bookmarks keep landing
+// on a sensible view instead of a missing tab.
 function activeTabFor(status: QueueTab): QueueTab {
+  if (status === "auto_linked" || status === "confirmed") return "trusted";
   if (status === "rejected" || status === "deferred") return "archive";
   return status;
 }
+
+const TRUSTED_FILTERS: ReadonlyArray<{ value: QueueTab; label: string }> = [
+  { value: "trusted", label: "All" },
+  { value: "auto_linked", label: "Auto-linked" },
+  { value: "confirmed", label: "Confirmed" },
+];
 
 const ARCHIVE_FILTERS: ReadonlyArray<{ value: QueueTab; label: string }> = [
   { value: "archive", label: "All" },
@@ -422,29 +440,26 @@ export default function ReviewQueuePage() {
 
       <QueueTabBar tabs={tabs} onSelect={handleStatusChange} />
 
+      {activeTab === "trusted" && (
+        <SubFilter
+          testIdPrefix="trusted-filter"
+          containerTestId="trusted-subfilter"
+          chips={TRUSTED_FILTERS}
+          activeStatus={status}
+          onSelect={handleStatusChange}
+          tone="success"
+        />
+      )}
+
       {activeTab === "archive" && (
-        <div data-testid="archive-subfilter" className="flex items-center gap-1.5 text-2xs">
-          <span className="text-muted-foreground">Filter</span>
-          {ARCHIVE_FILTERS.map((chip) => {
-            const active = status === chip.value;
-            return (
-              <button
-                key={chip.value}
-                type="button"
-                onClick={() => handleStatusChange(chip.value)}
-                data-testid={`archive-filter-${chip.value}`}
-                data-active={active ? "true" : undefined}
-                className={`rounded border px-2 py-0.5 transition-colors ${
-                  active
-                    ? "border-accent/40 bg-accent/10 text-accent"
-                    : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
-              >
-                {chip.label}
-              </button>
-            );
-          })}
-        </div>
+        <SubFilter
+          testIdPrefix="archive-filter"
+          containerTestId="archive-subfilter"
+          chips={ARCHIVE_FILTERS}
+          activeStatus={status}
+          onSelect={handleStatusChange}
+          tone="muted"
+        />
       )}
 
       {isLoading ? (
@@ -468,6 +483,10 @@ export default function ReviewQueuePage() {
             <p className="mt-1 text-2xs text-muted-foreground">
               The system has no matches awaiting your judgment.
             </p>
+          </div>
+        ) : status === "trusted" ? (
+          <div className="rounded-md border border-border bg-surface-subtle px-4 py-8 text-center text-xs text-muted-foreground">
+            No trusted matches yet.
           </div>
         ) : status === "archive" ? (
           <div className="rounded-md border border-border bg-surface-subtle px-4 py-8 text-center text-xs text-muted-foreground">
@@ -643,6 +662,54 @@ export default function ReviewQueuePage() {
           setRejectingItem(item);
         }}
       />
+    </div>
+  );
+}
+
+// Sub-filter chip row that appears under Trusted / Archive. Each chip narrows
+// the URL to a single underlying MatchStatus while keeping the parent tab
+// active. Tone is chosen to match the parent tab's color signal.
+function SubFilter({
+  testIdPrefix,
+  containerTestId,
+  chips,
+  activeStatus,
+  onSelect,
+  tone,
+}: {
+  testIdPrefix: string;
+  containerTestId: string;
+  chips: ReadonlyArray<{ value: QueueTab; label: string }>;
+  activeStatus: QueueTab;
+  onSelect: (status: QueueTab) => void;
+  tone: "success" | "muted";
+}) {
+  const activeCls =
+    tone === "success"
+      ? "border-success/40 bg-success/10 text-success"
+      : "border-accent/40 bg-accent/10 text-accent";
+  return (
+    <div data-testid={containerTestId} className="flex items-center gap-1.5 text-2xs">
+      <span className="text-muted-foreground">Filter</span>
+      {chips.map((chip) => {
+        const active = activeStatus === chip.value;
+        return (
+          <button
+            key={chip.value}
+            type="button"
+            onClick={() => onSelect(chip.value)}
+            data-testid={`${testIdPrefix}-${chip.value}`}
+            data-active={active ? "true" : undefined}
+            className={`rounded border px-2 py-0.5 transition-colors ${
+              active
+                ? activeCls
+                : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+          >
+            {chip.label}
+          </button>
+        );
+      })}
     </div>
   );
 }

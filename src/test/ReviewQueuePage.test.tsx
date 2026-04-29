@@ -215,10 +215,10 @@ describe("ReviewQueuePage", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([]));
 
     renderPage();
-    fireEvent.click(screen.getByText("Confirmed"));
+    fireEvent.click(screen.getByText("Trusted"));
 
     expect(mockUseReviewQueue).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "confirmed", page: 1, pageSize: 50 }),
+      expect.objectContaining({ status: "trusted", page: 1, pageSize: 50 }),
     );
   });
 
@@ -234,8 +234,9 @@ describe("ReviewQueuePage", () => {
   it("renders the generic empty state when a non-default tab is empty", () => {
     mockUseReviewQueue.mockReturnValue(pageOf([]));
 
-    renderPage();
-    fireEvent.click(screen.getByText("Confirmed"));
+    // Land on a single MatchStatus directly (no top-level tab labelled
+    // "Confirmed" exists anymore — Trusted/Archive own those statuses now).
+    renderPage("/dashboard/review?status=confirmed");
 
     expect(screen.queryByTestId("inbox-zero")).not.toBeInTheDocument();
     expect(screen.getByText(/No matches with status/)).toBeInTheDocument();
@@ -337,13 +338,13 @@ describe("ReviewQueuePage", () => {
       renderPage();
       // Open tab aggregates needs_review + unmapped via summary.actionRequired.
       expect(screen.getByTestId("tab-count-open")).toHaveTextContent("17");
-      // Archive tab aggregates rejected + deferred — both are terminal in this
+      // Trusted tab aggregates auto_linked + confirmed (engine-trust + human-trust).
+      // Reads from summary.trusted, not buckets, so the action-required total
+      // stays clean.
+      expect(screen.getByTestId("tab-count-trusted")).toHaveTextContent("12");
+      // Archive tab aggregates rejected + deferred — both terminal in this
       // codebase, so they share one audit-history surface.
       expect(screen.getByTestId("tab-count-archive")).toHaveTextContent("7");
-      // Trusted tabs read from summary.trusted, not summary.buckets — keeping
-      // them out of the action-required total.
-      expect(screen.getByTestId("tab-count-auto_linked")).toHaveTextContent("8");
-      expect(screen.getByTestId("tab-count-confirmed")).toHaveTextContent("4");
     });
   });
 
@@ -610,9 +611,11 @@ describe("ReviewQueuePage", () => {
   // NR-2: URL drives the active tab so the Freshness "needs review" badge can
   // deep-link to a specific bucket and browser back/forward replays naturally.
   describe("URL-driven status tab", () => {
-    it("opens directly on the bucket named in ?status=", () => {
+    it("opens directly on the bucket named in ?status= (raw enum value)", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([]));
       renderPage("/dashboard/review?status=confirmed");
+      // API still receives the raw status — the chip narrows the view, the
+      // active tab (Trusted) is derived.
       expect(mockUseReviewQueue).toHaveBeenCalledWith(
         expect.objectContaining({ status: "confirmed", page: 1, pageSize: 50 }),
       );
@@ -647,8 +650,62 @@ describe("ReviewQueuePage", () => {
     it("clicking a tab updates the URL search param", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([]));
       renderPage();
-      fireEvent.click(screen.getByText("Confirmed"));
-      expect(lastSearch).toBe("?status=confirmed");
+      fireEvent.click(screen.getByText("Trusted"));
+      expect(lastSearch).toBe("?status=trusted");
+    });
+  });
+
+  // H1: Auto-linked + Confirmed collapsed into a single Trusted tab. Both
+  // are FRESHNESS_ELIGIBLE — engine-trust vs. human-trust is provenance, not
+  // workspace, so they share one read-only audit surface with an inner
+  // sub-filter for the rare case someone wants to see only one or the other.
+  describe("Trusted tab", () => {
+    it("clicking Trusted sets ?status=trusted and queries the aggregated bucket", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage();
+      fireEvent.click(screen.getByText("Trusted"));
+      expect(lastSearch).toBe("?status=trusted");
+      expect(mockUseReviewQueue).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: "trusted", page: 1, pageSize: 50 }),
+      );
+    });
+
+    it("legacy ?status=auto_linked opens Trusted tab with Auto-linked sub-filter active", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=auto_linked");
+      expect(mockUseReviewQueue).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "auto_linked", page: 1, pageSize: 50 }),
+      );
+      expect(screen.getByTestId("trusted-subfilter")).toBeInTheDocument();
+      expect(screen.getByTestId("trusted-filter-auto_linked")).toHaveAttribute("data-active", "true");
+    });
+
+    it("legacy ?status=confirmed opens Trusted tab with Confirmed sub-filter active", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=confirmed");
+      expect(mockUseReviewQueue).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "confirmed", page: 1, pageSize: 50 }),
+      );
+      expect(screen.getByTestId("trusted-filter-confirmed")).toHaveAttribute("data-active", "true");
+    });
+
+    it("clicking the Auto-linked sub-filter narrows the URL to ?status=auto_linked", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=trusted");
+      fireEvent.click(screen.getByTestId("trusted-filter-auto_linked"));
+      expect(lastSearch).toBe("?status=auto_linked");
+    });
+
+    it("Trusted sub-filter is hidden on non-trusted tabs", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage();
+      expect(screen.queryByTestId("trusted-subfilter")).not.toBeInTheDocument();
+    });
+
+    it("renders 'No trusted matches yet.' when the bucket is empty", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=trusted");
+      expect(screen.getByText(/No trusted matches yet/i)).toBeInTheDocument();
     });
   });
 
