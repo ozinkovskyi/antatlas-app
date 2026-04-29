@@ -855,6 +855,69 @@ describe("ReviewQueuePage", () => {
     });
   });
 
+  // RA-3: per-row pending state. A single in-flight mutation must NOT lock the
+  // entire visible page — only the row whose request is on the wire disables
+  // and shows a spinner. Mock mutate captures the options without invoking any
+  // callback, so the pending flag stays set until we drive `onSettled` ourselves
+  // — exactly the shape of a slow network round-trip.
+  describe("per-row pending", () => {
+    const second = {
+      ...baseItem,
+      matchId: "match-2",
+      docSource: { ...baseItem.docSource, id: "ds-2", title: "Auth API Reference" },
+    };
+
+    it("only the row whose mutation is in flight is disabled; other rows stay clickable", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem, second]));
+      renderPage();
+
+      fireEvent.click(screen.getByTestId("approve-match-1"));
+
+      // Row 1: disabled + spinner replaces the check icon.
+      expect(screen.getByTestId("approve-match-1")).toBeDisabled();
+      expect(screen.getByTestId("reject-match-1")).toBeDisabled();
+      expect(screen.getByTestId("defer-match-1")).toBeDisabled();
+      expect(screen.getByTestId("approve-pending-match-1")).toBeInTheDocument();
+
+      // Row 2: still actionable — reviewer can keep triaging.
+      expect(screen.getByTestId("approve-match-2")).not.toBeDisabled();
+      expect(screen.getByTestId("reject-match-2")).not.toBeDisabled();
+      expect(screen.getByTestId("defer-match-2")).not.toBeDisabled();
+      expect(screen.queryByTestId("approve-pending-match-2")).not.toBeInTheDocument();
+    });
+
+    it("resolving the mutation re-enables the row's buttons", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      renderPage();
+
+      fireEvent.click(screen.getByTestId("approve-match-1"));
+      expect(screen.getByTestId("approve-match-1")).toBeDisabled();
+
+      // Drive the React Query callback the real mutation would fire on settle.
+      const onSettled = mockApproveMutate.mock.calls[0][1].onSettled;
+      act(() => {
+        onSettled();
+      });
+
+      expect(screen.getByTestId("approve-match-1")).not.toBeDisabled();
+      expect(screen.queryByTestId("approve-pending-match-1")).not.toBeInTheDocument();
+    });
+
+    it("'a' shortcut on a focused row already in flight does not double-dispatch", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      renderPage();
+
+      // First approve via click locks the row's buttons.
+      fireEvent.click(screen.getByTestId("approve-match-1"));
+      expect(mockApproveMutate).toHaveBeenCalledTimes(1);
+
+      // Pressing 'a' again on the same focused-and-pending row is a no-op —
+      // panicked double-tap should not send a second request.
+      fireEvent.keyDown(document, { key: "a" });
+      expect(mockApproveMutate).toHaveBeenCalledTimes(1);
+    });
+  });
+
   // RA-1: Non-actionable rows (unmapped / confirmed / rejected / deferred)
   // render `—` instead of buttons. Without a tooltip, reviewers see a row with
   // no controls and assume the page is broken. Each non-actionable status now

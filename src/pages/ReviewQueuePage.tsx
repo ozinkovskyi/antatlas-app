@@ -268,17 +268,22 @@ function ConfidenceChip({ score }: { score: number | null }) {
 // fully visible when you're acting on a row. Returns null on non-actionable
 // statuses (confirmed/rejected/deferred/unmapped) — the API would reject the
 // call anyway, so showing dead buttons is just noise.
+//
+// `pending` is per-row (RA-3): only the row whose mutation is in flight
+// disables and shows a spinner. Other rows stay clickable so the reviewer
+// can keep triaging while one request is on the wire. Single-slot — only
+// one mutation in flight at a time, matching the reviewer's mental model.
 function RowActions({
   item,
   focused,
-  isPending,
+  pending,
   onApprove,
   onReject,
   onDefer,
 }: {
   item: ReviewQueueItem;
   focused: boolean;
-  isPending: boolean;
+  pending: boolean;
   onApprove: (item: ReviewQueueItem) => void;
   onReject: (item: ReviewQueueItem) => void;
   onDefer: (item: ReviewQueueItem) => void;
@@ -303,17 +308,21 @@ function RowActions({
       <button
         data-testid={`approve-${item.matchId}`}
         onClick={(e) => { e.stopPropagation(); onApprove(item); }}
-        disabled={isPending}
+        disabled={pending}
         title="Approve match (a)"
         className="inline-flex items-center gap-1 rounded-md bg-success/10 px-2.5 py-1 text-2xs font-semibold text-success hover:bg-success/20 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/40"
       >
-        <Check className="h-3 w-3" />
+        {pending ? (
+          <Loader2 data-testid={`approve-pending-${item.matchId}`} className="h-3 w-3 animate-spin" />
+        ) : (
+          <Check className="h-3 w-3" />
+        )}
         Approve
       </button>
       <button
         data-testid={`reject-${item.matchId}`}
         onClick={(e) => { e.stopPropagation(); onReject(item); }}
-        disabled={isPending}
+        disabled={pending}
         title="Reject match (r)"
         aria-label="Reject match"
         className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
@@ -323,7 +332,7 @@ function RowActions({
       <button
         data-testid={`defer-${item.matchId}`}
         onClick={(e) => { e.stopPropagation(); onDefer(item); }}
-        disabled={isPending}
+        disabled={pending}
         title="Defer match (d)"
         aria-label="Defer match"
         className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
@@ -367,7 +376,14 @@ export default function ReviewQueuePage() {
   const showingFrom = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const showingTo = Math.min(page * PAGE_SIZE, total);
 
-  const isPending = approve.isPending || reject.isPending || defer.isPending;
+  // RA-3: per-row pending state. Holds the matchId of the row whose mutation
+  // is currently in flight, or null when idle. Single-slot — only one decision
+  // can be in flight at a time, matching the reviewer's mental model. Other
+  // rows stay clickable; only the row being acted on disables and shows a
+  // spinner. Functional updates in onSettled guard against the late-callback
+  // case where mutation A settles after the user kicked off mutation B on a
+  // different row.
+  const [pendingMatchId, setPendingMatchId] = useState<string | null>(null);
 
   // Clamp focused index when items shrink (e.g., after approve removes the row).
   useEffect(() => {
@@ -421,6 +437,7 @@ export default function ReviewQueuePage() {
 
   const handleApprove = useCallback(
     (item: ReviewQueueItem) => {
+      setPendingMatchId(item.matchId);
       approve.mutate(
         { matchId: item.matchId },
         {
@@ -444,6 +461,8 @@ export default function ReviewQueuePage() {
               description: formatError(err, "Something went wrong while approving."),
               variant: "destructive",
             }),
+          onSettled: () =>
+            setPendingMatchId((prev) => (prev === item.matchId ? null : prev)),
         },
       );
     },
@@ -456,6 +475,7 @@ export default function ReviewQueuePage() {
 
   const submitReject = useCallback(
     (item: ReviewQueueItem, reason: string) => {
+      setPendingMatchId(item.matchId);
       reject.mutate(
         { matchId: item.matchId, reason },
         {
@@ -479,6 +499,8 @@ export default function ReviewQueuePage() {
               description: formatError(err, "Something went wrong while rejecting."),
               variant: "destructive",
             }),
+          onSettled: () =>
+            setPendingMatchId((prev) => (prev === item.matchId ? null : prev)),
         },
       );
     },
@@ -487,6 +509,7 @@ export default function ReviewQueuePage() {
 
   const handleDefer = useCallback(
     (item: ReviewQueueItem) => {
+      setPendingMatchId(item.matchId);
       defer.mutate(
         { matchId: item.matchId },
         {
@@ -497,6 +520,8 @@ export default function ReviewQueuePage() {
               description: formatError(err, "Something went wrong while deferring."),
               variant: "destructive",
             }),
+          onSettled: () =>
+            setPendingMatchId((prev) => (prev === item.matchId ? null : prev)),
         },
       );
     },
@@ -532,17 +557,29 @@ export default function ReviewQueuePage() {
         }
         case "a": {
           const item = items[focusedIndex];
-          if (item) { e.preventDefault(); handleApprove(item); }
+          // Skip if this row already has a mutation in flight (RA-3) — both
+          // the buttons and the shortcut must agree on "one decision per row
+          // at a time" so a panicked double-tap doesn't send two requests.
+          if (item && pendingMatchId !== item.matchId) {
+            e.preventDefault();
+            handleApprove(item);
+          }
           break;
         }
         case "r": {
           const item = items[focusedIndex];
-          if (item) { e.preventDefault(); handleReject(item); }
+          if (item && pendingMatchId !== item.matchId) {
+            e.preventDefault();
+            handleReject(item);
+          }
           break;
         }
         case "d": {
           const item = items[focusedIndex];
-          if (item) { e.preventDefault(); handleDefer(item); }
+          if (item && pendingMatchId !== item.matchId) {
+            e.preventDefault();
+            handleDefer(item);
+          }
           break;
         }
         case "?":
@@ -557,7 +594,7 @@ export default function ReviewQueuePage() {
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [items, focusedIndex, selectedItem, rejectingItem, helpOpen, handleApprove, handleReject, handleDefer]);
+  }, [items, focusedIndex, selectedItem, rejectingItem, helpOpen, pendingMatchId, handleApprove, handleReject, handleDefer]);
 
   const activeTab = activeTabFor(status);
   const tabs = useMemo(
@@ -781,7 +818,7 @@ export default function ReviewQueuePage() {
                       <RowActions
                         item={item}
                         focused={focused}
-                        isPending={isPending}
+                        pending={pendingMatchId === item.matchId}
                         onApprove={handleApprove}
                         onReject={handleReject}
                         onDefer={handleDefer}
