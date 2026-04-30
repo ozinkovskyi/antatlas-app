@@ -30,6 +30,10 @@ export interface FreshnessItem {
   // Backend MatchStatus is the source of truth for review state — see lib/reviewState.ts.
   // Null when the page has no DocCodeMatch row yet (newly ingested, not linked).
   matchStatus?: MatchStatus | null;
+  // One-line "why" string from DocFreshnessState — already shown in the side
+  // panel via MatchEvidence.freshness.reason; surfaced inline on the row so
+  // triagers can scan reasons without opening 50 panels.
+  reason?: string | null;
 }
 
 export type OnboardingStep = 1 | 2 | 3;

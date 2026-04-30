@@ -466,11 +466,34 @@ export default function FreshnessTable({
       }),
       columnHelper.accessor("pageTitle", {
         header: "Page",
-        cell: (info) => (
-          <span className="font-medium text-foreground truncate block max-w-[280px]" title={info.getValue()}>
-            {info.getValue()}
-          </span>
-        ),
+        cell: (info) => {
+          const row = info.row.original;
+          // Suppress on fresh rows — the chip already says "fresh", so the
+          // accompanying API reason ("Fresh — within window") is just noise.
+          const showReason = !!row.reason && row.status !== "green";
+          const display =
+            row.reason && row.reason.length > 80
+              ? `${row.reason.slice(0, 79)}…`
+              : row.reason;
+          return (
+            <div className="min-w-0">
+              <span
+                className="font-medium text-foreground truncate block max-w-[280px]"
+                title={info.getValue()}
+              >
+                {info.getValue()}
+              </span>
+              {showReason && (
+                <span
+                  className="text-xs text-muted-foreground truncate block max-w-[280px]"
+                  title={row.reason!}
+                >
+                  {display}
+                </span>
+              )}
+            </div>
+          );
+        },
         size: 280,
       }),
       columnHelper.accessor("space", {

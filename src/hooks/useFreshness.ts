@@ -40,6 +40,7 @@ export interface ApiFreshnessItem {
   }>;
   ownerTeams: string[];
   codeownersStatus?: "covered" | "no_match" | "no_codeowners_file";
+  reason: string | null;
 }
 
 export interface UndocumentedService {
@@ -98,6 +99,7 @@ export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
     isAiGenerated: item.isAiGenerated,
     matchId: item.matchId ?? null,
     matchStatus: item.matchStatus ?? null,
+    reason: item.reason ?? null,
   };
 }
 
