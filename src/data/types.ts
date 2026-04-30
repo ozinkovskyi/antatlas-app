@@ -21,6 +21,9 @@ export interface FreshnessItem {
   // Owning teams for the matched code, sourced from CODEOWNERS via the API.
   // Empty/absent when the API has no ownership signal — render `—` rather than guess.
   ownerTeams?: string[];
+  // Distinguishes "no CODEOWNERS file in repo" from "file exists but covers no
+  // linked path" so the Owner column can render the right zero-state.
+  codeownersStatus?: "covered" | "no_match" | "no_codeowners_file";
   serviceNodeId?: string;
   isAiGenerated?: boolean;
   matchId?: string | null;

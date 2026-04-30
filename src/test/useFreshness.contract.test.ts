@@ -118,6 +118,13 @@ describe("useFreshness contract: toFreshnessItem", () => {
     expect(ui.ownerTeams).toEqual(["@acme/platform", "@acme/auth"]);
   });
 
+  it("propagates codeownersStatus through the mapping", () => {
+    expect(toFreshnessItem(baseApiItem).codeownersStatus).toBeUndefined();
+    expect(toFreshnessItem({ ...baseApiItem, codeownersStatus: "covered" }).codeownersStatus).toBe("covered");
+    expect(toFreshnessItem({ ...baseApiItem, codeownersStatus: "no_match" }).codeownersStatus).toBe("no_match");
+    expect(toFreshnessItem({ ...baseApiItem, codeownersStatus: "no_codeowners_file" }).codeownersStatus).toBe("no_codeowners_file");
+  });
+
   it("falls back to staleDays=0 and empty timestamps when nullable fields are absent", () => {
     const ui = toFreshnessItem({
       ...baseApiItem,

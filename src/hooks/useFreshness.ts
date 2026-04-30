@@ -31,6 +31,7 @@ export interface ApiFreshnessItem {
     repoName: string;
   }>;
   ownerTeams: string[];
+  codeownersStatus?: "covered" | "no_match" | "no_codeowners_file";
 }
 
 export interface UndocumentedService {
@@ -85,6 +86,7 @@ export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
       url: "",
     })),
     ownerTeams: item.ownerTeams ?? [],
+    codeownersStatus: item.codeownersStatus,
     isAiGenerated: item.isAiGenerated,
     matchId: item.matchId ?? null,
     matchStatus: item.matchStatus ?? null,

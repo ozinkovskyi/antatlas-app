@@ -480,13 +480,32 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
         },
         cell: (info) => {
           const teams = [...(info.row.original.ownerTeams ?? [])].sort((x, y) => x.localeCompare(y));
-          if (teams.length === 0) {
-            return <span className="text-xs text-muted-foreground">—</span>;
+          const status = info.row.original.codeownersStatus;
+          if (teams.length > 0) {
+            const text = teams.join(", ");
+            return (
+              <span className="text-xs text-text-secondary truncate block max-w-[200px]" title={text}>
+                {text}
+              </span>
+            );
           }
-          const text = teams.join(", ");
+          if (status === "no_match") {
+            return (
+              <span
+                className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+                title="CODEOWNERS exists but covers no linked code path for this doc"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/30" aria-hidden="true" />
+                No owner match
+              </span>
+            );
+          }
           return (
-            <span className="text-xs text-text-secondary truncate block max-w-[200px]" title={text}>
-              {text}
+            <span
+              className="text-xs text-muted-foreground"
+              title="No CODEOWNERS file in this repo"
+            >
+              —
             </span>
           );
         },
