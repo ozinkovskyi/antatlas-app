@@ -8,7 +8,7 @@ import DetailPanel from "@/components/dashboard/DetailPanel";
 import type { FreshnessItem } from "@/data/types";
 import { useReviewState, deriveReviewState, type ReviewState } from "@/lib/reviewState";
 import { useFreshnessPages, useFreshnessSummary, useUndocumentedServices, useRefreshFreshness, useConfluenceLastSync } from "@/hooks/useFreshness";
-import type { UndocumentedService } from "@/hooks/useFreshness";
+import type { UndocumentedService, RefreshFreshnessResponse } from "@/hooks/useFreshness";
 import { useApproveMatch, useRejectMatch, useDeferMatch, useQueueSummary } from "@/hooks/useMatchEvidence";
 import { useConfluenceSpaces, useGenerateDocs, useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
@@ -453,10 +453,17 @@ export default function FreshnessPage() {
                     baselineFinishedAt: confluenceStatus?.syncFinishedAt ?? null,
                   });
                   refreshFreshness.mutate(undefined, {
-                    onSuccess: (data: unknown) => {
-                      const r = data as { status?: string; startedAt?: string } | undefined;
-                      if (r?.status === "already_running") {
-                        toast({ title: "Already refreshing", description: "A sync is already in progress." });
+                    onSuccess: (data: RefreshFreshnessResponse) => {
+                      if (data.status === "already_running") {
+                        // Drop the optimistic flag — there is no NEW run to wait on; the
+                        // existing in-flight run is what the polling will already reflect.
+                        setOptimistic(null);
+                        const startedMs = data.startedAt ? Date.now() - new Date(data.startedAt).getTime() : null;
+                        const elapsed = startedMs && startedMs > 0 ? ` (started ${formatElapsed(startedMs)} ago)` : "";
+                        toast({
+                          title: "Refresh already in progress",
+                          description: `A sync is already running${elapsed}.`,
+                        });
                       } else {
                         toast({ title: "Refreshing…", description: "Syncing Confluence. Scores will update automatically." });
                       }

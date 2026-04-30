@@ -199,14 +199,24 @@ export function useUndocumentedServices() {
   });
 }
 
+export type SyncStage = "idle" | "ingesting" | "linking" | "computing" | "done";
+
+// Mirrors `routes/freshness.ts` POST /api/v1/freshness/refresh response shape.
+// `refresh_started` (202): we successfully claimed the queue and enqueued.
+// `already_running` (200): another process holds the claim — startedAt/stage
+// describe that in-flight run so the UI can tell the user *when* it started.
+export interface RefreshFreshnessResponse {
+  status: "refresh_started" | "already_running";
+  startedAt?: string | null;
+  stage?: SyncStage | null;
+}
+
 export function useRefreshFreshness() {
   const api = useApi();
   return useMutation({
-    mutationFn: () => api.post<{ status: string }>("/api/v1/freshness/refresh", {}),
+    mutationFn: () => api.post<RefreshFreshnessResponse>("/api/v1/freshness/refresh", {}),
   });
 }
-
-export type SyncStage = "idle" | "ingesting" | "linking" | "computing" | "done";
 
 export interface ConfluenceStatus {
   connected: boolean;
@@ -225,6 +235,17 @@ export function useConfluenceLastSync(polling: boolean, intervalMs: number = 300
     queryFn: () => api.get<ConfluenceStatus>("/api/v1/confluence/status"),
     refetchInterval: polling ? intervalMs : false,
   });
+}
+
+const ACTIVE_SYNC_STAGES: ReadonlySet<SyncStage> = new Set(["ingesting", "linking", "computing"]);
+
+// Derived flag: true while the backend reports an active sync stage. Pages
+// that have their own optimistic-click state should OR this with that state;
+// pages that just need "is something running right now?" can use this alone.
+export function useFreshnessIsRefreshing(intervalMs: number = 5000): boolean {
+  const { data } = useConfluenceLastSync(true, intervalMs);
+  const stage = data?.syncStage;
+  return !!stage && ACTIVE_SYNC_STAGES.has(stage);
 }
 
 export const isMockFreshness = USE_MOCK;
