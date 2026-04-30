@@ -364,6 +364,9 @@ export default function FreshnessTable({
     return map;
   }, [data, reviewState]);
 
+  // TODO(sprint-2-server-filter): filter/sort run over loaded pages only —
+  // large datasets need server-side filter/sort so a match on page 47 doesn't
+  // wait for the user to scroll there.
   const filteredData = useMemo(() => {
     let result = data;
     if (selectedSpaces.size > 0) result = result.filter((d) => selectedSpaces.has(d.space));
@@ -632,6 +635,10 @@ export default function FreshnessTable({
   // reads window scrollY/innerHeight and offsets virtual items by `scrollMargin`
   // (the table's offset from page top). Without scrollMargin, the first row
   // would render at y=0 and overlap the page header during scroll.
+  // estimateSize is the *initial* guess; real heights are measured via
+  // virtualizer.measureElement on each rendered row, so the layout adapts
+  // automatically as rows grow taller (e.g. when Story 1.5 adds an inline
+  // "reason" subtitle under the page title).
   const virtualizer = useWindowVirtualizer({
     count: rows.length,
     estimateSize: () => 36,
@@ -936,6 +943,7 @@ export default function FreshnessTable({
                     <tr
                       key={row.id}
                       data-index={virtualRow.index}
+                      ref={virtualizer.measureElement}
                       onClick={() => { setFocusedRowIndex(virtualRow.index); onRowClick(row.original); }}
                       className={`group/row border-b border-border last:border-0 cursor-pointer transition-all duration-150 relative focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset${isResolved ? " opacity-50" : ""}${isFocused ? " bg-accent/5 ring-1 ring-inset ring-accent/25" : " hover:bg-muted/50"}`}
                       tabIndex={0}
@@ -962,6 +970,15 @@ export default function FreshnessTable({
           Sits outside the table so virtualization doesn't unmount it; sits
           inside the surface-card so it scrolls with the list. */}
       <div ref={sentinelRef} aria-hidden="true" data-testid="freshness-sentinel" />
+      {isFetchingNextPage && (
+        <div
+          className="px-3 py-2 text-2xs text-muted-foreground"
+          aria-live="polite"
+          data-testid="freshness-loading-more"
+        >
+          Loading more…
+        </div>
+      )}
     </div>
   );
 }
