@@ -44,6 +44,10 @@ export interface ReviewQueueItem {
   target: MatchTarget | null;
   signalCount: number;
   topSignalType: SignalType | null;
+  // Most recent MatchDecisionLog.reason for this match, or null when there is
+  // no log yet. Surfaced inline on Archive rows so reviewers can scan why a
+  // match was rejected/deferred without opening the drawer (P3).
+  lastDecisionReason: string | null;
 }
 
 export interface ReviewQueuePage {
@@ -54,23 +58,28 @@ export interface ReviewQueuePage {
   hasMore: boolean;
 }
 
-// Canonical bucket totals — single source of truth for the Freshness "Needs review"
-// badge and the Review Queue tab counts. Backend route is the only place that
-// decides what "action required" means; the UI never re-derives this number.
-// See packages/api/src/routes/matches.ts and packages/shared/.../queueBuckets.ts.
+// Canonical queue counts — single source of truth for the Freshness "Needs review"
+// badge and the Review Queue tab counts. Backend pre-aggregates per-tab totals;
+// the UI never re-derives them. See packages/api/src/routes/matches.ts and
+// packages/shared/.../queueBuckets.ts.
+//
+// `buckets` carries raw per-status counts (used by sub-chips and queueOptimistic
+// when predicting a row transition). `tabs` carries the three pre-aggregated
+// virtual-tab totals reviewers see in the header — one shape per tab so
+// STATUS_TABS reads them uniformly (no FE math, no per-tab indirection).
 export interface QueueSummary {
-  actionRequired: number;
   buckets: {
     needs_review: number;
+    auto_linked: number;
     unmapped: number;
+    confirmed: number;
     rejected: number;
     deferred: number;
   };
-  // Trusted statuses are read-only tabs in the queue UI — kept separate so
-  // they never leak into the action-required total.
-  trusted: {
-    auto_linked: number;
-    confirmed: number;
+  tabs: {
+    open: number;     // needs_review + auto_linked + unmapped
+    trusted: number;  // confirmed
+    archive: number;  // rejected + deferred
   };
 }
 
@@ -82,11 +91,12 @@ export function useQueueSummary() {
   });
 }
 
-// "open" is a virtual queue tab that the API resolves to needs_review + unmapped.
-// "open" aggregates needs_review + unmapped (action-required); "trusted"
-// aggregates auto_linked + confirmed (read-only audit); "archive" aggregates
-// rejected + deferred (terminal audit history). All three were separate tabs
-// historically; reviewers treat each pair as a single list.
+// Three virtual queue tabs the API resolves into MatchStatus filters.
+// "open" aggregates needs_review + auto_linked + unmapped (action-required —
+// auto_linked is the engine's guess and still needs human ratification);
+// "trusted" is human-locked confirmed only (read-only audit); "archive"
+// aggregates rejected + deferred (recoverable history — both can be Restored
+// back to needs_review).
 export type QueueTab = MatchStatus | "open" | "trusted" | "archive";
 
 export function useReviewQueue(opts: { status?: QueueTab; q?: string; page?: number; pageSize?: number } = {}) {
@@ -220,6 +230,32 @@ export function useEditMatch() {
   return useMutation({
     mutationFn: ({ matchId, target, reason }: EditInput) =>
       api.post<MatchEvidence>(`/api/v1/matches/${matchId}/edit`, { target, reason }),
+    onSuccess: (_, { matchId }) => {
+      qc.invalidateQueries({ queryKey: ["match", "evidence", matchId] });
+      qc.invalidateQueries({ queryKey: ["matches", "queue"] });
+      qc.invalidateQueries({ queryKey: ["freshness"] });
+    },
+  });
+}
+
+interface UnconfirmInput {
+  matchId: string;
+  reason?: string;
+}
+
+// P2.2 — drawer-only "Re-open for review" affordance. confirmed is otherwise
+// HUMAN_LOCKED, so this is the single deliberate path back to needs_review and
+// it's intentionally not exposed as a row button. No optimistic patch — it's
+// rare enough that an honest spinner reads better than the optimistic-then-
+// reconcile flicker; the drawer closes on success and the queue refetches.
+// Invalidate freshness because confirmed → needs_review drops the match out of
+// the trusted set that drives freshness rows.
+export function useUnconfirmMatch() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ matchId, reason }: UnconfirmInput) =>
+      api.post<MatchEvidence>(`/api/v1/matches/${matchId}/unconfirm`, { reason }),
     onSuccess: (_, { matchId }) => {
       qc.invalidateQueries({ queryKey: ["match", "evidence", matchId] });
       qc.invalidateQueries({ queryKey: ["matches", "queue"] });

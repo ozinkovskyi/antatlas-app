@@ -293,7 +293,7 @@ export default function FreshnessPage() {
     () => Object.values(reviewStateMap).filter((s) => s === "needs_review").length,
     [reviewStateMap],
   );
-  const needsReviewCount = queueSummary?.actionRequired ?? fallbackNeedsReview;
+  const needsReviewCount = queueSummary?.tabs?.open ?? fallbackNeedsReview;
 
   // Hide services whose generation already finished (created/skipped) — they live in Review now
   const visibleUndocumentedServices = useMemo(() => {

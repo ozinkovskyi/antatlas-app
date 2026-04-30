@@ -28,41 +28,50 @@ export function predictNextStatus(action: ReviewAction): MatchStatus {
 // values the server returns for that tab. Mirrors the listQuerySchema mapping
 // in packages/api/src/routes/matches.ts. Used to decide whether a row whose
 // status just changed still belongs in the cached page or should be removed.
+// auto_linked moved into "open" because it still requires human ratification;
+// "trusted" is human-locked confirmed only.
 export function tabFilterFor(tab: QueueTab): Set<MatchStatus> {
-  if (tab === "open") return new Set<MatchStatus>(["needs_review", "unmapped"]);
-  if (tab === "trusted") return new Set<MatchStatus>(["auto_linked", "confirmed"]);
+  if (tab === "open") return new Set<MatchStatus>(["needs_review", "auto_linked", "unmapped"]);
+  if (tab === "trusted") return new Set<MatchStatus>(["confirmed"]);
   if (tab === "archive") return new Set<MatchStatus>(["rejected", "deferred"]);
   return new Set<MatchStatus>([tab as MatchStatus]);
 }
 
 // Applies a single-row status transition to the summary numbers. Decrements
-// the source bucket, increments the target, recomputes actionRequired so the
-// Open tab badge and the Freshness "needs review" chip stay honest while the
-// real request is on the wire.
+// the source bucket, increments the target, then recomputes the three tab
+// totals so the Open / Trusted / Archive badges and the Freshness "needs
+// review" chip stay honest while the real request is on the wire.
 export function applySummaryDelta(
   summary: QueueSummary,
   from: MatchStatus,
   to: MatchStatus,
 ): QueueSummary {
-  const buckets = { ...summary.buckets };
-  const trusted = { ...summary.trusted };
+  // Defensive: if the running backend hasn't been restarted yet and serves the
+  // legacy summary shape (no `buckets` field), start from zeros instead of
+  // crashing. The next refetch will overwrite this with real data.
+  const buckets = { ...(summary.buckets ?? {
+    needs_review: 0,
+    auto_linked: 0,
+    unmapped: 0,
+    confirmed: 0,
+    rejected: 0,
+    deferred: 0,
+  }) };
 
   const dec = (s: MatchStatus, n: number): void => {
-    if (s === "needs_review") buckets.needs_review = Math.max(0, buckets.needs_review + n);
-    else if (s === "unmapped") buckets.unmapped = Math.max(0, buckets.unmapped + n);
-    else if (s === "rejected") buckets.rejected = Math.max(0, buckets.rejected + n);
-    else if (s === "deferred") buckets.deferred = Math.max(0, buckets.deferred + n);
-    else if (s === "auto_linked") trusted.auto_linked = Math.max(0, trusted.auto_linked + n);
-    else if (s === "confirmed") trusted.confirmed = Math.max(0, trusted.confirmed + n);
+    buckets[s] = Math.max(0, buckets[s] + n);
   };
 
   dec(from, -1);
   dec(to, 1);
 
   return {
-    actionRequired: buckets.needs_review + buckets.unmapped,
     buckets,
-    trusted,
+    tabs: {
+      open: buckets.needs_review + buckets.auto_linked + buckets.unmapped,
+      trusted: buckets.confirmed,
+      archive: buckets.rejected + buckets.deferred,
+    },
   };
 }
 

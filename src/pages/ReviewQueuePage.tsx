@@ -11,6 +11,7 @@ import {
   useDeferMatch,
   useReviveMatch,
   useEditMatch,
+  useUnconfirmMatch,
   useMatchEvidence,
   type ReviewQueueItem,
   type QueueSummary,
@@ -28,17 +29,37 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-// Tab order matches reviewer flow: action-required first, then trusted
-// (read-only audit), then archive (terminal history). The `trusted` flag drives
-// success-toned styling and pulls counts from `summary.trusted` so they never
-// pollute the action-required total. `archived` drives muted styling.
+// Glossary — the three concept layers and the words we use for each. Keep
+// these aligned; do not introduce a fourth synonym without updating this block.
+//   Tab label (UI) │ Status enum (DB) │ Verb (action) │ Past tense (toast)
+//   ───────────────┼──────────────────┼───────────────┼────────────────────
+//   Open           │ needs_review,    │ approve       │ Approved
+//                  │ auto_linked,     │ reject        │ Rejected
+//                  │ unmapped         │ defer         │ Deferred
+//                  │                  │ assign        │ (uses Edit toast)
+//   Trusted        │ confirmed        │ unconfirm     │ Re-opened
+//   Archive        │ rejected,        │ restore       │ Restored
+//                  │ deferred         │               │
+// "Trusted" is the tab name for the human-locked read-only bucket; "confirmed"
+// is the underlying enum value. "Approve" is the user-facing verb; "/approve"
+// is the route; the resulting status is "confirmed". Don't say "Confirm" in UI
+// copy — it conflicts with the enum name and the past-tense toast "Approved".
 //
-// Three virtual statuses each fold a pair of MatchStatus values into one tab:
-//   - "open"    = needs_review + unmapped   (same reviewer job)
-//   - "trusted" = auto_linked + confirmed   (engine-trust vs. human-trust is
-//                                            an audit detail, not a workspace)
-//   - "archive" = rejected + deferred       (deferred is HUMAN_LOCKED with no
-//                                            resurface path → both terminal)
+// Tab order matches reviewer flow: action-required first, then trusted
+// (read-only audit), then archive (recoverable history). The `trusted` flag
+// drives success-toned styling. Tab counts read uniformly from
+// `summary.tabs.{open,trusted,archive}` (pre-aggregated by the backend).
+// `archived` drives muted styling.
+//
+// Virtual tab → MatchStatus mapping:
+//   - "open"    = needs_review + auto_linked + unmapped (action-required —
+//                                            engine guess still needs human
+//                                            ratification before it counts as
+//                                            trusted)
+//   - "trusted" = confirmed only             (human-locked, read-only audit)
+//   - "archive" = rejected + deferred        (terminal but Restorable per row —
+//                                            see RESTORABLE_STATUSES in the
+//                                            shared package)
 // Engine-level distinctions surface per-row via StatusBadge / ConfidenceChip.
 type TabDef = {
   status: QueueTab;
@@ -46,50 +67,61 @@ type TabDef = {
   trusted?: boolean;
   archived?: boolean;
   count: (s: QueueSummary) => number;
+  // Optional landing override. When set, clicking the tab navigates here
+  // instead of `status`. activeTabFor() still maps the landing back to this
+  // tab's `status` for active-state highlighting and sub-filter selection.
+  // Used by Archive to default reviewers into the Deferred chip (the more
+  // recoverable side of the archive) without removing the aggregated
+  // rejected+deferred view — which remains reachable by toggling the active
+  // chip off (P2.3).
+  target?: QueueTab;
 };
 
 const STATUS_TABS: ReadonlyArray<TabDef> = [
-  { status: "open", label: "Open", count: (s) => s.actionRequired },
+  { status: "open", label: "Open", count: (s) => s.tabs?.open ?? 0 },
   {
     status: "trusted",
     label: "Trusted",
     trusted: true,
-    count: (s) => s.trusted.auto_linked + s.trusted.confirmed,
+    count: (s) => s.tabs?.trusted ?? 0,
   },
   {
     status: "archive",
     label: "Archive",
     archived: true,
-    count: (s) => s.buckets.rejected + s.buckets.deferred,
+    count: (s) => s.tabs?.archive ?? 0,
+    target: "deferred",
   },
 ];
 
 // All status values the URL may carry. Includes the three virtual tabs plus
-// the raw enum values used as sub-filter chips inside Trusted/Archive.
+// the raw enum values used as sub-filter chips inside Open / Archive.
 const VALID_STATUS_PARAMS: ReadonlySet<QueueTab> = new Set<QueueTab>([
   "open",
   "trusted",
+  "needs_review",
   "auto_linked",
+  "unmapped",
   "confirmed",
   "archive",
   "rejected",
   "deferred",
 ]);
 
-// Backwards-compat: legacy NR-1 deep links and saved bookmarks may carry
-// ?status=needs_review or ?status=unmapped. Both now resolve to the unified
-// "open" tab so old URLs keep working without a 404 or empty-state regression.
+// needs_review / auto_linked / unmapped are now first-class URL states (Open
+// sub-filter chips), so the URL preserves chip selection across reloads and
+// shareable links. parseStatusParam only falls back to "open" for entirely
+// unknown values. activeTabFor maps them back to the Open tab for highlight.
 function parseStatusParam(raw: string | null): QueueTab {
-  if (raw === "needs_review" || raw === "unmapped") return "open";
   if (raw && VALID_STATUS_PARAMS.has(raw as QueueTab)) return raw as QueueTab;
   return "open";
 }
 
-// auto_linked/confirmed URLs open Trusted with the matching chip selected;
-// rejected/deferred URLs do the same for Archive. Old bookmarks keep landing
-// on a sensible view instead of a missing tab.
+// needs_review / auto_linked / unmapped URLs land on Open with the matching
+// chip selected. confirmed → Trusted. rejected / deferred → Archive.
 function activeTabFor(status: QueueTab): QueueTab {
-  if (status === "auto_linked" || status === "confirmed") return "trusted";
+  if (status === "needs_review" || status === "auto_linked" || status === "unmapped") return "open";
+  if (status === "confirmed") return "trusted";
   if (status === "rejected" || status === "deferred") return "archive";
   return status;
 }
@@ -97,9 +129,12 @@ function activeTabFor(status: QueueTab): QueueTab {
 // Sub-filter chips drill into one underlying status. Clicking an inactive chip
 // selects it; clicking the active chip clears back to the parent virtual tab.
 // No "All" sentinel — the parent tab itself fills that role (mirrors Freshness).
-const TRUSTED_FILTERS: ReadonlyArray<{ value: QueueTab; label: string }> = [
+// Trusted has no sub-filter (single status: confirmed). Open splits into the
+// three action-required statuses; Archive into Rejected | Deferred.
+const OPEN_FILTERS: ReadonlyArray<{ value: QueueTab; label: string }> = [
+  { value: "needs_review", label: "Needs review" },
   { value: "auto_linked", label: "Auto-linked" },
-  { value: "confirmed", label: "Confirmed" },
+  { value: "unmapped", label: "Unmapped" },
 ];
 
 const ARCHIVE_FILTERS: ReadonlyArray<{ value: QueueTab; label: string }> = [
@@ -129,6 +164,16 @@ const REJECT_REASON_PRESETS = ["Wrong target", "Doc is unrelated", "Outdated lin
 // claims "Strong" for a score the backend wouldn't auto-link.
 const SCORE_TIER_AUTO_LINKED = 70;
 const SCORE_TIER_NEEDS_REVIEW = 40;
+
+// Confidence is Weak when the engine's score sits below the needs_review
+// threshold. A reviewer should never one-click approve a weak guess — the
+// row's primary action becomes Assign, forcing them to pick a target
+// deliberately. Null score (no signals scored yet) is treated as Weak for the
+// same reason: no positive evidence to ratify.
+function isWeakConfidence(score: number | null): boolean {
+  if (score == null) return true;
+  return Math.round(score) < SCORE_TIER_NEEDS_REVIEW;
+}
 
 const PAGE_SIZE = 50;
 
@@ -192,26 +237,13 @@ const STATUS_BADGE: Record<MatchStatus, { label: string; cls: string; title: str
   },
 };
 
-// Statuses where the row's API actions can actually fire. Mirrors
-// REVIEWABLE_STATUSES in @antatlas/shared/matching/matchReview.ts:
-// human-locked statuses (confirmed/rejected/deferred) and unmapped (no target)
-// don't render action buttons — the row is still clickable to open the drawer.
-const ACTIONABLE_STATUSES: ReadonlySet<MatchStatus> = new Set<MatchStatus>([
-  "needs_review",
-  "auto_linked",
-]);
-
-// Tooltip explaining why the row's action column is empty. Stops reviewers from
-// concluding "the page is broken" when they see a `—` cell with no buttons.
-const NON_ACTIONABLE_REASON: Record<MatchStatus, string> = {
-  unmapped: "No target to act on. Open the row to assign one.",
-  confirmed: "Already confirmed by a reviewer.",
-  rejected: "Rejected — see the row's drawer for the reason.",
-  deferred: "Deferred — open the row to revive.",
-  // Filled for completeness; ACTIONABLE_STATUSES short-circuits before lookup.
-  needs_review: "",
-  auto_linked: "",
-};
+// Per-row action posture. confirmed is the only status that renders no
+// affordance — every other status has at least one button:
+//   needs_review / auto_linked → Approve|Confirm + Reject + Defer
+//   unmapped                   → Assign + Reject + Defer (P2 — orphan dismiss)
+//   rejected / deferred        → Restore (Archive recovery)
+//   confirmed                  → empty `—` cell with tooltip
+// Mirrors REVIEWABLE_STATUSES + RESTORABLE_STATUSES in matchReview.ts.
 
 function StatusBadge({ status }: { status: MatchStatus }) {
   const meta = STATUS_BADGE[status];
@@ -260,15 +292,16 @@ function ConfidenceChip({ score }: { score: number | null }) {
   );
 }
 
-// Row-level triage actions. Visual hierarchy:
-//   - Approve = primary (filled success tone, keeps its label).
-//   - Reject + Defer = icon-only ghost buttons with tooltips — they're rare
-//     paths and shouldn't compete with Approve for attention.
+// Row-level triage actions, branched by status (see ACTIONABLE_STATUSES note
+// above). Visual hierarchy: the primary action (Approve / Confirm / Assign /
+// Restore) keeps its label and a tinted background; secondary actions are
+// icon-only ghost buttons with tooltips — they're rarer paths and shouldn't
+// compete for attention.
+//
 // Default opacity 70% on idle rows; bumps to 100% on row hover or keyboard
 // focus so the column reads quietly when scanning a long queue but stays
-// fully visible when you're acting on a row. Returns null on non-actionable
-// statuses (confirmed/rejected/deferred/unmapped) — the API would reject the
-// call anyway, so showing dead buttons is just noise.
+// fully visible when you're acting on a row. Returns the empty `—` cell only
+// for confirmed (the single non-actionable status).
 //
 // `pending` is per-row (RA-3): only the row whose mutation is in flight
 // disables and shows a spinner. Other rows stay clickable so the reviewer
@@ -281,6 +314,8 @@ function RowActions({
   onApprove,
   onReject,
   onDefer,
+  onAssign,
+  onRestore,
 }: {
   item: ReviewQueueItem;
   focused: boolean;
@@ -288,47 +323,100 @@ function RowActions({
   onApprove: (item: ReviewQueueItem) => void;
   onReject: (item: ReviewQueueItem) => void;
   onDefer: (item: ReviewQueueItem) => void;
+  onAssign: (item: ReviewQueueItem) => void;
+  onRestore: (item: ReviewQueueItem) => void;
 }) {
-  if (!ACTIONABLE_STATUSES.has(item.status)) {
+  if (item.status === "confirmed") {
     return (
       <span
         data-testid={`row-actions-empty-${item.matchId}`}
-        title={NON_ACTIONABLE_REASON[item.status]}
+        title="Already confirmed by a reviewer."
         className="text-muted-foreground/40 text-2xs"
       >
         —
       </span>
     );
   }
+
+  const containerCls = `flex items-center justify-end gap-0.5 transition-opacity ${
+    focused ? "opacity-100" : "opacity-70 group-hover:opacity-100"
+  }`;
+
+  if (item.status === "rejected" || item.status === "deferred") {
+    return (
+      <div className={containerCls}>
+        <button
+          data-testid={`restore-${item.matchId}`}
+          onClick={(e) => { e.stopPropagation(); onRestore(item); }}
+          disabled={pending}
+          title="Restore match to review queue (u)"
+          className="inline-flex items-center gap-1 rounded-md bg-accent/10 px-2.5 py-1 text-2xs font-semibold text-accent hover:bg-accent/20 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        >
+          {pending ? (
+            <Loader2 data-testid={`restore-pending-${item.matchId}`} className="h-3 w-3 animate-spin" />
+          ) : (
+            <Undo2 className="h-3 w-3" />
+          )}
+          Restore
+        </button>
+      </div>
+    );
+  }
+
+  // needs_review | auto_linked | unmapped — all share Reject + Defer in the
+  // tail. The primary differs: Approve / Confirm / Assign respectively.
+  // Weak confidence (engine score below the needs_review tier or null)
+  // demotes the primary from Approve → Assign even for needs_review /
+  // auto_linked, so a reviewer can't rubber-stamp a guess the engine itself
+  // isn't sure about.
+  const forceAssign = item.status === "unmapped" || isWeakConfidence(item.score);
   return (
-    <div
-      className={`flex items-center justify-end gap-0.5 transition-opacity ${
-        focused ? "opacity-100" : "opacity-70 group-hover:opacity-100"
-      }`}
-    >
-      <button
-        data-testid={`approve-${item.matchId}`}
-        onClick={(e) => { e.stopPropagation(); onApprove(item); }}
-        disabled={pending}
-        title={item.status === "auto_linked" ? "Confirm match (a)" : "Approve match (a)"}
-        className="inline-flex items-center gap-1 rounded-md bg-success/10 px-2.5 py-1 text-2xs font-semibold text-success hover:bg-success/20 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/40"
-      >
-        {pending ? (
-          <Loader2 data-testid={`approve-pending-${item.matchId}`} className="h-3 w-3 animate-spin" />
-        ) : (
-          <Check className="h-3 w-3" />
-        )}
-        {/* RA-5: "Confirm" reads honestly when the engine has already linked
-            the row (auto_linked). "Approve" reads honestly for needs_review,
-            where the engine has only proposed a candidate. */}
-        {item.status === "auto_linked" ? "Confirm" : "Approve"}
-      </button>
+    <div className={containerCls}>
+      {forceAssign ? (
+        <button
+          data-testid={`assign-${item.matchId}`}
+          onClick={(e) => { e.stopPropagation(); onAssign(item); }}
+          disabled={pending}
+          title={
+            item.status === "unmapped"
+              ? "Assign a target (opens drawer)"
+              : "Weak confidence — assign a target instead of approving"
+          }
+          className="inline-flex items-center gap-1 rounded-md bg-accent/10 px-2.5 py-1 text-2xs font-semibold text-accent hover:bg-accent/20 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        >
+          {pending ? (
+            <Loader2 data-testid={`assign-pending-${item.matchId}`} className="h-3 w-3 animate-spin" />
+          ) : (
+            <Sparkles className="h-3 w-3" />
+          )}
+          Assign
+        </button>
+      ) : (
+        <button
+          data-testid={`approve-${item.matchId}`}
+          onClick={(e) => { e.stopPropagation(); onApprove(item); }}
+          disabled={pending}
+          title="Approve match (a)"
+          className="inline-flex items-center gap-1 rounded-md bg-success/10 px-2.5 py-1 text-2xs font-semibold text-success hover:bg-success/20 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/40"
+        >
+          {pending ? (
+            <Loader2 data-testid={`approve-pending-${item.matchId}`} className="h-3 w-3 animate-spin" />
+          ) : (
+            <Check className="h-3 w-3" />
+          )}
+          {/* One verb across needs_review + auto_linked. The status badge
+              already conveys engine posture (auto-linked vs proposed); the
+              action verb is the same: PUT /approve, status → confirmed,
+              toast says "Approved". */}
+          Approve
+        </button>
+      )}
       <button
         data-testid={`reject-${item.matchId}`}
         onClick={(e) => { e.stopPropagation(); onReject(item); }}
         disabled={pending}
         title="Reject match (r)"
-        aria-label="Reject match"
+        aria-label="Reject match (r)"
         className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
       >
         <X className="h-3.5 w-3.5" />
@@ -338,7 +426,7 @@ function RowActions({
         onClick={(e) => { e.stopPropagation(); onDefer(item); }}
         disabled={pending}
         title="Defer match (d)"
-        aria-label="Defer match"
+        aria-label="Defer match (d)"
         className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
       >
         <Clock className="h-3.5 w-3.5" />
@@ -374,6 +462,7 @@ export default function ReviewQueuePage() {
   const defer = useDeferMatch();
   const revive = useReviveMatch();
   const edit = useEditMatch();
+  const unconfirm = useUnconfirmMatch();
   const { toast } = useToast();
 
   const items = data?.items ?? [];
@@ -463,10 +552,11 @@ export default function ReviewQueuePage() {
       approve.mutate(
         { matchId: item.matchId },
         {
-          // RB-1: no Undo here. confirmed is HUMAN_LOCKED (REVIEWABLE_STATUSES
-          // in matchReview.ts) so defer.mutate would 409 — pre-RA-4 that failed
-          // silently, post-RA-4 the optimistic patch makes it visibly flicker.
-          // Dropping the button until a real `unconfirm` backend action exists.
+          // No row-level Undo on Approve by design. confirmed is HUMAN_LOCKED
+          // (see REVIEWABLE_STATUSES in matchReview.ts) — the deliberate path
+          // back is the drawer's "Re-open for review" CTA (P2.2 unconfirm).
+          // A toast Undo here would either short-circuit that thoughtful path
+          // or 409 against the gate; both feel worse than honest absence.
           onSuccess: () => {
             toast({
               title: "Approved",
@@ -477,7 +567,7 @@ export default function ReviewQueuePage() {
           onError: (err: unknown) =>
             toast({
               title: "Approve failed",
-              description: formatError(err, "Something went wrong while approving."),
+              description: formatError(err, "Could not approve this match."),
               variant: "destructive",
             }),
           onSettled: () =>
@@ -508,7 +598,7 @@ export default function ReviewQueuePage() {
           onError: (err: unknown) =>
             toast({
               title: "Reject failed",
-              description: formatError(err, "Something went wrong while rejecting."),
+              description: formatError(err, "Could not reject this match."),
               variant: "destructive",
             }),
           onSettled: () =>
@@ -539,7 +629,7 @@ export default function ReviewQueuePage() {
                   data-testid="toast-undo-defer"
                   onClick={() =>
                     revive.mutate(
-                      { matchId: item.matchId, reason: "undo defer" },
+                      { matchId: item.matchId, reason: "undo" },
                       {
                         onError: (err: unknown) =>
                           toast({
@@ -560,7 +650,7 @@ export default function ReviewQueuePage() {
           onError: (err: unknown) =>
             toast({
               title: "Defer failed",
-              description: formatError(err, "Something went wrong while deferring."),
+              description: formatError(err, "Could not defer this match."),
               variant: "destructive",
             }),
           onSettled: () =>
@@ -571,6 +661,76 @@ export default function ReviewQueuePage() {
     [defer, revive, toast],
   );
 
+  // Assign opens the drawer pre-focused on the retarget UI (the existing
+  // MatchEvidencePanel already exposes the target picker). Unmapped rows
+  // have no target by definition; this is the entry point for fixing that
+  // without forcing a status transition first.
+  const handleAssign = useCallback(
+    (item: ReviewQueueItem) => {
+      setSelectedItem(item);
+    },
+    [],
+  );
+
+  // Restore a rejected or deferred match back into the review queue. Powers
+  // the per-row Restore button on the Archive tab (rejected/deferred → revive).
+  // The keyboard-focused row also responds to `u`.
+  const handleRestore = useCallback(
+    (item: ReviewQueueItem) => {
+      setPendingMatchId(item.matchId);
+      revive.mutate(
+        { matchId: item.matchId, reason: "restore" },
+        {
+          onSuccess: () =>
+            toast({
+              title: "Restored",
+              description: item.docSource.title,
+            }),
+          onError: (err: unknown) =>
+            toast({
+              title: "Restore failed",
+              description: formatError(err, "Could not restore this match."),
+              variant: "destructive",
+            }),
+          onSettled: () =>
+            setPendingMatchId((prev) => (prev === item.matchId ? null : prev)),
+        },
+      );
+    },
+    [revive, toast],
+  );
+
+  // Unconfirm a confirmed match — drawer-only "Re-open for review". confirmed
+  // is otherwise HUMAN_LOCKED, so this is a deliberate, opt-in revoke. Drawer
+  // closes on success and the queue refetches; on error the drawer stays open
+  // so the reviewer can re-read the audit context.
+  const handleUnconfirm = useCallback(
+    (item: ReviewQueueItem, opts?: { onSuccess?: () => void }) => {
+      setPendingMatchId(item.matchId);
+      unconfirm.mutate(
+        { matchId: item.matchId, reason: "unconfirm" },
+        {
+          onSuccess: () => {
+            toast({
+              title: "Re-opened for review",
+              description: item.docSource.title,
+            });
+            opts?.onSuccess?.();
+          },
+          onError: (err: unknown) =>
+            toast({
+              title: "Re-open failed",
+              description: formatError(err, "Could not re-open this match."),
+              variant: "destructive",
+            }),
+          onSettled: () =>
+            setPendingMatchId((prev) => (prev === item.matchId ? null : prev)),
+        },
+      );
+    },
+    [unconfirm, toast],
+  );
+
   const handleEdit = useCallback(
     (
       item: ReviewQueueItem,
@@ -579,11 +739,11 @@ export default function ReviewQueuePage() {
     ) => {
       setPendingMatchId(item.matchId);
       edit.mutate(
-        { matchId: item.matchId, target, reason: "edited from review queue" },
+        { matchId: item.matchId, target, reason: "edit" },
         {
           onSuccess: () => {
             toast({
-              title: "Target updated",
+              title: "Edited",
               description: item.docSource.title,
             });
             opts?.onSuccess?.();
@@ -591,7 +751,7 @@ export default function ReviewQueuePage() {
           onError: (err: unknown) =>
             toast({
               title: "Edit failed",
-              description: formatError(err, "Something went wrong while editing."),
+              description: formatError(err, "Could not update this match."),
               variant: "destructive",
             }),
           onSettled: () =>
@@ -634,15 +794,36 @@ export default function ReviewQueuePage() {
           // Skip if this row already has a mutation in flight (RA-3) — both
           // the buttons and the shortcut must agree on "one decision per row
           // at a time" so a panicked double-tap doesn't send two requests.
+          // The shortcut tracks the row's primary action: Assign for unmapped
+          // OR weak-confidence rows (the engine's guess isn't trustworthy
+          // enough for one-key approval); Approve for everything else with a
+          // reviewable status.
           if (item && pendingMatchId !== item.matchId) {
-            e.preventDefault();
-            handleApprove(item);
+            if (
+              item.status === "unmapped" ||
+              ((item.status === "needs_review" || item.status === "auto_linked") &&
+                isWeakConfidence(item.score))
+            ) {
+              e.preventDefault();
+              handleAssign(item);
+            } else if (item.status === "needs_review" || item.status === "auto_linked") {
+              e.preventDefault();
+              handleApprove(item);
+            }
           }
           break;
         }
         case "r": {
           const item = items[focusedIndex];
-          if (item && pendingMatchId !== item.matchId) {
+          // Reject is valid on the three reviewable statuses — needs_review,
+          // auto_linked, unmapped (P2 — orphan dismiss).
+          if (
+            item &&
+            pendingMatchId !== item.matchId &&
+            (item.status === "needs_review" ||
+              item.status === "auto_linked" ||
+              item.status === "unmapped")
+          ) {
             e.preventDefault();
             handleReject(item);
           }
@@ -650,9 +831,29 @@ export default function ReviewQueuePage() {
         }
         case "d": {
           const item = items[focusedIndex];
-          if (item && pendingMatchId !== item.matchId) {
+          if (
+            item &&
+            pendingMatchId !== item.matchId &&
+            (item.status === "needs_review" ||
+              item.status === "auto_linked" ||
+              item.status === "unmapped")
+          ) {
             e.preventDefault();
             handleDefer(item);
+          }
+          break;
+        }
+        case "u": {
+          const item = items[focusedIndex];
+          // Restore: only meaningful on Archive rows. `u` is mnemonic for
+          // "undo" / "un-archive" and matches the toast Undo affordance.
+          if (
+            item &&
+            pendingMatchId !== item.matchId &&
+            (item.status === "rejected" || item.status === "deferred")
+          ) {
+            e.preventDefault();
+            handleRestore(item);
           }
           break;
         }
@@ -668,7 +869,7 @@ export default function ReviewQueuePage() {
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [items, focusedIndex, selectedItem, rejectingItem, helpOpen, pendingMatchId, handleApprove, handleReject, handleDefer]);
+  }, [items, focusedIndex, selectedItem, rejectingItem, helpOpen, pendingMatchId, handleApprove, handleReject, handleDefer, handleAssign, handleRestore]);
 
   const activeTab = activeTabFor(status);
   const tabs = useMemo(
@@ -730,20 +931,21 @@ export default function ReviewQueuePage() {
           ) : null}
         </div>
 
-        {/* Filter bar — only on tabs that have sub-filters. Same shape as
-            FreshnessTable's filter row: bg-surface-subtle/30 strip, ListFilter
-            icon, accent-toned active chips. */}
-        {activeTab === "trusted" && (
+        {/* Filter bar — Open splits into Needs review | Auto-linked | Unmapped;
+            Archive into Rejected | Deferred. Trusted is a single status
+            (confirmed) so it has no sub-filter. Same shape as FreshnessTable's
+            filter row: bg-surface-subtle/30 strip, ListFilter icon,
+            accent-toned active chips. */}
+        {activeTab === "open" && (
           <SubFilter
-            testIdPrefix="trusted-filter"
-            containerTestId="trusted-subfilter"
-            chips={TRUSTED_FILTERS}
-            parentTab="trusted"
+            testIdPrefix="open-filter"
+            containerTestId="open-subfilter"
+            chips={OPEN_FILTERS}
+            parentTab="open"
             activeStatus={status}
             onSelect={handleStatusChange}
           />
         )}
-
         {activeTab === "archive" && (
           <SubFilter
             testIdPrefix="archive-filter"
@@ -787,6 +989,13 @@ export default function ReviewQueuePage() {
               <p className="mt-1 text-2xs text-muted-foreground">
                 The system has no matches awaiting your judgment.
               </p>
+            </div>
+          ) : activeTab === "open" ? (
+            <div
+              data-testid="open-filter-empty"
+              className="bg-surface-subtle px-4 py-8 text-center text-xs text-muted-foreground"
+            >
+              No matches in this filter. Clear the chip to see all Open rows.
             </div>
           ) : status === "trusted" ? (
             <div className="bg-surface-subtle px-4 py-8 text-center text-xs text-muted-foreground">
@@ -855,6 +1064,22 @@ export default function ReviewQueuePage() {
                           <span className="font-medium text-foreground truncate">{item.docSource.title}</span>
                         )}
                       </div>
+                      {/* P3 — inline reason preview on Archive rows. Skips other
+                          tabs even if lastDecisionReason is set (e.g. an old
+                          edit reason on a confirmed row), because the reason is
+                          archive-specific reviewer context. Truncates with a
+                          full-text title= so long reasons don't blow the row
+                          height; the drawer still has the canonical view. */}
+                      {(item.status === "rejected" || item.status === "deferred") &&
+                        item.lastDecisionReason && (
+                          <p
+                            data-testid={`archive-reason-${item.matchId}`}
+                            title={item.lastDecisionReason}
+                            className="mt-0.5 truncate text-2xs italic text-muted-foreground/70"
+                          >
+                            “{item.lastDecisionReason}”
+                          </p>
+                        )}
                     </td>
                     <td className="px-3 py-2.5">
                       <StatusBadge status={item.status} />
@@ -896,6 +1121,8 @@ export default function ReviewQueuePage() {
                         onApprove={handleApprove}
                         onReject={handleReject}
                         onDefer={handleDefer}
+                        onAssign={handleAssign}
+                        onRestore={handleRestore}
                       />
                     </td>
                   </tr>
@@ -962,6 +1189,13 @@ export default function ReviewQueuePage() {
         }
         onEdit={(item, target) =>
           handleEdit(item, target, { onSuccess: () => setSelectedItem(null) })
+        }
+        onRestore={(item) => {
+          handleRestore(item);
+          setSelectedItem(null);
+        }}
+        onUnconfirm={(item) =>
+          handleUnconfirm(item, { onSuccess: () => setSelectedItem(null) })
         }
       />
     </div>
@@ -1037,7 +1271,10 @@ function QueueTabBar({
         return (
           <button
             key={tab.status}
-            onClick={() => onSelect(tab.status)}
+            // tab.target overrides the default landing — see TabDef. The
+            // active-state check still uses `tab.status` so highlighting
+            // works regardless of which underlying status the URL ends on.
+            onClick={() => onSelect(tab.target ?? tab.status)}
             data-trusted={tab.trusted ? "true" : undefined}
             data-archived={tab.archived ? "true" : undefined}
             title={
@@ -1190,9 +1427,10 @@ function KeyboardHelpDialog({ open, onClose }: { open: boolean; onClose: () => v
             ["j / ↓", "Move focus down"],
             ["k / ↑", "Move focus up"],
             ["Enter", "Open evidence drawer"],
-            ["a", "Approve / confirm focused match"],
+            ["a", "Approve / Assign focused match"],
             ["r", "Reject focused match"],
             ["d", "Defer focused match"],
+            ["u", "Restore focused archived match"],
             ["/", "Focus search"],
             ["Esc", "Close drawer / dialog"],
             ["?", "Open this help"],
@@ -1218,6 +1456,8 @@ function MatchDrawer({
   onApprove,
   onDefer,
   onEdit,
+  onRestore,
+  onUnconfirm,
 }: {
   item: ReviewQueueItem | null;
   pending: boolean;
@@ -1226,6 +1466,8 @@ function MatchDrawer({
   onApprove: (item: ReviewQueueItem) => void;
   onDefer: (item: ReviewQueueItem) => void;
   onEdit: (item: ReviewQueueItem, target: Pick<MatchTarget, "kind" | "id">) => void;
+  onRestore: (item: ReviewQueueItem) => void;
+  onUnconfirm: (item: ReviewQueueItem) => void;
 }) {
   const matchId = item?.matchId ?? null;
   const { data, isLoading, error } = useMatchEvidence(matchId);
@@ -1316,6 +1558,8 @@ function MatchDrawer({
                 onReject={() => onRequestReject(item)}
                 onDefer={() => onDefer(item)}
                 onEdit={(_id, target) => onEdit(item, target)}
+                onRestore={() => onRestore(item)}
+                onUnconfirm={() => onUnconfirm(item)}
               />
             )}
           </div>

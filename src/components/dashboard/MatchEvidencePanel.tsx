@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, X, Clock, Pencil, ExternalLink, Sparkles, AlertTriangle, Link2 } from "lucide-react";
+import { Check, X, Clock, Pencil, ExternalLink, Sparkles, AlertTriangle, Link2, Undo2 } from "lucide-react";
 import {
   isWeakSignal,
   type MatchEvidence,
@@ -67,6 +67,15 @@ interface ReviewHandlers {
   onReject?: (matchId: string) => void;
   onDefer?: (matchId: string) => void;
   onEdit?: (matchId: string, target: Pick<MatchTarget, "kind" | "id">) => void;
+  // Mirror of the row-level Restore button so a reviewer who opens the drawer
+  // on an archived row isn't stranded — they can pull it back into the queue
+  // without closing the drawer first.
+  onRestore?: (matchId: string) => void;
+  // Drawer-only "Re-open for review" path on confirmed matches. There is
+  // intentionally no row button — confirmed is otherwise HUMAN_LOCKED, and the
+  // drawer's audit context (signals, target, freshness) is the right place to
+  // think before reopening a finalized decision.
+  onUnconfirm?: (matchId: string) => void;
 }
 
 interface Props extends ReviewHandlers {
@@ -81,6 +90,8 @@ export default function MatchEvidencePanel({
   onReject,
   onDefer,
   onEdit,
+  onRestore,
+  onUnconfirm,
 }: Props) {
   const { status, target, signals, freshness, matchId } = evidence;
   const tone = STATUS_TONE[status];
@@ -89,15 +100,17 @@ export default function MatchEvidencePanel({
   const strongSignals = signals.filter((s) => !isLLM(s.type));
   const llmSignals = signals.filter((s) => isLLM(s.type));
   const showFreshness = freshness != null && isTrusted(status);
-  // RA-5: drawer/row parity. The row's action column already offers
-  // approve/reject/defer for `auto_linked` (the engine's call is a candidate,
-  // not a verdict — a reviewer who opens the drawer to inspect should be able
-  // to act there too). `confirmed` stays terminal; `confirmed` is human-locked.
-  const showReviewActions = status === "needs_review" || status === "auto_linked";
-  // The verb shifts with the status. "Approve link" reads as accepting a
-  // candidate (needs_review). "Confirm link" reads as ratifying the engine's
-  // existing call (auto_linked) — the user is endorsing, not approving.
-  const approveLabel = status === "auto_linked" ? "Confirm link" : "Approve link";
+  // Drawer/row parity. Reviewable statuses surface Approve/Reject/Defer/Edit
+  // (Approve is hidden for `unmapped` — without a target there's nothing to
+  // approve; the reviewer Assigns via Edit instead). `confirmed` is terminal
+  // for row buttons but exposes a drawer-only "Re-open for review" CTA below.
+  // `rejected`/`deferred` get a Restore CTA so reviewers acting from the
+  // drawer aren't stuck on an archived row.
+  const showReviewActions =
+    status === "needs_review" || status === "auto_linked" || status === "unmapped";
+  const showApprove = status === "needs_review" || status === "auto_linked";
+  const showRestore = status === "rejected" || status === "deferred";
+  const showUnconfirm = status === "confirmed";
 
   return (
     <section
@@ -163,7 +176,7 @@ export default function MatchEvidencePanel({
           data-testid="match-freshness-hidden"
           className="text-2xs text-muted-foreground italic"
         >
-          Freshness is shown only after this match is approved.
+          Freshness is shown only after this match is linked.
         </p>
       )}
 
@@ -195,14 +208,16 @@ export default function MatchEvidencePanel({
 
       {showReviewActions && (
         <div data-testid="review-actions" className="flex flex-wrap gap-2 pt-2 border-t border-border">
-          <ActionButton
-            data-testid="action-approve"
-            variant="primary"
-            disabled={pending}
-            onClick={() => onApprove?.(matchId)}
-          >
-            <Check className="h-3 w-3" /> {approveLabel}
-          </ActionButton>
+          {showApprove && (
+            <ActionButton
+              data-testid="action-approve"
+              variant="primary"
+              disabled={pending}
+              onClick={() => onApprove?.(matchId)}
+            >
+              <Check className="h-3 w-3" /> Approve link
+            </ActionButton>
+          )}
           <ActionButton
             data-testid="action-reject"
             variant="destructive"
@@ -219,13 +234,63 @@ export default function MatchEvidencePanel({
           >
             <Clock className="h-3 w-3" /> Defer
           </ActionButton>
-          {onEdit && target && (
+          {onEdit && (
             <EditButton
               disabled={pending}
               currentTarget={target}
               onSubmit={(t) => onEdit(matchId, t)}
+              // Unmapped rows have no target yet — the same picker is the
+              // Assign affordance. Auto-open it so an unmapped reviewer doesn't
+              // have to hunt for the button.
+              autoOpen={status === "unmapped"}
+              label={status === "unmapped" ? "Assign target" : "Edit target"}
             />
           )}
+        </div>
+      )}
+
+      {showRestore && (
+        <div
+          data-testid="review-actions-restore"
+          className="flex flex-wrap gap-2 pt-2 border-t border-border"
+        >
+          <ActionButton
+            data-testid="action-restore"
+            variant="primary"
+            disabled={pending}
+            onClick={() => onRestore?.(matchId)}
+          >
+            <Undo2 className="h-3 w-3" /> Restore
+          </ActionButton>
+        </div>
+      )}
+
+      {showUnconfirm && (
+        <div
+          data-testid="review-actions-unconfirm"
+          className="flex flex-wrap gap-2 pt-2 border-t border-border"
+        >
+          <p className="w-full text-2xs text-muted-foreground">
+            This link was approved. Re-opening sends it back to the review queue —
+            the audit log records who reopened it and when. Use Edit target to
+            fix the linked target without round-tripping through Re-open.
+          </p>
+          {onEdit && (
+            <EditButton
+              disabled={pending}
+              currentTarget={target}
+              onSubmit={(t) => onEdit(matchId, t)}
+              label="Edit target"
+            />
+          )}
+          <ActionButton
+            data-testid="action-unconfirm"
+            variant="muted"
+            disabled={pending}
+            onClick={() => onUnconfirm?.(matchId)}
+          >
+            <Undo2 className="h-3 w-3" /> Re-open for review
+          </ActionButton>
         </div>
       )}
     </section>
@@ -259,6 +324,7 @@ function StatusIcon({ status, className }: { status: MatchStatus; className: str
   if (status === "auto_linked" || status === "confirmed") return <Check className={className} />;
   if (status === "needs_review") return <AlertTriangle className={className} />;
   if (status === "rejected") return <X className={className} />;
+  if (status === "deferred") return <Clock className={className} />;
   return <Link2 className={className} />;
 }
 
@@ -321,14 +387,20 @@ function EditButton({
   currentTarget,
   onSubmit,
   disabled,
+  autoOpen = false,
+  label = "Edit target",
 }: {
-  currentTarget: MatchTarget;
+  currentTarget: MatchTarget | null;
   onSubmit: (target: Pick<MatchTarget, "kind" | "id">) => void;
   disabled?: boolean;
+  autoOpen?: boolean;
+  label?: string;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [kind, setKind] = useState(currentTarget.kind);
-  const [id, setId] = useState(currentTarget.id);
+  const [editing, setEditing] = useState(autoOpen);
+  // Unmapped rows have no current target — default the form to "repo" with an
+  // empty id so the reviewer types the assignment fresh.
+  const [kind, setKind] = useState<MatchTarget["kind"]>(currentTarget?.kind ?? "repo");
+  const [id, setId] = useState(currentTarget?.id ?? "");
 
   if (!editing) {
     return (
@@ -338,7 +410,7 @@ function EditButton({
         disabled={disabled}
         onClick={() => setEditing(true)}
       >
-        <Pencil className="h-3 w-3" /> Edit target
+        <Pencil className="h-3 w-3" /> {label}
       </ActionButton>
     );
   }

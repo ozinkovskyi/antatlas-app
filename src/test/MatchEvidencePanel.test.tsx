@@ -62,13 +62,20 @@ describe("MatchEvidencePanel — auto_linked", () => {
     expect(screen.getByTestId("action-edit")).toBeInTheDocument();
   });
 
-  // RA-5: "Confirm link" reads honestly — the engine has already linked the
-  // row, the reviewer is endorsing rather than approving a fresh candidate.
-  it("primary action reads 'Confirm link' (not 'Approve link') for auto_linked", () => {
+  // Single verb across reviewable statuses. The status banner ("Linked
+  // because:" vs "Needs review because:") conveys engine posture; the action
+  // verb is the same — PUT /approve, status → confirmed.
+  it("primary action reads 'Approve link' on auto_linked", () => {
     render(<MatchEvidencePanel evidence={makeEvidence()} />);
     const approve = screen.getByTestId("action-approve");
-    expect(approve).toHaveTextContent("Confirm link");
-    expect(approve).not.toHaveTextContent("Approve link");
+    expect(approve).toHaveTextContent("Approve link");
+    expect(approve).not.toHaveTextContent("Confirm link");
+  });
+
+  it("primary action reads 'Approve link' on needs_review (parity with auto_linked)", () => {
+    render(<MatchEvidencePanel evidence={makeEvidence({ status: "needs_review" })} />);
+    const approve = screen.getByTestId("action-approve");
+    expect(approve).toHaveTextContent("Approve link");
   });
 
   it("shows freshness state for trusted matches", () => {
@@ -115,7 +122,7 @@ describe("MatchEvidencePanel — needs_review", () => {
   it("hides freshness for untrusted matches and explains why", () => {
     render(<MatchEvidencePanel evidence={needsReview} />);
     expect(screen.queryByTestId("match-freshness")).not.toBeInTheDocument();
-    expect(screen.getByTestId("match-freshness-hidden")).toHaveTextContent(/only after this match is approved/i);
+    expect(screen.getByTestId("match-freshness-hidden")).toHaveTextContent(/only after this match is linked/i);
   });
 });
 
@@ -132,11 +139,30 @@ describe("MatchEvidencePanel — unmapped", () => {
     expect(screen.getByText(/No repo, spec, or service could be matched/i)).toBeInTheDocument();
   });
 
-  it("does NOT show freshness or review actions for unmapped", () => {
+  it("hides freshness for unmapped (no link → no freshness signal)", () => {
     const unmapped = makeEvidence({ status: "unmapped", target: null, signals: [], freshness: null });
     render(<MatchEvidencePanel evidence={unmapped} />);
     expect(screen.queryByTestId("match-freshness")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("review-actions")).not.toBeInTheDocument();
+  });
+
+  // After the action-flow redesign, unmapped is reviewable — the reviewer can
+  // Reject or Defer the doc as out-of-scope, or Assign a target via Edit. The
+  // Approve button is hidden because there's no target to approve.
+  it("shows Reject + Defer for unmapped (Approve is hidden — nothing to approve without a target)", () => {
+    const unmapped = makeEvidence({ status: "unmapped", target: null, signals: [], freshness: null });
+    render(
+      <MatchEvidencePanel
+        evidence={unmapped}
+        onApprove={vi.fn()}
+        onReject={vi.fn()}
+        onDefer={vi.fn()}
+        onEdit={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("review-actions")).toBeInTheDocument();
+    expect(screen.queryByTestId("action-approve")).not.toBeInTheDocument();
+    expect(screen.getByTestId("action-reject")).toBeInTheDocument();
+    expect(screen.getByTestId("action-defer")).toBeInTheDocument();
   });
 });
 
@@ -290,6 +316,177 @@ describe("MatchEvidencePanel — freshness gating", () => {
     expect(screen.queryByTestId("action-approve")).not.toBeInTheDocument();
   });
 });
+
+// Drawer-side parity for the action-flow redesign. Reviewers who open the
+// drawer on an archived row (rejected/deferred) must be able to Restore
+// without closing the drawer first — mirrors the per-row Restore button.
+describe("MatchEvidencePanel — Restore CTA (Archive parity)", () => {
+  it("renders the Restore CTA on rejected and fires onRestore with the match id", () => {
+    const evidence = makeEvidence({ status: "rejected", freshness: null });
+    const onRestore = vi.fn();
+    render(<MatchEvidencePanel evidence={evidence} onRestore={onRestore} />);
+
+    const cta = screen.getByTestId("action-restore");
+    expect(cta).toHaveTextContent(/Restore/i);
+    fireEvent.click(cta);
+    expect(onRestore).toHaveBeenCalledWith("match-1");
+  });
+
+  it("renders the Restore CTA on deferred (parity with rejected)", () => {
+    const evidence = makeEvidence({ status: "deferred", freshness: null });
+    const onRestore = vi.fn();
+    render(<MatchEvidencePanel evidence={evidence} onRestore={onRestore} />);
+
+    expect(screen.getByTestId("review-actions-restore")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("action-restore"));
+    expect(onRestore).toHaveBeenCalledWith("match-1");
+  });
+
+  it.each(["needs_review", "auto_linked", "unmapped", "confirmed"] as const)(
+    "does NOT render the Restore CTA for %s",
+    (status) => {
+      const evidence = makeEvidence({
+        status,
+        target: status === "unmapped" ? null : evidence_target(),
+        freshness: null,
+      });
+      render(
+        <MatchEvidencePanel
+          evidence={evidence}
+          onRestore={vi.fn()}
+          onApprove={vi.fn()}
+          onReject={vi.fn()}
+          onDefer={vi.fn()}
+          onEdit={vi.fn()}
+        />,
+      );
+      expect(screen.queryByTestId("action-restore")).not.toBeInTheDocument();
+    },
+  );
+});
+
+// Unmapped reviewers shouldn't have to hunt for the "Edit target" button —
+// the drawer is the Assign affordance, so the picker auto-opens with a label
+// that reads as Assign rather than Edit.
+describe("MatchEvidencePanel — Assign target on unmapped", () => {
+  it("opens the target picker form immediately when the row is unmapped (autoOpen)", () => {
+    const evidence = makeEvidence({ status: "unmapped", target: null, signals: [], freshness: null });
+    render(<MatchEvidencePanel evidence={evidence} onEdit={vi.fn()} />);
+
+    // Form is visible without a click — autoOpen=true on EditButton.
+    expect(screen.getByTestId("edit-form")).toBeInTheDocument();
+    expect(screen.getByTestId("edit-kind")).toBeInTheDocument();
+    expect(screen.getByTestId("edit-id")).toBeInTheDocument();
+  });
+
+  it("'Assign target' (not 'Edit target') is the label on unmapped — and 'Edit target' on linked rows", () => {
+    // Auto-linked has a target; the picker stays collapsed behind the
+    // "Edit target" button.
+    const linked = makeEvidence({ status: "auto_linked" });
+    const { unmount } = render(<MatchEvidencePanel evidence={linked} onEdit={vi.fn()} />);
+    expect(screen.getByTestId("action-edit")).toHaveTextContent(/Edit target/i);
+    expect(screen.queryByTestId("edit-form")).not.toBeInTheDocument();
+    unmount();
+
+    // Unmapped opens the form directly — there's no separate button to click,
+    // but the form is visible, which means the autoOpen+label flow worked.
+    const unmapped = makeEvidence({ status: "unmapped", target: null, signals: [] });
+    render(<MatchEvidencePanel evidence={unmapped} onEdit={vi.fn()} />);
+    expect(screen.queryByText(/Edit target/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId("edit-form")).toBeInTheDocument();
+  });
+});
+
+// P2.2 — drawer-only "Re-open for review" affordance on confirmed rows.
+// confirmed is otherwise HUMAN_LOCKED; this is the single deliberate way to
+// pull a finalized approval back to needs_review and there is intentionally
+// no row button. The CTA renders only on confirmed.
+describe("MatchEvidencePanel — Re-open for review CTA (drawer-only on confirmed)", () => {
+  it("renders the Re-open CTA on confirmed and fires onUnconfirm with the match id", () => {
+    const evidence = makeEvidence({
+      status: "confirmed",
+      target: evidence_target(),
+      freshness: { state: "fresh", reason: null },
+    });
+    const onUnconfirm = vi.fn();
+    render(<MatchEvidencePanel evidence={evidence} onUnconfirm={onUnconfirm} />);
+
+    const cta = screen.getByTestId("action-unconfirm");
+    expect(cta).toHaveTextContent(/Re-open for review/i);
+    fireEvent.click(cta);
+    expect(onUnconfirm).toHaveBeenCalledWith("match-1");
+  });
+
+  it.each(["needs_review", "auto_linked", "unmapped", "rejected", "deferred"] as const)(
+    "does NOT render the Re-open CTA for %s",
+    (status) => {
+      const evidence = makeEvidence({
+        status,
+        target: status === "unmapped" ? null : evidence_target(),
+        freshness: null,
+      });
+      render(
+        <MatchEvidencePanel
+          evidence={evidence}
+          onUnconfirm={vi.fn()}
+          onApprove={vi.fn()}
+          onReject={vi.fn()}
+          onDefer={vi.fn()}
+          onEdit={vi.fn()}
+          onRestore={vi.fn()}
+        />,
+      );
+      expect(screen.queryByTestId("action-unconfirm")).not.toBeInTheDocument();
+    },
+  );
+
+  it("disables the Re-open CTA while pending", () => {
+    const evidence = makeEvidence({
+      status: "confirmed",
+      target: evidence_target(),
+      freshness: { state: "fresh", reason: null },
+    });
+    render(<MatchEvidencePanel evidence={evidence} pending onUnconfirm={vi.fn()} />);
+    expect(screen.getByTestId("action-unconfirm")).toBeDisabled();
+  });
+
+  // P2.2 — confirmed rows can be re-targeted in the drawer without round-
+  // tripping through Re-open. EditButton lives in the same block as the
+  // Re-open CTA so reviewers see both options together.
+  it("renders Edit alongside Re-open on confirmed when onEdit is provided", () => {
+    const evidence = makeEvidence({
+      status: "confirmed",
+      target: evidence_target(),
+      freshness: { state: "fresh", reason: null },
+    });
+    render(
+      <MatchEvidencePanel
+        evidence={evidence}
+        onEdit={vi.fn()}
+        onUnconfirm={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("action-unconfirm")).toBeInTheDocument();
+    expect(screen.getByTestId("action-edit")).toBeInTheDocument();
+  });
+
+  it("does NOT render Edit on confirmed when onEdit is not provided", () => {
+    const evidence = makeEvidence({
+      status: "confirmed",
+      target: evidence_target(),
+      freshness: { state: "fresh", reason: null },
+    });
+    render(<MatchEvidencePanel evidence={evidence} onUnconfirm={vi.fn()} />);
+    expect(screen.getByTestId("action-unconfirm")).toBeInTheDocument();
+    expect(screen.queryByTestId("action-edit")).not.toBeInTheDocument();
+  });
+});
+
+// Helper for the it.each block above — keeps the trusted-target object
+// constant across statuses without re-declaring inline.
+function evidence_target(): MatchTarget {
+  return { kind: "repo", id: "repo-1", name: "acme/api", url: "https://github.com/acme/api" };
+}
 
 // B1 regression: backend Prisma enum SignalType has 12 values; if any of them
 // reaches the panel without a label, summarize() throws and the row renders

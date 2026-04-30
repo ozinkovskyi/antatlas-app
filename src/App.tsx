@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 import { SignedIn, SignedOut, RedirectToSignIn, useAuth } from "@clerk/clerk-react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import AuthLayout from "@/layouts/AuthLayout";
 import OnboardingLayout from "@/layouts/OnboardingLayout";
 import DashboardLayout from "@/layouts/DashboardLayout";
@@ -83,11 +84,46 @@ const App = () => (
               </ProtectedRoute>
             }
           >
-            <Route index element={<FreshnessPage />} />
-            <Route path="review" element={<ReviewQueuePage />} />
-            <Route path="architecture" element={<ArchitecturePage />} />
-            <Route path="trails" element={<FeatureTrailsPage />} />
-            <Route path="settings" element={<SettingsPage />} />
+            <Route
+              index
+              element={
+                <ErrorBoundary surface="Freshness page">
+                  <FreshnessPage />
+                </ErrorBoundary>
+              }
+            />
+            <Route
+              path="review"
+              element={
+                <ErrorBoundary surface="Review queue">
+                  <ReviewQueuePage />
+                </ErrorBoundary>
+              }
+            />
+            <Route
+              path="architecture"
+              element={
+                <ErrorBoundary surface="Architecture">
+                  <ArchitecturePage />
+                </ErrorBoundary>
+              }
+            />
+            <Route
+              path="trails"
+              element={
+                <ErrorBoundary surface="Feature trails">
+                  <FeatureTrailsPage />
+                </ErrorBoundary>
+              }
+            />
+            <Route
+              path="settings"
+              element={
+                <ErrorBoundary surface="Settings">
+                  <SettingsPage />
+                </ErrorBoundary>
+              }
+            />
           </Route>
 
           <Route path="*" element={<NotFound />} />

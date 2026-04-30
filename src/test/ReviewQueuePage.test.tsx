@@ -11,6 +11,7 @@ const mockRejectMutate = vi.fn();
 const mockDeferMutate = vi.fn();
 const mockEditMutate = vi.fn();
 const mockReviveMutate = vi.fn();
+const mockUnconfirmMutate = vi.fn();
 
 vi.mock("../hooks/useMatchEvidence", () => ({
   useReviewQueue: (opts: unknown) => mockUseReviewQueue(opts),
@@ -21,6 +22,7 @@ vi.mock("../hooks/useMatchEvidence", () => ({
   useDeferMatch: () => ({ mutate: mockDeferMutate, isPending: false }),
   useEditMatch: () => ({ mutate: mockEditMutate, isPending: false }),
   useReviveMatch: () => ({ mutate: mockReviveMutate, isPending: false }),
+  useUnconfirmMatch: () => ({ mutate: mockUnconfirmMutate, isPending: false }),
 }));
 
 const mockToast = vi.fn();
@@ -68,6 +70,7 @@ const baseItem = {
   },
   signalCount: 3,
   topSignalType: "repo_url" as const,
+  lastDecisionReason: null as string | null,
 };
 
 function pageOf(items: unknown[], opts: { total?: number; hasMore?: boolean } = {}) {
@@ -113,9 +116,15 @@ describe("ReviewQueuePage", () => {
     mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
     mockUseQueueSummary.mockReturnValue({
       data: {
-        actionRequired: 0,
-        buckets: { needs_review: 0, unmapped: 0, rejected: 0, deferred: 0 },
-        trusted: { auto_linked: 0, confirmed: 0 },
+        buckets: {
+          needs_review: 0,
+          auto_linked: 0,
+          unmapped: 0,
+          confirmed: 0,
+          rejected: 0,
+          deferred: 0,
+        },
+        tabs: { open: 0, trusted: 0, archive: 0 },
       },
     });
   });
@@ -125,8 +134,9 @@ describe("ReviewQueuePage", () => {
 
     renderPage();
 
-    // "open" is the virtual tab that aggregates needs_review + unmapped on the API side.
-    // pageSize: 50 discriminates the main fetch from the per-tab pageSize:1 count fetches.
+    // "open" is the virtual tab that aggregates needs_review + auto_linked + unmapped
+    // on the API side. pageSize: 50 discriminates the main fetch from the per-tab
+    // pageSize:1 count fetches.
     expect(mockUseReviewQueue).toHaveBeenCalledWith(
       expect.objectContaining({ status: "open", page: 1, pageSize: 50 }),
     );
@@ -332,20 +342,26 @@ describe("ReviewQueuePage", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
       mockUseQueueSummary.mockReturnValue({
         data: {
-          actionRequired: 17,
-          buckets: { needs_review: 3, unmapped: 14, rejected: 2, deferred: 5 },
-          trusted: { auto_linked: 8, confirmed: 4 },
+          buckets: {
+            needs_review: 3,
+            auto_linked: 8,
+            unmapped: 14,
+            confirmed: 4,
+            rejected: 2,
+            deferred: 5,
+          },
+          tabs: { open: 25, trusted: 4, archive: 7 },
         },
       });
       renderPage();
-      // Open tab aggregates needs_review + unmapped via summary.actionRequired.
-      expect(screen.getByTestId("tab-count-open")).toHaveTextContent("17");
-      // Trusted tab aggregates auto_linked + confirmed (engine-trust + human-trust).
-      // Reads from summary.trusted, not buckets, so the action-required total
-      // stays clean.
-      expect(screen.getByTestId("tab-count-trusted")).toHaveTextContent("12");
-      // Archive tab aggregates rejected + deferred — both terminal in this
-      // codebase, so they share one audit-history surface.
+      // Open tab aggregates needs_review + auto_linked + unmapped via
+      // summary.tabs.open — auto_linked is engine-only and still needs
+      // human ratification, so it joins the action-required pile.
+      expect(screen.getByTestId("tab-count-open")).toHaveTextContent("25");
+      // Trusted tab is human-locked confirmed only. Reads summary.tabs.trusted.
+      expect(screen.getByTestId("tab-count-trusted")).toHaveTextContent("4");
+      // Archive tab aggregates rejected + deferred — both restorable in this
+      // redesign, so they share one recoverable-history surface.
       expect(screen.getByTestId("tab-count-archive")).toHaveTextContent("7");
     });
   });
@@ -529,7 +545,7 @@ describe("ReviewQueuePage", () => {
       fireEvent.click(getByTestId("toast-undo-defer"));
 
       expect(mockReviveMutate).toHaveBeenCalledWith(
-        { matchId: "match-1", reason: "undo defer" },
+        { matchId: "match-1", reason: "undo" },
         expect.objectContaining({ onError: expect.any(Function) }),
       );
     });
@@ -559,7 +575,7 @@ describe("ReviewQueuePage", () => {
       onError({ message: "weird internal text" });
 
       const lastToast = mockToast.mock.calls.at(-1)![0];
-      expect(lastToast.description).toBe("Something went wrong while approving.");
+      expect(lastToast.description).toBe("Could not approve this match.");
     });
   });
 
@@ -728,6 +744,80 @@ describe("ReviewQueuePage", () => {
 
       expect(screen.getByTestId("match-drawer-loading")).toBeInTheDocument();
     });
+
+    // P2.2 — drawer-only Re-open path. Clicking Re-open dispatches
+    // useUnconfirmMatch with the match id, fires a "Re-opened for review"
+    // toast on success, and dismisses the drawer. There is intentionally no
+    // row-level button — confirmed remains visually terminal in the queue.
+    it("re-opening a confirmed match from the drawer dispatches useUnconfirmMatch with the match id", () => {
+      const confirmedItem = { ...baseItem, status: "confirmed" as const };
+      const confirmedEvidence = { ...baseEvidence, status: "confirmed" as const };
+      mockUseReviewQueue.mockReturnValue(pageOf([confirmedItem]));
+      mockUseMatchEvidence.mockReturnValue({
+        data: confirmedEvidence,
+        isLoading: false,
+        error: null,
+      });
+
+      renderPage("/dashboard/review?status=trusted");
+      fireEvent.click(screen.getByTestId("queue-row-match-1"));
+      fireEvent.click(screen.getByTestId("action-unconfirm"));
+
+      expect(mockUnconfirmMutate).toHaveBeenCalledWith(
+        { matchId: "match-1", reason: "unconfirm" },
+        expect.objectContaining({
+          onSuccess: expect.any(Function),
+          onError: expect.any(Function),
+          onSettled: expect.any(Function),
+        }),
+      );
+    });
+
+    it("re-opening from the drawer fires a 'Re-opened for review' toast and closes the drawer on success", () => {
+      const confirmedItem = { ...baseItem, status: "confirmed" as const };
+      const confirmedEvidence = { ...baseEvidence, status: "confirmed" as const };
+      mockUseReviewQueue.mockReturnValue(pageOf([confirmedItem]));
+      mockUseMatchEvidence.mockReturnValue({
+        data: confirmedEvidence,
+        isLoading: false,
+        error: null,
+      });
+
+      renderPage("/dashboard/review?status=trusted");
+      fireEvent.click(screen.getByTestId("queue-row-match-1"));
+      fireEvent.click(screen.getByTestId("action-unconfirm"));
+
+      const onSuccess = mockUnconfirmMutate.mock.calls[0][1].onSuccess;
+      act(() => onSuccess());
+
+      const toastArgs = mockToast.mock.calls.at(-1)![0];
+      expect(toastArgs.title).toBe("Re-opened for review");
+      expect(toastArgs.description).toBe("Payments API Reference");
+      expect(screen.queryByTestId("match-drawer")).not.toBeInTheDocument();
+    });
+
+    it("a failed re-open keeps the drawer open and shows a destructive toast", () => {
+      const confirmedItem = { ...baseItem, status: "confirmed" as const };
+      const confirmedEvidence = { ...baseEvidence, status: "confirmed" as const };
+      mockUseReviewQueue.mockReturnValue(pageOf([confirmedItem]));
+      mockUseMatchEvidence.mockReturnValue({
+        data: confirmedEvidence,
+        isLoading: false,
+        error: null,
+      });
+
+      renderPage("/dashboard/review?status=trusted");
+      fireEvent.click(screen.getByTestId("queue-row-match-1"));
+      fireEvent.click(screen.getByTestId("action-unconfirm"));
+
+      const onError = mockUnconfirmMutate.mock.calls[0][1].onError;
+      act(() => onError({ message: "conflict" }));
+
+      const toastArgs = mockToast.mock.calls.at(-1)![0];
+      expect(toastArgs.title).toBe("Re-open failed");
+      expect(toastArgs.variant).toBe("destructive");
+      expect(screen.getByTestId("match-drawer")).toBeInTheDocument();
+    });
   });
 
   // NR-2: URL drives the active tab so the Freshness "needs review" badge can
@@ -751,22 +841,26 @@ describe("ReviewQueuePage", () => {
       );
     });
 
-    // Backwards-compat: NR-1 (and any saved bookmarks) deep-link to ?status=needs_review
-    // or ?status=unmapped. Both must keep working — they now resolve to the Open tab.
-    it("redirects legacy ?status=needs_review to the Open tab", () => {
+    // ?status=needs_review and ?status=unmapped are first-class Open sub-filter
+    // chip URLs. The page lands on the Open tab with the corresponding chip
+    // selected; the API receives the raw status. Old bookmarks land on the
+    // narrowed view (which is what the user originally intended).
+    it("?status=needs_review opens the Open tab with the Needs review chip active", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([]));
       renderPage("/dashboard/review?status=needs_review");
       expect(mockUseReviewQueue).toHaveBeenCalledWith(
-        expect.objectContaining({ status: "open", page: 1, pageSize: 50 }),
+        expect.objectContaining({ status: "needs_review", page: 1, pageSize: 50 }),
       );
+      expect(screen.getByTestId("open-filter-needs_review")).toHaveAttribute("data-active", "true");
     });
 
-    it("redirects legacy ?status=unmapped to the Open tab", () => {
+    it("?status=unmapped opens the Open tab with the Unmapped chip active", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([]));
       renderPage("/dashboard/review?status=unmapped");
       expect(mockUseReviewQueue).toHaveBeenCalledWith(
-        expect.objectContaining({ status: "open", page: 1, pageSize: 50 }),
+        expect.objectContaining({ status: "unmapped", page: 1, pageSize: 50 }),
       );
+      expect(screen.getByTestId("open-filter-unmapped")).toHaveAttribute("data-active", "true");
     });
 
     it("clicking a tab updates the URL search param", () => {
@@ -777,12 +871,11 @@ describe("ReviewQueuePage", () => {
     });
   });
 
-  // H1: Auto-linked + Confirmed collapsed into a single Trusted tab. Both
-  // are FRESHNESS_ELIGIBLE — engine-trust vs. human-trust is provenance, not
-  // workspace, so they share one read-only audit surface with an inner
-  // sub-filter for the rare case someone wants to see only one or the other.
+  // Trusted tab is human-locked confirmed-only after the action-flow redesign.
+  // auto_linked moved to Open (engine-guess still needs human ratification),
+  // so there is no sub-filter — the tab is a single coherent status.
   describe("Trusted tab", () => {
-    it("clicking Trusted sets ?status=trusted and queries the aggregated bucket", () => {
+    it("clicking Trusted sets ?status=trusted and queries confirmed only", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([]));
       renderPage();
       fireEvent.click(screen.getByText("Trusted"));
@@ -792,35 +885,29 @@ describe("ReviewQueuePage", () => {
       );
     });
 
-    it("legacy ?status=auto_linked opens Trusted tab with Auto-linked sub-filter active", () => {
+    it("?status=auto_linked opens the Open tab with the Auto-linked chip active", () => {
+      // After the flow redesign, auto_linked belongs to Open. The URL is now a
+      // first-class Open sub-filter; the API receives the raw status and the
+      // page lands on the Open tab with the matching chip selected.
       mockUseReviewQueue.mockReturnValue(pageOf([]));
       renderPage("/dashboard/review?status=auto_linked");
       expect(mockUseReviewQueue).toHaveBeenCalledWith(
         expect.objectContaining({ status: "auto_linked", page: 1, pageSize: 50 }),
       );
-      expect(screen.getByTestId("trusted-subfilter")).toBeInTheDocument();
-      expect(screen.getByTestId("trusted-filter-auto_linked")).toHaveAttribute("data-active", "true");
+      expect(screen.getByTestId("open-filter-auto_linked")).toHaveAttribute("data-active", "true");
     });
 
-    it("legacy ?status=confirmed opens Trusted tab with Confirmed sub-filter active", () => {
+    it("?status=confirmed lands on the Trusted tab and queries confirmed", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([]));
       renderPage("/dashboard/review?status=confirmed");
       expect(mockUseReviewQueue).toHaveBeenCalledWith(
         expect.objectContaining({ status: "confirmed", page: 1, pageSize: 50 }),
       );
-      expect(screen.getByTestId("trusted-filter-confirmed")).toHaveAttribute("data-active", "true");
     });
 
-    it("clicking the Auto-linked sub-filter narrows the URL to ?status=auto_linked", () => {
+    it("Trusted has no sub-filter — single-status tab needs no chips", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([]));
       renderPage("/dashboard/review?status=trusted");
-      fireEvent.click(screen.getByTestId("trusted-filter-auto_linked"));
-      expect(lastSearch).toBe("?status=auto_linked");
-    });
-
-    it("Trusted sub-filter is hidden on non-trusted tabs", () => {
-      mockUseReviewQueue.mockReturnValue(pageOf([]));
-      renderPage();
       expect(screen.queryByTestId("trusted-subfilter")).not.toBeInTheDocument();
     });
 
@@ -835,14 +922,39 @@ describe("ReviewQueuePage", () => {
   // terminal in this codebase (deferred is HUMAN_LOCKED; no resurface job),
   // so they share an audit-only surface with an inner sub-filter.
   describe("Archive tab", () => {
-    it("clicking Archive sets ?status=archive and queries the aggregated bucket", () => {
+    // P2.3 — clicking Archive defaults to the Deferred chip rather than the
+    // aggregated bucket. Deferred is the more recoverable side of archive (a
+    // reviewer who snoozed something is more likely to come back than one who
+    // rejected). The aggregated rejected+deferred view stays reachable by
+    // toggling the active Deferred chip off — see the next test.
+    it("clicking Archive sets ?status=deferred and queries the deferred bucket", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([]));
       renderPage();
       fireEvent.click(screen.getByText("Archive"));
-      expect(lastSearch).toBe("?status=archive");
+      expect(lastSearch).toBe("?status=deferred");
       expect(mockUseReviewQueue).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: "deferred", page: 1, pageSize: 50 }),
+      );
+      expect(screen.getByTestId("archive-filter-deferred")).toHaveAttribute("data-active", "true");
+    });
+
+    it("toggling the Deferred chip off lands on the aggregated archive view", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=deferred");
+      // Click the active Deferred chip → toggles back to the parent ?status=archive.
+      fireEvent.click(screen.getByTestId("archive-filter-deferred"));
+      expect(lastSearch).toBe("?status=archive");
+    });
+
+    it("legacy ?status=archive deep link still opens the aggregated view (no auto-redirect)", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=archive");
+      expect(mockUseReviewQueue).toHaveBeenCalledWith(
         expect.objectContaining({ status: "archive", page: 1, pageSize: 50 }),
       );
+      // Aggregated view = no chip selected.
+      expect(screen.getByTestId("archive-filter-rejected")).not.toHaveAttribute("data-active");
+      expect(screen.getByTestId("archive-filter-deferred")).not.toHaveAttribute("data-active");
     });
 
     it("legacy ?status=rejected opens Archive tab with Rejected sub-filter active", () => {
@@ -882,6 +994,79 @@ describe("ReviewQueuePage", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([]));
       renderPage("/dashboard/review?status=archive");
       expect(screen.getByText(/No archived decisions yet/i)).toBeInTheDocument();
+    });
+  });
+
+  // Open tab sub-filter — splits Open into Needs review | Auto-linked | Unmapped
+  // chips. Mirrors the Archive sub-filter contract: clicking a chip narrows the
+  // URL to that raw status; clicking the active chip toggles back to the
+  // aggregated ?status=open view. Backend list endpoint accepts the raw status
+  // values directly (matches.ts:127).
+  describe("Open tab sub-filter", () => {
+    it("renders the three chips on the Open tab", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage();
+      expect(screen.getByTestId("open-subfilter")).toBeInTheDocument();
+      expect(screen.getByTestId("open-filter-needs_review")).toBeInTheDocument();
+      expect(screen.getByTestId("open-filter-auto_linked")).toBeInTheDocument();
+      expect(screen.getByTestId("open-filter-unmapped")).toBeInTheDocument();
+    });
+
+    it("aggregated ?status=open leaves all chips inactive", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=open");
+      expect(screen.getByTestId("open-filter-needs_review")).not.toHaveAttribute("data-active");
+      expect(screen.getByTestId("open-filter-auto_linked")).not.toHaveAttribute("data-active");
+      expect(screen.getByTestId("open-filter-unmapped")).not.toHaveAttribute("data-active");
+    });
+
+    it("clicking the Needs review chip narrows the URL to ?status=needs_review and refetches", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage();
+      fireEvent.click(screen.getByTestId("open-filter-needs_review"));
+      expect(lastSearch).toBe("?status=needs_review");
+      expect(mockUseReviewQueue).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: "needs_review", page: 1, pageSize: 50 }),
+      );
+      expect(screen.getByTestId("open-filter-needs_review")).toHaveAttribute("data-active", "true");
+    });
+
+    it("?status=auto_linked deep link opens Open tab with Auto-linked chip active", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=auto_linked");
+      expect(mockUseReviewQueue).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "auto_linked", page: 1, pageSize: 50 }),
+      );
+      expect(screen.getByTestId("open-subfilter")).toBeInTheDocument();
+      expect(screen.getByTestId("open-filter-auto_linked")).toHaveAttribute("data-active", "true");
+    });
+
+    it("?status=unmapped deep link opens Open tab with Unmapped chip active", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=unmapped");
+      expect(mockUseReviewQueue).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "unmapped", page: 1, pageSize: 50 }),
+      );
+      expect(screen.getByTestId("open-filter-unmapped")).toHaveAttribute("data-active", "true");
+    });
+
+    it("toggling the active chip off lands back on the aggregated ?status=open view", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=needs_review");
+      fireEvent.click(screen.getByTestId("open-filter-needs_review"));
+      expect(lastSearch).toBe("?status=open");
+    });
+
+    it("Open sub-filter is hidden on Trusted and Archive tabs", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=trusted");
+      expect(screen.queryByTestId("open-subfilter")).not.toBeInTheDocument();
+    });
+
+    it("renders chip-specific empty state when a narrowed Open bucket is empty", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=auto_linked");
+      expect(screen.getByTestId("open-filter-empty")).toBeInTheDocument();
     });
   });
 
@@ -977,31 +1162,50 @@ describe("ReviewQueuePage", () => {
     });
   });
 
-  // RA-5: row label parity with the drawer. "Approve" reads honestly for
-  // needs_review (engine proposed a candidate); "Confirm" reads honestly for
-  // auto_linked (engine already linked, reviewer is endorsing). The verb
-  // change matters because the action column is the busiest part of the
-  // queue and the wrong word makes a high-confidence row look like a fresh
-  // candidate to scrutinise.
-  describe("auto_linked row Confirm verb", () => {
-    it("primary action reads 'Confirm' (not 'Approve') for auto_linked rows", () => {
+  // The primary verb is "Approve" across both reviewable statuses — the status
+  // badge already conveys engine posture (Auto-linked vs Needs review), and
+  // splitting the action verb only added cognitive load without changing what
+  // the button does (PUT /approve, status → confirmed, toast "Approved").
+  describe("primary action label parity", () => {
+    it("reads 'Approve' on auto_linked rows", () => {
       const autoLinked = { ...baseItem, status: "auto_linked" as const };
       mockUseReviewQueue.mockReturnValue(pageOf([autoLinked]));
-      renderPage("/dashboard/review?status=trusted");
+      renderPage("/dashboard/review?status=open");
 
       const button = screen.getByTestId("approve-match-1");
-      expect(button).toHaveTextContent("Confirm");
-      expect(button).not.toHaveTextContent("Approve");
-      expect(button).toHaveAttribute("title", "Confirm match (a)");
+      expect(button).toHaveTextContent("Approve");
+      expect(button).not.toHaveTextContent("Confirm");
+      expect(button).toHaveAttribute("title", "Approve match (a)");
     });
 
-    it("primary action keeps 'Approve' for needs_review rows", () => {
+    it("reads 'Approve' on needs_review rows", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
       renderPage();
 
       const button = screen.getByTestId("approve-match-1");
       expect(button).toHaveTextContent("Approve");
       expect(button).toHaveAttribute("title", "Approve match (a)");
+    });
+  });
+
+  // P2.4 — icon-only buttons use the same string for `title` and `aria-label`,
+  // including the keyboard shortcut. Drift between the two desyncs the visible
+  // tooltip from what screen readers announce.
+  describe("aria-label/title parity on icon-only buttons", () => {
+    it("Reject button announces the same text as its tooltip (with shortcut)", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      renderPage();
+      const button = screen.getByTestId("reject-match-1");
+      expect(button).toHaveAttribute("title", "Reject match (r)");
+      expect(button).toHaveAttribute("aria-label", "Reject match (r)");
+    });
+
+    it("Defer button announces the same text as its tooltip (with shortcut)", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      renderPage();
+      const button = screen.getByTestId("defer-match-1");
+      expect(button).toHaveAttribute("title", "Defer match (d)");
+      expect(button).toHaveAttribute("aria-label", "Defer match (d)");
     });
   });
 
@@ -1068,27 +1272,371 @@ describe("ReviewQueuePage", () => {
     });
   });
 
-  // RA-1: Non-actionable rows (unmapped / confirmed / rejected / deferred)
-  // render `—` instead of buttons. Without a tooltip, reviewers see a row with
-  // no controls and assume the page is broken. Each non-actionable status now
-  // explains itself on hover.
+  // RA-1: After the action-flow redesign, confirmed is the only status that
+  // renders an empty `—` cell — every other status surfaces a button (Restore
+  // for archive, Assign+Reject+Defer for unmapped, Approve/Confirm trio for
+  // needs_review/auto_linked). The empty-cell tooltip still explains why
+  // confirmed is read-only.
   describe("non-actionable row tooltip", () => {
-    it.each([
-      { status: "unmapped" as const, expected: "No target to act on. Open the row to assign one." },
-      { status: "confirmed" as const, expected: "Already confirmed by a reviewer." },
-      { status: "rejected" as const, expected: "Rejected — see the row's drawer for the reason." },
-      { status: "deferred" as const, expected: "Deferred — open the row to revive." },
-    ])("$status row carries a tooltip explaining why no actions are shown", ({ status, expected }) => {
+    it("'confirmed' row renders the empty cell with an explanatory tooltip", () => {
       mockUseReviewQueue.mockReturnValue(
-        pageOf([{ ...baseItem, matchId: `m-${status}`, status }]),
+        pageOf([{ ...baseItem, matchId: "m-confirmed", status: "confirmed" as const }]),
+      );
+      renderPage("/dashboard/review?status=trusted");
+      const cell = screen.getByTestId("row-actions-empty-m-confirmed");
+      expect(cell).toHaveAttribute("title", "Already confirmed by a reviewer.");
+      expect(screen.queryByTestId("approve-m-confirmed")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("reject-m-confirmed")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("defer-m-confirmed")).not.toBeInTheDocument();
+    });
+
+    it("'rejected' row renders a Restore button (recoverable history)", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-rejected", status: "rejected" as const }]),
+      );
+      renderPage("/dashboard/review?status=archive");
+      expect(screen.getByTestId("restore-m-rejected")).toBeInTheDocument();
+      expect(screen.queryByTestId("row-actions-empty-m-rejected")).not.toBeInTheDocument();
+    });
+
+    it("'deferred' row renders a Restore button (recoverable history)", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-deferred", status: "deferred" as const }]),
+      );
+      renderPage("/dashboard/review?status=archive");
+      expect(screen.getByTestId("restore-m-deferred")).toBeInTheDocument();
+      expect(screen.queryByTestId("row-actions-empty-m-deferred")).not.toBeInTheDocument();
+    });
+
+    it("'unmapped' row renders Assign + Reject + Defer (no target, but reviewer can dismiss)", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-unmapped", status: "unmapped" as const, target: null }]),
       );
       renderPage();
-      const cell = screen.getByTestId(`row-actions-empty-m-${status}`);
-      expect(cell).toHaveAttribute("title", expected);
-      // Action buttons must not render for non-actionable rows.
-      expect(screen.queryByTestId(`approve-m-${status}`)).not.toBeInTheDocument();
-      expect(screen.queryByTestId(`reject-m-${status}`)).not.toBeInTheDocument();
-      expect(screen.queryByTestId(`defer-m-${status}`)).not.toBeInTheDocument();
+      expect(screen.getByTestId("assign-m-unmapped")).toBeInTheDocument();
+      expect(screen.getByTestId("reject-m-unmapped")).toBeInTheDocument();
+      expect(screen.getByTestId("defer-m-unmapped")).toBeInTheDocument();
+      expect(screen.queryByTestId("row-actions-empty-m-unmapped")).not.toBeInTheDocument();
+    });
+  });
+
+  // P1-Restore + P2-Assign behaviors. Pins the wiring between the new row
+  // buttons and the mutation hooks/toasts. Without these, the click handler
+  // can silently regress (wrong reason, wrong toast copy, missing pending-id
+  // gating) without breaking any other test.
+  describe("Restore button (Archive)", () => {
+    it("dispatches useReviveMatch with the match id and a 'restore' reason", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-rejected", status: "rejected" as const }]),
+      );
+      renderPage("/dashboard/review?status=archive");
+
+      fireEvent.click(screen.getByTestId("restore-m-rejected"));
+
+      expect(mockReviveMutate).toHaveBeenCalledWith(
+        { matchId: "m-rejected", reason: "restore" },
+        expect.objectContaining({
+          onSuccess: expect.any(Function),
+          onError: expect.any(Function),
+          onSettled: expect.any(Function),
+        }),
+      );
+    });
+
+    it("'u' keyboard shortcut restores the focused archive row (deferred too, not just rejected)", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-deferred", status: "deferred" as const }]),
+      );
+      renderPage("/dashboard/review?status=archive");
+
+      fireEvent.keyDown(document, { key: "u" });
+
+      expect(mockReviveMutate).toHaveBeenCalledWith(
+        { matchId: "m-deferred", reason: "restore" },
+        expect.any(Object),
+      );
+    });
+
+    it("'u' is a no-op on non-archive rows — a focused needs_review row should not revive", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      renderPage();
+
+      fireEvent.keyDown(document, { key: "u" });
+
+      expect(mockReviveMutate).not.toHaveBeenCalled();
+    });
+
+    it("Restore success toast announces the doc title so the reviewer can confirm at a glance", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-rejected", status: "rejected" as const }]),
+      );
+      mockReviveMutate.mockImplementation(
+        (_vars: unknown, opts: { onSuccess?: () => void }) => opts?.onSuccess?.(),
+      );
+      renderPage("/dashboard/review?status=archive");
+
+      fireEvent.click(screen.getByTestId("restore-m-rejected"));
+
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Restored",
+          description: "Payments API Reference",
+        }),
+      );
+    });
+  });
+
+  // P3 — inline rejection/defer reason preview on Archive rows. Pins that the
+  // reason renders alongside the doc title only on rejected/deferred rows, with
+  // a full-text title= for long reasons. Without these, the preview can silently
+  // regress to leaking onto Open/Trusted rows or vanish from Archive entirely.
+  describe("inline decision reason preview (Archive)", () => {
+    it("renders the latest decision reason under the doc title on a rejected row", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([
+          {
+            ...baseItem,
+            matchId: "m-rejected",
+            status: "rejected" as const,
+            lastDecisionReason: "Duplicate of acme/api#42",
+          },
+        ]),
+      );
+      renderPage("/dashboard/review?status=archive");
+
+      const reason = screen.getByTestId("archive-reason-m-rejected");
+      expect(reason).toBeInTheDocument();
+      expect(reason).toHaveTextContent("Duplicate of acme/api#42");
+      // Full text in title= so a truncated long reason is still recoverable.
+      expect(reason).toHaveAttribute("title", "Duplicate of acme/api#42");
+    });
+
+    it("renders the reason on a deferred row too — both archive statuses are previewed", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([
+          {
+            ...baseItem,
+            matchId: "m-deferred",
+            status: "deferred" as const,
+            lastDecisionReason: "Waiting on the platform team",
+          },
+        ]),
+      );
+      renderPage("/dashboard/review?status=archive");
+
+      expect(screen.getByTestId("archive-reason-m-deferred")).toHaveTextContent(
+        "Waiting on the platform team",
+      );
+    });
+
+    it("does not render the preview when lastDecisionReason is null (e.g. legacy archive row with no log)", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([
+          {
+            ...baseItem,
+            matchId: "m-rejected",
+            status: "rejected" as const,
+            lastDecisionReason: null,
+          },
+        ]),
+      );
+      renderPage("/dashboard/review?status=archive");
+
+      expect(screen.queryByTestId("archive-reason-m-rejected")).not.toBeInTheDocument();
+    });
+
+    // Non-archive rows may carry a reason too (e.g. an old edit reason) but the
+    // preview is intentionally archive-specific reviewer context. Surfacing it
+    // on confirmed/needs_review/auto_linked/unmapped rows would be noise.
+    it.each([
+      ["needs_review"] as const,
+      ["auto_linked"] as const,
+      ["unmapped"] as const,
+      ["confirmed"] as const,
+    ])("does not render the preview on %s rows even when a reason is set", (status) => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([
+          {
+            ...baseItem,
+            matchId: `m-${status}`,
+            status,
+            lastDecisionReason: "stale reason from a prior decision",
+          },
+        ]),
+      );
+      renderPage(
+        status === "confirmed"
+          ? "/dashboard/review?status=trusted"
+          : "/dashboard/review",
+      );
+
+      expect(screen.queryByTestId(`archive-reason-m-${status}`)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Assign button (Open / unmapped)", () => {
+    it("clicking Assign opens the evidence drawer for the unmapped row", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-unmapped", status: "unmapped" as const, target: null }]),
+      );
+      // The drawer reads useMatchEvidence(matchId) once a row is selected.
+      mockUseMatchEvidence.mockReturnValue({
+        data: {
+          matchId: "m-unmapped",
+          status: "unmapped",
+          target: null,
+          signals: [],
+          freshness: null,
+        },
+        isLoading: false,
+        error: null,
+      });
+
+      renderPage();
+
+      // Drawer is closed before the click.
+      expect(screen.queryByTestId("match-evidence-panel")).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId("assign-m-unmapped"));
+
+      // Drawer opens; the panel renders with the unmapped status.
+      const panel = screen.getByTestId("match-evidence-panel");
+      expect(panel).toBeInTheDocument();
+      expect(panel).toHaveAttribute("data-match-status", "unmapped");
+    });
+
+    it("'a' keyboard shortcut on a focused unmapped row opens the drawer (Assign), not approve", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-unmapped", status: "unmapped" as const, target: null }]),
+      );
+      mockUseMatchEvidence.mockReturnValue({
+        data: {
+          matchId: "m-unmapped",
+          status: "unmapped",
+          target: null,
+          signals: [],
+          freshness: null,
+        },
+        isLoading: false,
+        error: null,
+      });
+
+      renderPage();
+      fireEvent.keyDown(document, { key: "a" });
+
+      // Approve is nonsensical for unmapped (no target). The shortcut routes
+      // to the drawer where the reviewer can pick a target.
+      expect(mockApproveMutate).not.toHaveBeenCalled();
+      expect(screen.getByTestId("match-evidence-panel")).toBeInTheDocument();
+    });
+
+    // P2.5 — Assign uses the Edit mutation (drawer flow) and shares the
+    // single-slot pendingMatchId with Approve / Restore. While the row's edit
+    // is in flight, the button must show the same Loader2 spinner pattern so
+    // the three primary actions read as one family.
+    it("renders an assign-pending spinner while the edit mutation is in flight", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-unmapped", status: "unmapped" as const, target: null }]),
+      );
+      mockUseMatchEvidence.mockReturnValue({
+        data: {
+          matchId: "m-unmapped",
+          status: "unmapped",
+          target: null,
+          signals: [],
+          freshness: null,
+        },
+        isLoading: false,
+        error: null,
+      });
+
+      renderPage();
+      // Open the drawer; for unmapped, EditButton auto-opens its form
+      // (autoOpen=true), so we can fill and submit immediately.
+      fireEvent.click(screen.getByTestId("assign-m-unmapped"));
+      fireEvent.change(screen.getByTestId("edit-id"), { target: { value: "repo-99" } });
+      fireEvent.submit(screen.getByTestId("edit-form"));
+
+      // Mock useEditMatch retains options without invoking onSettled, so the
+      // row stays pending. The Assign button replaces Sparkles with Loader2.
+      expect(screen.getByTestId("assign-pending-m-unmapped")).toBeInTheDocument();
+      expect(screen.getByTestId("assign-m-unmapped")).toBeDisabled();
+    });
+  });
+
+  // Weak-confidence demotion: the engine's score below the needs_review tier
+  // (or null) means there's no positive signal to ratify. The row's primary
+  // action becomes Assign — a reviewer must pick a target deliberately rather
+  // than rubber-stamping a guess the engine itself isn't confident about.
+  describe("weak confidence forces Assign over Approve", () => {
+    it("renders Assign instead of Approve on a needs_review row with score < 40", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-weak", status: "needs_review" as const, score: 30 }]),
+      );
+      renderPage();
+      expect(screen.getByTestId("assign-m-weak")).toBeInTheDocument();
+      expect(screen.queryByTestId("approve-m-weak")).not.toBeInTheDocument();
+    });
+
+    it("renders Assign instead of Approve on an auto_linked row with weak score", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-weak-auto", status: "auto_linked" as const, score: 25 }]),
+      );
+      renderPage();
+      expect(screen.getByTestId("assign-m-weak-auto")).toBeInTheDocument();
+      expect(screen.queryByTestId("approve-m-weak-auto")).not.toBeInTheDocument();
+    });
+
+    it("renders Assign when the score is null (no positive evidence to ratify)", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-noscore", status: "needs_review" as const, score: null }]),
+      );
+      renderPage();
+      expect(screen.getByTestId("assign-m-noscore")).toBeInTheDocument();
+      expect(screen.queryByTestId("approve-m-noscore")).not.toBeInTheDocument();
+    });
+
+    it("still renders Approve on a needs_review row with borderline score (>= 40)", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-border", status: "needs_review" as const, score: 55 }]),
+      );
+      renderPage();
+      expect(screen.getByTestId("approve-m-border")).toBeInTheDocument();
+      expect(screen.queryByTestId("assign-m-border")).not.toBeInTheDocument();
+    });
+
+    it("uses a confidence-specific tooltip when a non-unmapped row is demoted", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-weak", status: "needs_review" as const, score: 30 }]),
+      );
+      renderPage();
+      expect(screen.getByTestId("assign-m-weak")).toHaveAttribute(
+        "title",
+        "Weak confidence — assign a target instead of approving",
+      );
+    });
+
+    it("'a' keyboard shortcut on a focused weak needs_review row routes to Assign, not Approve", () => {
+      mockUseReviewQueue.mockReturnValue(
+        pageOf([{ ...baseItem, matchId: "m-weak", status: "needs_review" as const, score: 20 }]),
+      );
+      mockUseMatchEvidence.mockReturnValue({
+        data: {
+          matchId: "m-weak",
+          status: "needs_review",
+          target: { kind: "repo", id: "repo-1", name: "acme/api", url: "https://github.com/acme/api" },
+          signals: [],
+          freshness: null,
+        },
+        isLoading: false,
+        error: null,
+      });
+
+      renderPage();
+      fireEvent.keyDown(document, { key: "a" });
+
+      expect(mockApproveMutate).not.toHaveBeenCalled();
+      expect(screen.getByTestId("match-evidence-panel")).toBeInTheDocument();
     });
   });
 
