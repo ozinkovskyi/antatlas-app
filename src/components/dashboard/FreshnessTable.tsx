@@ -11,7 +11,6 @@ import {
 } from "@tanstack/react-table";
 import { ArrowUpDown, ArrowUp, ArrowDown, Search, Pencil, ListFilter, X, Check, Minus, ChevronDown, BookOpen } from "lucide-react";
 import type { FreshnessItem } from "@/data/types";
-import { teamsForFreshnessItem } from "@/data/teamOwners";
 import { summarizeImpact, commitTypeColor, computePriority, PRIORITY_CONFIG } from "@/lib/freshness";
 import { type ReviewState, REVIEW_STATE_DISPLAY } from "@/lib/reviewState";
 
@@ -29,7 +28,7 @@ const freshnessGlobalFilterFn: FilterFn<FreshnessItem> = (row, _columnId, filter
   const q = String(filterValue ?? "").trim().toLowerCase();
   if (!q) return true;
   const item = row.original;
-  const teamText = [...teamsForFreshnessItem(item)].join(" ").toLowerCase();
+  const teamText = (item.ownerTeams ?? []).join(" ").toLowerCase();
   const blob = [item.pageTitle, item.space, item.repo, teamText].join(" ").toLowerCase();
   return blob.includes(q);
 };
@@ -337,7 +336,7 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
   const teamOwnerFacets = useMemo<FilterOption[]>(() => {
     const map = new Map<string, number>();
     data.forEach((d) => {
-      teamsForFreshnessItem(d).forEach((team) => map.set(team, (map.get(team) || 0) + 1));
+      (d.ownerTeams ?? []).forEach((team) => map.set(team, (map.get(team) || 0) + 1));
     });
     return [...map.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count);
   }, [data]);
@@ -356,10 +355,7 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
     if (selectedSpaces.size > 0) result = result.filter((d) => selectedSpaces.has(d.space));
     if (selectedRepos.size > 0) result = result.filter((d) => selectedRepos.has(d.repo.split("/").pop()!));
     if (selectedTeamOwners.size > 0) {
-      result = result.filter((d) => {
-        const teams = teamsForFreshnessItem(d);
-        return [...selectedTeamOwners].some((t) => teams.has(t));
-      });
+      result = result.filter((d) => (d.ownerTeams ?? []).some((t) => selectedTeamOwners.has(t)));
     }
     if (driftMin !== null) result = result.filter((d) => d.staleDays > driftMin);
     if (selectedReviewFilter !== null) result = result.filter((d) => (reviewState[d.id] ?? "needs_review") === selectedReviewFilter);
@@ -479,11 +475,11 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
         header: "Team owner",
         sortingFn: (a, b) => {
           const label = (row: FreshnessItem) =>
-            [...teamsForFreshnessItem(row)].sort((x, y) => x.localeCompare(y)).join(", ");
+            [...(row.ownerTeams ?? [])].sort((x, y) => x.localeCompare(y)).join(", ");
           return label(a.original).localeCompare(label(b.original));
         },
         cell: (info) => {
-          const teams = [...teamsForFreshnessItem(info.row.original)].sort((x, y) => x.localeCompare(y));
+          const teams = [...(info.row.original.ownerTeams ?? [])].sort((x, y) => x.localeCompare(y));
           if (teams.length === 0) {
             return <span className="text-xs text-muted-foreground">—</span>;
           }

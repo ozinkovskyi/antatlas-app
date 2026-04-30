@@ -18,6 +18,9 @@ export interface FreshnessItem {
   lastDocUpdate: string;
   confluenceUrl: string;
   commits: CommitDetail[];
+  // Owning teams for the matched code, sourced from CODEOWNERS via the API.
+  // Empty/absent when the API has no ownership signal — render `—` rather than guess.
+  ownerTeams?: string[];
   serviceNodeId?: string;
   isAiGenerated?: boolean;
   matchId?: string | null;

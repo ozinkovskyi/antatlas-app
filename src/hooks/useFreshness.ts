@@ -23,6 +23,14 @@ export interface ApiFreshnessItem {
   computedAt: string;
   isAiGenerated: boolean;
   isDraft: boolean;
+  relatedCommits: Array<{
+    sha: string;
+    message: string;
+    author: string;
+    date: string;
+    repoName: string;
+  }>;
+  ownerTeams: string[];
 }
 
 export interface UndocumentedService {
@@ -68,7 +76,15 @@ export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
     lastCodeChange: item.codeLastChangedAt ?? "",
     lastDocUpdate: item.docLastUpdatedAt ?? "",
     confluenceUrl,
-    commits: [],
+    commits: (item.relatedCommits ?? []).map((c) => ({
+      sha: c.sha,
+      message: c.message,
+      author: c.author,
+      date: c.date,
+      filesChanged: [],
+      url: "",
+    })),
+    ownerTeams: item.ownerTeams ?? [],
     isAiGenerated: item.isAiGenerated,
     matchId: item.matchId ?? null,
     matchStatus: item.matchStatus ?? null,
