@@ -9,6 +9,7 @@ import {
   type FilterFn,
   type SortingState,
 } from "@tanstack/react-table";
+import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { ArrowUpDown, ArrowUp, ArrowDown, Search, Pencil, ListFilter, X, Check, Minus, ChevronDown, BookOpen } from "lucide-react";
 import type { FreshnessItem } from "@/data/types";
 import { summarizeImpact, commitTypeColor, computePriority, PRIORITY_CONFIG } from "@/lib/freshness";
@@ -292,9 +293,21 @@ interface FreshnessTableProps {
   reviewState: Record<string, ReviewState>;
   onReviewStateChange: (id: string, state: ReviewState) => void;
   onGenerate: (item: FreshnessItem) => void;
+  hasNextPage?: boolean;
+  fetchNextPage?: () => void;
+  isFetchingNextPage?: boolean;
 }
 
-export default function FreshnessTable({ data, onRowClick, reviewState, onReviewStateChange, onGenerate }: FreshnessTableProps) {
+export default function FreshnessTable({
+  data,
+  onRowClick,
+  reviewState,
+  onReviewStateChange,
+  onGenerate,
+  hasNextPage,
+  fetchNextPage,
+  isFetchingNextPage,
+}: FreshnessTableProps) {
   const [sorting, setSorting] = useState<SortingState>([{ id: "status", desc: true }]);
   const [globalFilter, setGlobalFilter] = useState("");
 
@@ -308,6 +321,7 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
   const [searchFocused, setSearchFocused] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const tbodyRef = useRef<HTMLTableSectionElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
 
   const [openFilter, setOpenFilter] = useState<string | null>(null);
 
@@ -612,6 +626,27 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
     getFilteredRowModel: getFilteredRowModel(),
   });
 
+  const rows = table.getRowModel().rows;
+
+  // Window-scroll virtualization. The page itself scrolls, so the virtualizer
+  // reads window scrollY/innerHeight and offsets virtual items by `scrollMargin`
+  // (the table's offset from page top). Without scrollMargin, the first row
+  // would render at y=0 and overlap the page header during scroll.
+  const virtualizer = useWindowVirtualizer({
+    count: rows.length,
+    estimateSize: () => 36,
+    overscan: 5,
+    scrollMargin: tbodyRef.current?.offsetTop ?? 0,
+  });
+
+  const virtualItems = virtualizer.getVirtualItems();
+  const totalSize = virtualizer.getTotalSize();
+  const paddingTop = virtualItems.length > 0 ? virtualItems[0].start - virtualizer.options.scrollMargin : 0;
+  const paddingBottom =
+    virtualItems.length > 0
+      ? totalSize - (virtualItems[virtualItems.length - 1].end - virtualizer.options.scrollMargin)
+      : 0;
+
   const filterDefs = [
     { id: "space", label: "Space", count: selectedSpaces.size },
     { id: "repo", label: "Repository", count: selectedRepos.size },
@@ -633,9 +668,24 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
 
   useEffect(() => {
     if (focusedRowIndex === null) return;
-    const el = tbodyRef.current?.children[focusedRowIndex] as HTMLElement | undefined;
-    el?.scrollIntoView({ block: "nearest" });
-  }, [focusedRowIndex]);
+    virtualizer.scrollToIndex(focusedRowIndex, { align: "auto" });
+  }, [focusedRowIndex, virtualizer]);
+
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node || !fetchNextPage) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry?.isIntersecting && hasNextPage && !isFetchingNextPage) {
+          fetchNextPage();
+        }
+      },
+      { rootMargin: "200px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -856,7 +906,7 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
             ))}
           </thead>
           <tbody ref={tbodyRef}>
-            {table.getRowModel().rows.length === 0 ? (
+            {rows.length === 0 ? (
               <tr>
                 <td colSpan={columns.length} className="px-3 py-16 text-center">
                   <div className="flex flex-col items-center gap-2">
@@ -872,28 +922,46 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
                 </td>
               </tr>
             ) : (
-              table.getRowModel().rows.map((row, rowIdx) => {
-                const isResolved = (reviewState[row.original.id] ?? "needs_review") !== "needs_review";
-                const isFocused = focusedRowIndex === rowIdx;
-                return (
-                <tr
-                  key={row.id}
-                  onClick={() => { setFocusedRowIndex(rowIdx); onRowClick(row.original); }}
-                  className={`group/row border-b border-border last:border-0 cursor-pointer transition-all duration-150 relative focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset${isResolved ? " opacity-50" : ""}${isFocused ? " bg-accent/5 ring-1 ring-inset ring-accent/25" : " hover:bg-muted/50"}`}
-                  tabIndex={0}
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-3">
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
-                  ))}
-                </tr>
-                );
-              })
+              <>
+                {paddingTop > 0 && (
+                  <tr aria-hidden="true" style={{ height: paddingTop }}>
+                    <td colSpan={columns.length} style={{ padding: 0, border: 0 }} />
+                  </tr>
+                )}
+                {virtualItems.map((virtualRow) => {
+                  const row = rows[virtualRow.index];
+                  const isResolved = (reviewState[row.original.id] ?? "needs_review") !== "needs_review";
+                  const isFocused = focusedRowIndex === virtualRow.index;
+                  return (
+                    <tr
+                      key={row.id}
+                      data-index={virtualRow.index}
+                      onClick={() => { setFocusedRowIndex(virtualRow.index); onRowClick(row.original); }}
+                      className={`group/row border-b border-border last:border-0 cursor-pointer transition-all duration-150 relative focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset${isResolved ? " opacity-50" : ""}${isFocused ? " bg-accent/5 ring-1 ring-inset ring-accent/25" : " hover:bg-muted/50"}`}
+                      tabIndex={0}
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <td key={cell.id} className="px-3">
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+                {paddingBottom > 0 && (
+                  <tr aria-hidden="true" style={{ height: paddingBottom }}>
+                    <td colSpan={columns.length} style={{ padding: 0, border: 0 }} />
+                  </tr>
+                )}
+              </>
             )}
           </tbody>
         </table>
       </div>
+      {/* Infinite-scroll sentinel — observed by IntersectionObserver below.
+          Sits outside the table so virtualization doesn't unmount it; sits
+          inside the surface-card so it scrolls with the list. */}
+      <div ref={sentinelRef} aria-hidden="true" data-testid="freshness-sentinel" />
     </div>
   );
 }

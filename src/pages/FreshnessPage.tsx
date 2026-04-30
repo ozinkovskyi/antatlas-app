@@ -156,11 +156,16 @@ export default function FreshnessPage() {
   const [undoToast, setUndoToast] = useState<{ message: string; undo: () => void } | null>(null);
   const undoTimerRef = useRef<number | null>(null);
 
-  const { data: apiData } = useFreshnessPages();
+  const {
+    items: apiItems,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useFreshnessPages();
   const { data: summary } = useFreshnessSummary();
   const { data: queueSummary } = useQueueSummary();
   const { data: undocumentedServices } = useUndocumentedServices();
-  const docData: FreshnessItem[] = useMemo(() => apiData ?? [], [apiData]);
+  const docData: FreshnessItem[] = useMemo(() => apiItems, [apiItems]);
   const { stored, setItemState } = useReviewState();
   const approveMatch = useApproveMatch();
   const rejectMatch = useRejectMatch();
@@ -536,6 +541,9 @@ export default function FreshnessPage() {
           reviewState={reviewStateMap}
           onReviewStateChange={setItemStateWithUndo}
           onGenerate={handleGenerateFromTable}
+          hasNextPage={hasNextPage}
+          isFetchingNextPage={isFetchingNextPage}
+          fetchNextPage={fetchNextPage}
         />
       ) : (
         <UndocumentedTable

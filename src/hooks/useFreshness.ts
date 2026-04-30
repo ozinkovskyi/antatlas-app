@@ -1,7 +1,15 @@
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useInfiniteQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { useApi } from "./useApi";
 import type { FreshnessItem, MatchStatus } from "@/data/types";
 import fixtures from "@/data/freshnessFixtures.json";
+
+// Server-side pagination size. The API caps total = items.length per request;
+// this controls how aggressively we paginate. Trade-off: smaller = faster
+// first paint + more network round-trips on scroll; larger = fewer requests
+// but heavier first response. 50 matches the API default and is the smallest
+// page that still amortizes the trust-gate JOIN well (measured on dev fixture).
+export const FRESHNESS_PAGE_SIZE = 50;
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK_FRESHNESS === "true";
 
@@ -93,26 +101,71 @@ export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
   };
 }
 
-export function useFreshnessPages(score?: string) {
+interface FreshnessPagesResult {
+  items: FreshnessItem[];
+  fetchNextPage: () => void;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  isLoading: boolean;
+}
+
+export function useFreshnessPages(score?: string): FreshnessPagesResult {
   const api = useApi();
-  return useQuery({
+  const query = useInfiniteQuery({
     queryKey: ["freshness", "pages", score, USE_MOCK],
-    queryFn: async () => {
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => {
       if (USE_MOCK) {
+        // Mock returns the full fixture in a single page — keeps the demo
+        // dataset behavior identical to before.
         const all = fixtures as FreshnessItem[];
-        if (!score) return all;
-        const scoreMap: Record<string, FreshnessItem["status"]> = {
-          fresh: "green", drifting: "yellow", stale: "red", dead: "red",
+        const filtered = !score
+          ? all
+          : (() => {
+              const scoreMap: Record<string, FreshnessItem["status"]> = {
+                fresh: "green",
+                drifting: "yellow",
+                stale: "red",
+                dead: "red",
+              };
+              const target = scoreMap[score];
+              return target ? all.filter((item) => item.status === target) : all;
+            })();
+        return {
+          items: filtered,
+          page: pageParam,
+          hasMore: false,
         };
-        const target = scoreMap[score];
-        return target ? all.filter((item) => item.status === target) : all;
       }
-      const params = new URLSearchParams({ pageSize: "100" });
+      const params = new URLSearchParams({
+        pageSize: String(FRESHNESS_PAGE_SIZE),
+        page: String(pageParam),
+      });
       if (score) params.set("score", score);
       const data = await api.get<ApiFreshnessPage>(`/api/v1/freshness/pages?${params}`);
-      return data.items.map(toFreshnessItem);
+      return {
+        items: data.items.map(toFreshnessItem),
+        page: data.page,
+        hasMore: data.hasMore,
+      };
     },
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.page + 1 : undefined),
   });
+
+  const items = useMemo<FreshnessItem[]>(
+    () => query.data?.pages.flatMap((p) => p.items) ?? [],
+    [query.data],
+  );
+
+  return {
+    items,
+    fetchNextPage: () => {
+      void query.fetchNextPage();
+    },
+    hasNextPage: query.hasNextPage ?? false,
+    isFetchingNextPage: query.isFetchingNextPage,
+    isLoading: query.isLoading,
+  };
 }
 
 export function useFreshnessSummary() {
