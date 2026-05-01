@@ -9,7 +9,7 @@ import type { FreshnessItem } from "@/data/types";
 import { useReviewState, deriveReviewState, type ReviewState } from "@/lib/reviewState";
 import { useFreshnessPages, useFreshnessSummary, useUndocumentedServices, useRefreshFreshness, useConfluenceLastSync } from "@/hooks/useFreshness";
 import type { UndocumentedService, RefreshFreshnessResponse } from "@/hooks/useFreshness";
-import { useApproveMatch, useRejectMatch, useDeferMatch, useQueueSummary } from "@/hooks/useMatchEvidence";
+import { useQueueSummary } from "@/hooks/useMatchEvidence";
 import { useConfluenceSpaces, useGenerateDocs, useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -153,8 +153,6 @@ export default function FreshnessPage() {
   const [selectedItem, setSelectedItem] = useState<FreshnessItem | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [generateTarget, setGenerateTarget] = useState<{ serviceNodeId: string; repoName: string } | null>(null);
-  const [undoToast, setUndoToast] = useState<{ message: string; undo: () => void } | null>(null);
-  const undoTimerRef = useRef<number | null>(null);
 
   const {
     items: apiItems,
@@ -166,10 +164,7 @@ export default function FreshnessPage() {
   const { data: queueSummary } = useQueueSummary();
   const { data: undocumentedServices } = useUndocumentedServices();
   const docData: FreshnessItem[] = useMemo(() => apiItems, [apiItems]);
-  const { stored, setItemState } = useReviewState();
-  const approveMatch = useApproveMatch();
-  const rejectMatch = useRejectMatch();
-  const deferMatch = useDeferMatch();
+  const { stored } = useReviewState();
   const generateDocs = useGenerateDocs();
   const refreshFreshness = useRefreshFreshness();
   // Optimistic state: stores the syncFinishedAt timestamp that was current when the user clicked.
@@ -322,61 +317,6 @@ export default function FreshnessPage() {
     if (!statusFilter) return docData;
     return docData.filter((d) => d.status === statusFilter);
   }, [docData, statusFilter]);
-
-  useEffect(() => {
-    return () => {
-      if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
-    };
-  }, []);
-
-  const setItemStateWithUndo = (id: string, next: ReviewState) => {
-    const prev = reviewStateMap[id] ?? "needs_review";
-    if (prev === next) return;
-    const item = docData.find((d) => d.id === id);
-    const matchId = item?.matchId ?? null;
-
-    // Backend-backed path: items with a DocCodeMatch row dispatch mutations.
-    // Undo replays the inverse mutation (or a defer when restoring to needs_review).
-    if (matchId) {
-      const dispatch = (state: ReviewState) => {
-        if (state === "reviewed") approveMatch.mutate({ matchId });
-        else if (state === "dismissed") rejectMatch.mutate({ matchId });
-        else deferMatch.mutate({ matchId });
-      };
-      dispatch(next);
-      if (undoTimerRef.current !== null) { window.clearTimeout(undoTimerRef.current); undoTimerRef.current = null; }
-      setUndoToast({
-        message: next === "reviewed" ? "Marked reviewed" : next === "dismissed" ? "Dismissed" : "Restored to needs review",
-        undo: () => dispatch(prev),
-      });
-      undoTimerRef.current = window.setTimeout(() => { setUndoToast(null); undoTimerRef.current = null; }, 5000);
-    } else {
-      // No match yet: keep localStorage triage path.
-      setItemState(id, next);
-      if (undoTimerRef.current !== null) { window.clearTimeout(undoTimerRef.current); undoTimerRef.current = null; }
-      setUndoToast({
-        message: next === "reviewed" ? "Marked reviewed" : next === "dismissed" ? "Dismissed" : "Restored to needs review",
-        undo: () => setItemState(id, prev),
-      });
-      undoTimerRef.current = window.setTimeout(() => { setUndoToast(null); undoTimerRef.current = null; }, 5000);
-    }
-
-    // If marking a draft as reviewed, the user likely just published it in Confluence.
-    // Trigger a Confluence re-sync so ConfluencePage.status flips from "draft" → "current".
-    if (next === "reviewed") {
-      if (item?.status === "draft" && !refreshFreshness.isPending) {
-        setOptimistic({
-          clickedAt: Date.now(),
-          baselineFinishedAt: confluenceStatus?.syncFinishedAt ?? null,
-        });
-        refreshFreshness.mutate(undefined, {
-          onSuccess: () => {
-            qc.invalidateQueries({ queryKey: ["confluence", "status"] });
-          },
-        });
-      }
-    }
-  };
 
   const handleGenerateFromTable = (item: FreshnessItem) => {
     if (!item.serviceNodeId) return;
@@ -546,7 +486,6 @@ export default function FreshnessPage() {
           data={filtered}
           onRowClick={setSelectedItem}
           reviewState={reviewStateMap}
-          onReviewStateChange={setItemStateWithUndo}
           onGenerate={handleGenerateFromTable}
           hasNextPage={hasNextPage}
           isFetchingNextPage={isFetchingNextPage}
@@ -577,21 +516,6 @@ export default function FreshnessPage() {
         />
       )}
 
-      {undoToast && (
-        <div className="fixed bottom-4 left-4 z-50 flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 shadow-lg">
-          <span className="text-xs text-foreground">{undoToast.message}</span>
-          <button
-            onClick={() => {
-              undoToast.undo();
-              setUndoToast(null);
-              if (undoTimerRef.current !== null) { window.clearTimeout(undoTimerRef.current); undoTimerRef.current = null; }
-            }}
-            className="text-2xs font-medium text-accent hover:underline"
-          >
-            Undo
-          </button>
-        </div>
-      )}
     </div>
   );
 }

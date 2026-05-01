@@ -10,10 +10,10 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { ArrowUpDown, ArrowUp, ArrowDown, Search, Pencil, ListFilter, X, Check, Minus, ChevronDown, BookOpen } from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown, Search, Pencil, ListFilter, X, Check, BookOpen } from "lucide-react";
 import type { FreshnessItem } from "@/data/types";
 import { summarizeImpact, commitTypeColor, computePriority, PRIORITY_CONFIG } from "@/lib/freshness";
-import { type ReviewState, REVIEW_STATE_DISPLAY } from "@/lib/reviewState";
+import type { ReviewState } from "@/lib/reviewState";
 
 const columnHelper = createColumnHelper<FreshnessItem>();
 
@@ -48,51 +48,22 @@ function chipFilterLabel(filterKey: string): string {
     case "repo": return "Repository";
     case "teamOwner": return "Team owner";
     case "drift": return "Drift";
-    case "review": return "Review";
     default: return kind;
   }
 }
 
 interface FreshnessTableMeta {
   reviewState: Record<string, ReviewState>;
-  onReviewStateChange: (id: string, state: ReviewState) => void;
   onGenerate: (item: FreshnessItem) => void;
-}
-
-function nextPrimaryReviewState(current: ReviewState): ReviewState {
-  return current === "needs_review" ? "reviewed" : "needs_review";
 }
 
 function ReviewActions({
   item,
-  state,
-  onChange,
   onGenerate,
 }: {
   item: FreshnessItem;
-  state: ReviewState;
-  onChange: (next: ReviewState) => void;
   onGenerate: (item: FreshnessItem) => void;
 }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const handleClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", handleClick);
-    document.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("mousedown", handleClick);
-      document.removeEventListener("keydown", handleKey);
-    };
-  }, [menuOpen]);
-
   if (item.status === "no_doc") {
     return (
       <div className="flex items-center" onClick={(e) => e.stopPropagation()}>
@@ -107,72 +78,28 @@ function ReviewActions({
     );
   }
 
+  if (!item.confluenceUrl) return null;
+
   return (
-    <div className="flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-      <button
-        onClick={() => onChange(nextPrimaryReviewState(state))}
-        title={state === "needs_review" ? "Mark as reviewed" : "Restore to needs review"}
-        className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+    <div
+      className={`flex items-center transition-opacity duration-150 ${
+        item.isAiGenerated ? "" : "opacity-0 group-hover/row:opacity-100"
+      }`}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <a
+        href={item.confluenceUrl.replace("/pages/", "/pages/edit-v2/")}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={item.isAiGenerated ? "Open generated draft in Confluence" : "Edit doc"}
+        className={`inline-flex h-6 w-6 items-center justify-center rounded transition-colors ${
+          item.isAiGenerated
+            ? "text-accent hover:bg-accent/10"
+            : "text-muted-foreground hover:bg-accent/10 hover:text-accent"
+        }`}
       >
-        {state === "needs_review" && (
-          <span className="h-3 w-3 rounded-full border border-border transition-colors" />
-        )}
-        {state === "reviewed" && <Check className="h-3 w-3 text-success" />}
-        {state === "dismissed" && <Minus className="h-3 w-3 text-muted-foreground/50" />}
-      </button>
-
-      <div className="relative" ref={menuRef}>
-        <button
-          onClick={() => setMenuOpen((v) => !v)}
-          title="Set review state"
-          className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors opacity-0 group-hover/row:opacity-100"
-        >
-          <ChevronDown className="h-3 w-3" />
-        </button>
-        {menuOpen && (
-          <div className="absolute right-0 top-full mt-1 z-50 w-[170px] rounded-lg border border-border bg-card shadow-lg py-1 animate-fade-in">
-            {(["needs_review", "reviewed", "dismissed"] as const).map((opt) => {
-              const isActive = opt === state;
-              return (
-                <button
-                  key={opt}
-                  onClick={() => { onChange(opt); setMenuOpen(false); }}
-                  className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-xs transition-colors ${
-                    isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                  }`}
-                >
-                  <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                    isActive ? "border-accent bg-accent text-accent-foreground" : "border-border"
-                  }`}>
-                    {isActive && <Check className="h-2.5 w-2.5" strokeWidth={2.5} />}
-                  </span>
-                  <span className="flex-1 text-left">{REVIEW_STATE_DISPLAY[opt]}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {item.confluenceUrl && (
-        <div className={`flex items-center transition-opacity duration-150 ${
-          item.isAiGenerated ? "" : "opacity-0 group-hover/row:opacity-100"
-        }`}>
-          <a
-            href={item.confluenceUrl.replace("/pages/", "/pages/edit-v2/")}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={item.isAiGenerated ? "Open generated draft in Confluence" : "Edit doc"}
-            className={`inline-flex h-6 w-6 items-center justify-center rounded transition-colors ${
-              item.isAiGenerated
-                ? "text-accent hover:bg-accent/10"
-                : "text-muted-foreground hover:bg-accent/10 hover:text-accent"
-            }`}
-          >
-            <Pencil className="h-3 w-3" />
-          </a>
-        </div>
-      )}
+        <Pencil className="h-3 w-3" />
+      </a>
     </div>
   );
 }
@@ -291,7 +218,6 @@ interface FreshnessTableProps {
   data: FreshnessItem[];
   onRowClick: (item: FreshnessItem) => void;
   reviewState: Record<string, ReviewState>;
-  onReviewStateChange: (id: string, state: ReviewState) => void;
   onGenerate: (item: FreshnessItem) => void;
   hasNextPage?: boolean;
   fetchNextPage?: () => void;
@@ -302,7 +228,6 @@ export default function FreshnessTable({
   data,
   onRowClick,
   reviewState,
-  onReviewStateChange,
   onGenerate,
   hasNextPage,
   fetchNextPage,
@@ -315,7 +240,6 @@ export default function FreshnessTable({
   const [selectedRepos, setSelectedRepos] = useState<Set<string>>(new Set());
   const [selectedTeamOwners, setSelectedTeamOwners] = useState<Set<string>>(new Set());
   const [driftMin, setDriftMin] = useState<number | null>(null);
-  const [selectedReviewFilter, setSelectedReviewFilter] = useState<ReviewState | null>("needs_review");
 
   const [focusedRowIndex, setFocusedRowIndex] = useState<number | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -355,15 +279,6 @@ export default function FreshnessTable({
     return [...map.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count);
   }, [data]);
 
-  const reviewFacets = useMemo(() => {
-    const map = new Map<ReviewState, number>();
-    data.forEach((d) => {
-      const state = reviewState[d.id] ?? "needs_review";
-      map.set(state, (map.get(state) || 0) + 1);
-    });
-    return map;
-  }, [data, reviewState]);
-
   // TODO(sprint-2-server-filter): filter/sort run over loaded pages only —
   // large datasets need server-side filter/sort so a match on page 47 doesn't
   // wait for the user to scroll there.
@@ -375,9 +290,8 @@ export default function FreshnessTable({
       result = result.filter((d) => (d.ownerTeams ?? []).some((t) => selectedTeamOwners.has(t)));
     }
     if (driftMin !== null) result = result.filter((d) => d.staleDays > driftMin);
-    if (selectedReviewFilter !== null) result = result.filter((d) => (reviewState[d.id] ?? "needs_review") === selectedReviewFilter);
     return result;
-  }, [data, selectedSpaces, selectedRepos, selectedTeamOwners, driftMin, selectedReviewFilter, reviewState]);
+  }, [data, selectedSpaces, selectedRepos, selectedTeamOwners, driftMin]);
 
   const activeFilters: { key: string; label: string; onRemove: () => void }[] = useMemo(() => {
     const chips: { key: string; label: string; onRemove: () => void }[] = [];
@@ -397,22 +311,14 @@ export default function FreshnessTable({
       const label = DRIFT_RANGES.find((r) => r.value === driftMin)?.label || `>${driftMin}d`;
       chips.push({ key: "drift", label, onRemove: () => setDriftMin(null) });
     }
-    if (selectedReviewFilter !== null) {
-      chips.push({
-        key: `review:${selectedReviewFilter}`,
-        label: REVIEW_STATE_DISPLAY[selectedReviewFilter],
-        onRemove: () => setSelectedReviewFilter(null),
-      });
-    }
     return chips;
-  }, [selectedSpaces, selectedRepos, selectedTeamOwners, driftMin, selectedReviewFilter]);
+  }, [selectedSpaces, selectedRepos, selectedTeamOwners, driftMin]);
 
   const clearAllFilters = () => {
     setSelectedSpaces(new Set());
     setSelectedRepos(new Set());
     setSelectedTeamOwners(new Set());
     setDriftMin(null);
-    setSelectedReviewFilter(null);
     setGlobalFilter("");
   };
 
@@ -616,16 +522,7 @@ export default function FreshnessTable({
         cell: (info) => {
           const item = info.row.original;
           const meta = info.table.options.meta as FreshnessTableMeta;
-          const state = meta.reviewState[item.id] ?? "needs_review";
-
-          return (
-            <ReviewActions
-              item={item}
-              state={state}
-              onChange={(next) => meta.onReviewStateChange(item.id, next)}
-              onGenerate={meta.onGenerate}
-            />
-          );
+          return <ReviewActions item={item} onGenerate={meta.onGenerate} />;
         },
         size: 80,
       }),
@@ -635,9 +532,8 @@ export default function FreshnessTable({
 
   const tableMeta = useMemo<FreshnessTableMeta>(() => ({
     reviewState,
-    onReviewStateChange,
     onGenerate,
-  }), [reviewState, onReviewStateChange, onGenerate]);
+  }), [reviewState, onGenerate]);
 
   const table = useReactTable({
     data: filteredData,
@@ -682,7 +578,6 @@ export default function FreshnessTable({
     { id: "repo", label: "Repository", count: selectedRepos.size },
     { id: "teamOwner", label: "Team owner", count: selectedTeamOwners.size },
     { id: "drift", label: "Drift", count: driftMin !== null ? 1 : 0 },
-    { id: "review", label: "Triage", count: selectedReviewFilter !== null ? 1 : 0 },
   ];
 
   // ── Keyboard navigation ───────────────────────────────────────────
@@ -847,14 +742,6 @@ export default function FreshnessTable({
                 value={driftMin}
                 onChange={(v) => setDriftMin(v)}
                 onClose={() => setOpenFilter(null)}
-              />
-            )}
-            {openFilter === fd.id && fd.id === "review" && (
-              <ReviewPopover
-                value={selectedReviewFilter}
-                onChange={(v) => setSelectedReviewFilter(v)}
-                onClose={() => setOpenFilter(null)}
-                counts={reviewFacets}
               />
             )}
           </div>
@@ -1057,69 +944,6 @@ function DriftPopover({ value, onChange, onClose }: { value: number | null; onCh
               {isActive && <Check className="h-2.5 w-2.5" strokeWidth={2.5} />}
             </span>
             {r.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// ── Review popover ──────────────────────────────────────────────────
-
-const REVIEW_FILTER_OPTIONS: (ReviewState | null)[] = [null, "needs_review", "reviewed", "dismissed"];
-
-function ReviewPopover({
-  value,
-  onChange,
-  onClose,
-  counts,
-}: {
-  value: ReviewState | null;
-  onChange: (v: ReviewState | null) => void;
-  onClose: () => void;
-  counts: Map<ReviewState, number>;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("mousedown", handleClick);
-    document.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("mousedown", handleClick);
-      document.removeEventListener("keydown", handleKey);
-    };
-  }, [onClose]);
-
-  return (
-    <div ref={ref} className="absolute top-full mt-1.5 left-0 z-40 w-[180px] rounded-lg border border-border bg-card shadow-lg animate-fade-in py-1">
-      {REVIEW_FILTER_OPTIONS.map((opt) => {
-        const isActive = value === opt;
-        const label = opt === null ? "All" : REVIEW_STATE_DISPLAY[opt];
-        const count = opt === null ? undefined : counts.get(opt) ?? 0;
-
-        return (
-          <button
-            key={opt ?? "all"}
-            onClick={() => { onChange(opt); onClose(); }}
-            className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-xs transition-colors ${
-              isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-            }`}
-          >
-            <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
-              isActive ? "border-accent bg-accent text-accent-foreground" : "border-border"
-            }`}>
-              {isActive && <Check className="h-2.5 w-2.5" strokeWidth={2.5} />}
-            </span>
-            <span className="flex-1 text-left">{label}</span>
-            {count !== undefined && (
-              <span className="tabular-nums text-2xs text-muted-foreground/60">{count}</span>
-            )}
           </button>
         );
       })}

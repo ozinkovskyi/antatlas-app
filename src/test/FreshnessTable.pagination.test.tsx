@@ -45,7 +45,6 @@ describe("FreshnessTable — pagination + virtualization", () => {
         data={data}
         onRowClick={() => {}}
         reviewState={reviewStateFor(data)}
-        onReviewStateChange={() => {}}
         onGenerate={() => {}}
         hasNextPage={false}
         fetchNextPage={() => {}}
@@ -65,7 +64,6 @@ describe("FreshnessTable — pagination + virtualization", () => {
         data={data}
         onRowClick={() => {}}
         reviewState={reviewStateFor(data)}
-        onReviewStateChange={() => {}}
         onGenerate={() => {}}
         hasNextPage={true}
         fetchNextPage={fetchNextPage}
@@ -86,7 +84,6 @@ describe("FreshnessTable — pagination + virtualization", () => {
         data={data}
         onRowClick={() => {}}
         reviewState={reviewStateFor(data)}
-        onReviewStateChange={() => {}}
         onGenerate={() => {}}
         hasNextPage={true}
         fetchNextPage={fetchNextPage}
@@ -106,7 +103,6 @@ describe("FreshnessTable — pagination + virtualization", () => {
         data={data}
         onRowClick={() => {}}
         reviewState={reviewStateFor(data)}
-        onReviewStateChange={() => {}}
         onGenerate={() => {}}
         hasNextPage={false}
         fetchNextPage={fetchNextPage}

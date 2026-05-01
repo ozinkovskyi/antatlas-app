@@ -37,7 +37,6 @@ function renderTable(items: FreshnessItem[]) {
       data={items}
       onRowClick={() => {}}
       reviewState={Object.fromEntries(items.map((i) => [i.id, "needs_review" as const]))}
-      onReviewStateChange={() => {}}
       onGenerate={() => {}}
       hasNextPage={false}
       fetchNextPage={() => {}}

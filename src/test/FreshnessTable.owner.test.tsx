@@ -28,7 +28,6 @@ function renderTable(item: FreshnessItem) {
       data={[item]}
       onRowClick={() => {}}
       reviewState={{ [item.id]: "needs_review" }}
-      onReviewStateChange={() => {}}
       onGenerate={() => {}}
     />,
   );
