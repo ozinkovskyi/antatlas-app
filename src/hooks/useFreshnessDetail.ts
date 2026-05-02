@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
 
 // P1.4d — typed accessor for the per-page freshness detail endpoint.
@@ -56,6 +56,11 @@ export interface FreshnessDetail {
   codeLastChangedAt: string | null;
   changeSummary: string | null;
   computedAt: string;
+  // P3.A.2 — evergreen toggle in the DetailPanel reads these. docSourceId
+  // is null when the page has no DocSource yet (e.g. legacy ingest); the
+  // toggle hides itself in that case.
+  docSourceId: string | null;
+  evergreen: boolean;
   evidence: {
     events: FreshnessEvidenceEvent[];
     signals: FreshnessEvidenceSignal[];
@@ -69,5 +74,25 @@ export function useFreshnessDetail(pageId: string | null) {
     queryKey: ["freshness-detail", pageId],
     enabled: !!pageId,
     queryFn: () => api.get<FreshnessDetail>(`/api/v1/freshness/pages/${pageId}`),
+  });
+}
+
+// P3.A.2 — toggle the per-doc evergreen flag. We invalidate the freshness
+// detail query so the panel's own "Evergreen" badge re-fetches; we also
+// invalidate the freshness list so the Drift column may flip back to
+// "fresh" after the next computeFreshness run.
+export function useToggleEvergreen() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ docSourceId, evergreen }: { docSourceId: string; evergreen: boolean }) =>
+      api.put<{ id: string; evergreen: boolean }>(
+        `/api/v1/settings/doc-sources/${docSourceId}/evergreen`,
+        { evergreen },
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["freshness-detail"] });
+      queryClient.invalidateQueries({ queryKey: ["freshness"] });
+    },
   });
 }

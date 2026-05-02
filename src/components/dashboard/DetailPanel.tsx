@@ -20,7 +20,9 @@ import {
   useEditMatch,
 } from "@/hooks/useMatchEvidence";
 import { useProposals, useDismissProposal } from "@/hooks/useProposals";
-import { useFreshnessDetail } from "@/hooks/useFreshnessDetail";
+import { useFreshnessDetail, useToggleEvergreen } from "@/hooks/useFreshnessDetail";
+import { Switch } from "@/components/ui/switch";
+import { useToast } from "@/hooks/use-toast";
 
 // ── Change type grouping ────────────────────────────────────────────
 
@@ -209,6 +211,16 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
                 <StatBlock label="Commits" value={`${item.commits.length}`} />
                 <StatBlock label="Files" value={`${uniqueFiles}`} />
               </div>
+            )}
+
+            {/* P3.A.2 — Evergreen toggle. Only shown for documented pages
+                with a backing DocSource (the per-doc opt-out is keyed on
+                docSourceId). */}
+            {item.status !== "no_doc" && freshnessDetail?.docSourceId && (
+              <EvergreenToggleSection
+                docSourceId={freshnessDetail.docSourceId}
+                evergreen={freshnessDetail.evergreen}
+              />
             )}
 
             {/* P1.4d — Evidence list (events + breaking spec signals). Each
@@ -542,4 +554,63 @@ function formatRelative(dateStr: string): string {
   if (diffDays < 7) return `${diffDays}d ago`;
   if (diffDays < 30) return `${Math.floor(diffDays / 7)}w ago`;
   return formatDate(dateStr);
+}
+
+// P3.A.2 — per-doc evergreen toggle. Optimistic local state so the switch
+// flips instantly even though the resolved freshness state takes a
+// computeFreshness run to update.
+function EvergreenToggleSection({
+  docSourceId,
+  evergreen,
+}: {
+  docSourceId: string;
+  evergreen: boolean;
+}) {
+  const toggle = useToggleEvergreen();
+  const { toast } = useToast();
+  const [localValue, setLocalValue] = useState(evergreen);
+
+  // Re-sync from the server when the source-of-truth flips (e.g. after
+  // invalidation completes); guard against clobbering an in-flight write.
+  useEffect(() => {
+    if (!toggle.isPending) setLocalValue(evergreen);
+  }, [evergreen, toggle.isPending]);
+
+  const handleChange = (next: boolean) => {
+    setLocalValue(next);
+    toggle.mutate(
+      { docSourceId, evergreen: next },
+      {
+        onError: () => {
+          setLocalValue(!next);   // roll back optimistic flip
+          toast({ title: "Couldn't update evergreen flag", variant: "destructive" });
+        },
+      },
+    );
+  };
+
+  return (
+    <section className="rounded-lg border border-border bg-surface-subtle px-3" style={{ paddingBlock: 'var(--density-card-py)' }}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex-1">
+          <div className="flex items-center gap-1.5 mb-0.5">
+            <BookOpen className="h-3 w-3 text-muted-foreground" />
+            <span className="text-xs font-semibold text-foreground">Evergreen doc</span>
+          </div>
+          <p className="text-2xs text-text-secondary leading-relaxed">
+            Skip code-side drift signals — useful for principles, architecture overviews, and aspirational docs.
+            <span className="block mt-1 text-muted-foreground">
+              Breaking spec changes (removed endpoint, required param) still demote the doc.
+            </span>
+          </p>
+        </div>
+        <Switch
+          checked={localValue}
+          disabled={toggle.isPending}
+          onCheckedChange={handleChange}
+          aria-label="Evergreen"
+        />
+      </div>
+    </section>
+  );
 }
