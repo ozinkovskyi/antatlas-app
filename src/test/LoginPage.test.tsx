@@ -24,6 +24,19 @@ vi.mock("@clerk/clerk-react", () => ({
     },
     setActive: mockSetActive,
   }),
+  // LoginPage uses useApi (which calls useAuth) for the post-login GitHub
+  // status check that drives /onboarding vs /dashboard. We stub useAuth so
+  // useApi can destructure.
+  useAuth: () => ({ getToken: async () => "test-token", isLoaded: true, isSignedIn: false }),
+}));
+
+// LoginPage's navigateAfterAuth() reads /api/v1/github/status to decide
+// onboarding vs dashboard. Existing tests assert "/dashboard" navigation,
+// so we mock useApi to return connected:true. Tests that need the
+// onboarding branch can override per-test.
+const mockApiGet = vi.fn().mockResolvedValue({ connected: true });
+vi.mock("@/hooks/useApi", () => ({
+  useApi: () => ({ get: mockApiGet, post: vi.fn(), put: vi.fn() }),
 }));
 
 import LoginPage from "../pages/LoginPage";
