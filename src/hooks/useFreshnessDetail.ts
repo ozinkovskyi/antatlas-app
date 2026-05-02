@@ -55,8 +55,6 @@ export interface FreshnessDetail {
   docLastUpdatedAt: string | null;
   codeLastChangedAt: string | null;
   changeSummary: string | null;
-  /** Deprecated — use `evidence` instead. Will be empty for new computes. */
-  relatedCommits: unknown;
   computedAt: string;
   evidence: {
     events: FreshnessEvidenceEvent[];
