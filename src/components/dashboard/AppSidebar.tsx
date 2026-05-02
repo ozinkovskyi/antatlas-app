@@ -1,5 +1,5 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { Activity, ChevronsRight, Map, GitBranch, Settings, Github, Inbox } from "lucide-react";
+import { Activity, ChevronsRight, Map, GitBranch, Settings, Github, Inbox, Info } from "lucide-react";
 import { AntAtlasWordmark } from "@/components/brand/AntAtlasLogoMark";
 import { useSettings } from "@/hooks/useSettings";
 
@@ -8,6 +8,7 @@ const navItems = [
   { to: "/dashboard/review", label: "Review queue", icon: Inbox },
   { to: "/dashboard/architecture", label: "Architecture", icon: Map, beta: true },
   { to: "/dashboard/trails", label: "Feature trails", icon: GitBranch, beta: true },
+  { to: "/dashboard/limitations", label: "Limitations", icon: Info },
   { to: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
