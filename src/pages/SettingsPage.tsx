@@ -459,11 +459,28 @@ function ConfluenceIntegrationRow({
 
   const handleReconnect = async () => {
     setReconnecting(true);
+    // Open the popup *synchronously* before any await — browsers (Chrome/Safari)
+    // block window.open after an awaited promise resolves because the user
+    // gesture context is gone by then. We point it at "about:blank" first and
+    // update its location once the auth URL is fetched.
+    // We deliberately drop `noopener,noreferrer` — the spec says noopener
+    // forces window.open to return null, which prevents us from updating the
+    // popup's location after the API call resolves. The OAuth target is a
+    // known trusted domain (github.com / atlassian.net), so we accept the
+    // smaller noopener guarantee gap.
+    const popup = window.open("about:blank", "_blank");
     try {
       const { url } = await api.get<{ url: string }>("/api/v1/confluence/auth-url");
-      window.location.href = url;
+      if (popup) {
+        popup.location.href = url;
+      } else {
+        // Popup blocked — fall back to same-tab redirect rather than fail silently.
+        window.location.href = url;
+      }
     } catch {
+      popup?.close();
       toast({ title: "Failed to get Confluence auth URL", variant: "destructive" });
+    } finally {
       setReconnecting(false);
     }
   };
@@ -535,12 +552,26 @@ function GitHubIntegrationRow({
 
   const handleReconnect = async () => {
     setReconnecting(true);
+    // Open the popup synchronously to dodge browser popup blockers — see the
+    // matching comment in ConfluenceIntegrationRow.handleReconnect for why.
+    // We deliberately drop `noopener,noreferrer` — the spec says noopener
+    // forces window.open to return null, which prevents us from updating the
+    // popup's location after the API call resolves. The OAuth target is a
+    // known trusted domain (github.com / atlassian.net), so we accept the
+    // smaller noopener guarantee gap.
+    const popup = window.open("about:blank", "_blank");
     try {
       const { url } = await api.get<{ url: string }>("/api/v1/github/install-url");
       localStorage.setItem("github_reconnect_pending", "1");
-      window.location.href = url;
+      if (popup) {
+        popup.location.href = url;
+      } else {
+        window.location.href = url;
+      }
     } catch {
+      popup?.close();
       toast({ title: "Failed to get GitHub install URL", variant: "destructive" });
+    } finally {
       setReconnecting(false);
     }
   };
