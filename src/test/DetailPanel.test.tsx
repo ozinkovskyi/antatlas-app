@@ -26,6 +26,13 @@ vi.mock("../hooks/useProposals", () => ({
   useDismissProposal: () => ({ mutate: mockDismissMutate, isPending: false }),
 }));
 
+// P1.4d — DetailPanel now also fetches event-driven freshness evidence.
+// Mock the hook so existing tests don't have to wrap with ClerkProvider.
+const mockUseFreshnessDetail = vi.fn();
+vi.mock("../hooks/useFreshnessDetail", () => ({
+  useFreshnessDetail: (pageId: string | null) => mockUseFreshnessDetail(pageId),
+}));
+
 import DetailPanel from "../components/dashboard/DetailPanel";
 
 const baseItem: FreshnessItem = {
@@ -64,6 +71,8 @@ const trustedEvidence: MatchEvidence = {
 beforeEach(() => {
   vi.clearAllMocks();
   mockUseProposals.mockReturnValue({ data: [], isLoading: false });
+  // P1.4d — default to "no evidence yet" for tests that don't care about it
+  mockUseFreshnessDetail.mockReturnValue({ data: undefined, isLoading: false });
 });
 
 describe("DetailPanel — match evidence wiring (T2)", () => {

@@ -11,6 +11,7 @@ import {
   type CommitType,
 } from "@/lib/freshness";
 import MatchEvidencePanel from "@/components/dashboard/MatchEvidencePanel";
+import { FreshnessEvidenceList } from "@/components/dashboard/FreshnessEvidenceList";
 import {
   useMatchEvidence,
   useApproveMatch,
@@ -19,6 +20,7 @@ import {
   useEditMatch,
 } from "@/hooks/useMatchEvidence";
 import { useProposals, useDismissProposal } from "@/hooks/useProposals";
+import { useFreshnessDetail } from "@/hooks/useFreshnessDetail";
 
 // ── Change type grouping ────────────────────────────────────────────
 
@@ -120,6 +122,10 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
 
   const uniqueFiles = new Set(item.commits.flatMap((c) => c.filesChanged)).size;
   const { level } = computePriority(item);
+  // P1.4d — fetch event-driven freshness evidence for this page so we can
+  // render the "this is stale because…" bullet list. Hook is gated by pageId
+  // so no fetch fires for items missing it.
+  const { data: freshnessDetail, isLoading: evidenceLoading } = useFreshnessDetail(item.pageId);
   const groups = groupCommitsByType(item.commits);
   const callout = CALLOUT_STYLE[level] ?? CALLOUT_STYLE.low;
 
@@ -203,6 +209,28 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
                 <StatBlock label="Commits" value={`${item.commits.length}`} />
                 <StatBlock label="Files" value={`${uniqueFiles}`} />
               </div>
+            )}
+
+            {/* P1.4d — Evidence list (events + breaking spec signals). Each
+                row references a deterministic record in the engine's event
+                log so reviewers can audit "this is stale because…". */}
+            {item.status !== "no_doc" && (
+              <section>
+                <h3 className="text-2xs font-semibold uppercase tracking-wider text-text-secondary mb-2">
+                  Evidence
+                </h3>
+                {evidenceLoading ? (
+                  <p className="text-sm text-muted-foreground italic">Loading evidence…</p>
+                ) : freshnessDetail?.evidence ? (
+                  <FreshnessEvidenceList
+                    events={freshnessDetail.evidence.events}
+                    signals={freshnessDetail.evidence.signals}
+                    truncated={freshnessDetail.evidence.truncated}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground italic">No evidence available.</p>
+                )}
+              </section>
             )}
 
             {/* Actions */}
