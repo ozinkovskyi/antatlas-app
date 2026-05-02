@@ -1,7 +1,8 @@
-import { Check, RefreshCw, Users, Github, X, Trash2, ExternalLink, Loader2, Search, ChevronDown } from "lucide-react";
+import { Check, RefreshCw, Users, Github, X, Trash2, ExternalLink, Loader2, Search, ChevronDown, Webhook, Copy } from "lucide-react";
 import CosmicBackground from "@/components/auth/CosmicBackground";
 import { useDensity, type Density } from "@/hooks/useDensity";
 import { useSettings } from "@/hooks/useSettings";
+import { useMe } from "@/hooks/useMe";
 import { useRepos, useDeleteRepo } from "@/hooks/useRepos";
 import { useSyncStatus } from "@/hooks/useSyncStatus";
 import { useApi } from "@/hooks/useApi";
@@ -460,6 +461,7 @@ function ConfluenceIntegrationRow({
   const api = useApi();
   const { toast } = useToast();
   const [reconnecting, setReconnecting] = useState(false);
+  const [webhookExpanded, setWebhookExpanded] = useState(false);
 
   const handleReconnect = async () => {
     setReconnecting(true);
@@ -498,45 +500,141 @@ function ConfluenceIntegrationRow({
   );
 
   return (
-    <div className="flex items-center justify-between px-4 py-3">
-      <div className="flex items-center gap-3">
-        {href ? (
-          <a href={href} target="_blank" rel="noopener noreferrer" className="hover:opacity-70 transition-opacity">
-            {iconBox}
-          </a>
-        ) : iconBox}
-        <div>
-          <div className="text-sm font-medium text-foreground">Confluence</div>
-          <div className="text-xs text-muted-foreground">
-            {href ? (
-              <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">{detail}</a>
-            ) : detail}
+    <div className="flex flex-col">
+      <div className="flex items-center justify-between px-4 py-3">
+        <div className="flex items-center gap-3">
+          {href ? (
+            <a href={href} target="_blank" rel="noopener noreferrer" className="hover:opacity-70 transition-opacity">
+              {iconBox}
+            </a>
+          ) : iconBox}
+          <div>
+            <div className="text-sm font-medium text-foreground">Confluence</div>
+            <div className="text-xs text-muted-foreground">
+              {href ? (
+                <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">{detail}</a>
+              ) : detail}
+            </div>
           </div>
         </div>
+        <div className="flex items-center gap-2">
+          {connected && (
+            <button
+              onClick={handleReconnect}
+              disabled={reconnecting}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+            >
+              {reconnecting ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+              Reconnect
+            </button>
+          )}
+          {connected ? (
+            <div className="flex items-center gap-1.5 text-xs font-medium text-success">
+              <Check className="h-3.5 w-3.5" />
+              Connected
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <X className="h-3.5 w-3.5" />
+              Not connected
+            </div>
+          )}
+        </div>
       </div>
+      {/* P3.A.3 — webhook setup runbook. Only shown when Confluence is
+          connected. Auto-subscription (P3.B.1) ships separately; until
+          then operators paste the URL below into Confluence admin. */}
+      {connected && (
+        <button
+          type="button"
+          onClick={() => setWebhookExpanded((v) => !v)}
+          aria-expanded={webhookExpanded}
+          className="flex items-center justify-between border-t border-border px-4 py-2 text-left text-xs hover:bg-muted/30 transition-colors"
+        >
+          <span className="flex items-center gap-1.5 text-muted-foreground">
+            <Webhook className="h-3 w-3" />
+            Real-time updates via webhook
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="rounded bg-warning/10 px-1.5 py-0.5 text-2xs font-medium text-warning-foreground">
+              Manual setup required
+            </span>
+            <ChevronDown
+              className={`h-3 w-3 text-muted-foreground transition-transform ${
+                webhookExpanded ? "rotate-180" : ""
+              }`}
+            />
+          </span>
+        </button>
+      )}
+      {connected && webhookExpanded && <ConfluenceWebhookSetup />}
+    </div>
+  );
+}
+
+function ConfluenceWebhookSetup() {
+  const { data: me } = useMe();
+  const { toast } = useToast();
+
+  const apiBase = (import.meta.env?.VITE_API_BASE_URL as string | undefined) ?? window.location.origin;
+  const orgId = me?.org.id ?? "<your-org-uuid>";
+  const webhookUrl = `${apiBase}/api/v1/webhooks/confluence?orgId=${orgId}`;
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(webhookUrl);
+      toast({ title: "Webhook URL copied" });
+    } catch {
+      toast({ title: "Couldn't copy — copy manually", variant: "destructive" });
+    }
+  };
+
+  return (
+    <div className="border-t border-border bg-surface-subtle/50 px-4 py-3 space-y-2.5">
+      <p className="text-2xs leading-relaxed text-text-secondary">
+        Page-edit events trigger an immediate freshness recompute. Without webhooks, doc
+        changes are picked up on the next manual sync. Auto-subscription is on the roadmap;
+        until then, register a webhook in your Confluence admin pointing at the URL below.
+      </p>
       <div className="flex items-center gap-2">
-        {connected && (
-          <button
-            onClick={handleReconnect}
-            disabled={reconnecting}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-          >
-            {reconnecting ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
-            Reconnect
-          </button>
-        )}
-        {connected ? (
-          <div className="flex items-center gap-1.5 text-xs font-medium text-success">
-            <Check className="h-3.5 w-3.5" />
-            Connected
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <X className="h-3.5 w-3.5" />
-            Not connected
-          </div>
-        )}
+        <code className="flex-1 truncate rounded border border-border bg-background px-2 py-1.5 text-2xs font-mono text-foreground">
+          {webhookUrl}
+        </code>
+        <button
+          type="button"
+          onClick={handleCopy}
+          title="Copy URL"
+          className="flex h-7 w-7 items-center justify-center rounded border border-border text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+        >
+          <Copy className="h-3 w-3" />
+        </button>
       </div>
+      <ul className="text-2xs text-text-secondary leading-relaxed list-disc pl-4 space-y-0.5">
+        <li>
+          Events to subscribe:{" "}
+          <code className="font-mono text-foreground">page_created</code>,{" "}
+          <code className="font-mono text-foreground">page_updated</code>,{" "}
+          <code className="font-mono text-foreground">page_removed</code>,{" "}
+          <code className="font-mono text-foreground">page_archived</code>,{" "}
+          <code className="font-mono text-foreground">page_restored</code>,{" "}
+          <code className="font-mono text-foreground">page_trashed</code>
+        </li>
+        <li>
+          Signature: HMAC-SHA256 in <code className="font-mono text-foreground">X-Hub-Signature</code>{" "}
+          header. Shared secret is configured server-side.
+        </li>
+        <li>
+          <a
+            href="https://developer.atlassian.com/cloud/confluence/modules/webhook/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-accent hover:underline inline-flex items-center gap-0.5"
+          >
+            Atlassian webhook docs
+            <ExternalLink className="h-2.5 w-2.5" />
+          </a>
+        </li>
+      </ul>
     </div>
   );
 }
