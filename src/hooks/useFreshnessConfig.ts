@@ -69,3 +69,28 @@ export function useUpdateFreshnessConfig() {
     },
   });
 }
+
+// P3.B.7 — most recent retention sweep for the caller's org. Null when
+// no sweep has happened yet (e.g. brand-new org). The Settings →
+// Data retention panel renders all four states (loading, never, success,
+// error). Polled every 60s so the panel updates without a manual reload
+// after the next 03:00 UTC sweep.
+export interface RetentionLastRun {
+  startedAt: string;
+  finishedAt: string | null;
+  durationMs: number | null;
+  repoChangeEventDeleted: number;
+  trailEventDeleted: number;
+  sourceFetchAuditDeleted: number;
+  matchDecisionLogDeleted: number;
+  errorMessage: string | null;
+}
+
+export function useLastRetentionSweep() {
+  const api = useApi();
+  return useQuery<RetentionLastRun | null>({
+    queryKey: ["retention-last-run"],
+    queryFn: () => api.get<RetentionLastRun | null>("/api/v1/settings/retention/last-run"),
+    staleTime: 60_000,
+  });
+}

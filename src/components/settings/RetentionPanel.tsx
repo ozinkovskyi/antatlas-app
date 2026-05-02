@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { Loader2, RotateCcw, Database, Clock } from "lucide-react";
+import { Loader2, RotateCcw, Database, Clock, AlertTriangle, Check } from "lucide-react";
 import {
   useFreshnessConfig,
   useUpdateFreshnessConfig,
+  useLastRetentionSweep,
   type FreshnessConfigShape,
   type FreshnessConfigUpdate,
+  type RetentionLastRun,
 } from "@/hooks/useFreshnessConfig";
 import { useToast } from "@/hooks/use-toast";
 
@@ -186,6 +188,113 @@ export function RetentionPanel() {
           Saving…
         </div>
       )}
+
+      {/* P3.B.7 — Last sweep history */}
+      <LastSweepSection />
     </section>
   );
+}
+
+function LastSweepSection() {
+  const { data, isLoading } = useLastRetentionSweep();
+
+  if (isLoading) {
+    return (
+      <div className="border-t border-border px-4 py-3 flex items-center gap-2 text-xs text-muted-foreground">
+        <Loader2 className="h-3 w-3 animate-spin" />
+        Loading last sweep…
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="border-t border-border px-4 py-3">
+        <div className="text-xs text-foreground">Last sweep</div>
+        <div className="text-2xs text-muted-foreground mt-0.5">
+          No sweeps yet — first run at 03:00 UTC tonight.
+        </div>
+      </div>
+    );
+  }
+
+  if (data.errorMessage) {
+    return (
+      <div className="border-t border-border px-4 py-3">
+        <div className="flex items-center gap-2 mb-1">
+          <span className="text-xs text-foreground">Last sweep</span>
+          <span className="inline-flex items-center gap-1 rounded bg-warning/10 px-1.5 py-0.5 text-2xs font-medium text-warning-foreground">
+            <AlertTriangle className="h-2.5 w-2.5" />
+            Failed
+          </span>
+        </div>
+        <div className="text-2xs text-muted-foreground">
+          {formatRelative(data.startedAt)}
+        </div>
+        <div className="text-2xs text-warning-foreground mt-1 font-mono">{data.errorMessage}</div>
+      </div>
+    );
+  }
+
+  const totalDeleted =
+    data.repoChangeEventDeleted +
+    data.trailEventDeleted +
+    data.sourceFetchAuditDeleted +
+    data.matchDecisionLogDeleted;
+
+  return (
+    <div className="border-t border-border px-4 py-3 space-y-1.5">
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-foreground">Last sweep</span>
+        <span className="inline-flex items-center gap-1 rounded bg-success/10 px-1.5 py-0.5 text-2xs font-medium text-success">
+          <Check className="h-2.5 w-2.5" />
+          OK
+        </span>
+      </div>
+      <div className="text-2xs text-muted-foreground">
+        Ran {formatRelative(data.startedAt)}
+        {data.durationMs !== null && data.durationMs >= 0 ? ` · ${data.durationMs}ms` : ""}
+        {" · "}
+        {totalDeleted === 0
+          ? "no rows deleted"
+          : `${totalDeleted} row${totalDeleted === 1 ? "" : "s"} deleted`}
+      </div>
+      {totalDeleted > 0 && <SweepCounts data={data} />}
+    </div>
+  );
+}
+
+function SweepCounts({ data }: { data: RetentionLastRun }) {
+  const rows: Array<[string, number]> = [
+    ["Code change events", data.repoChangeEventDeleted],
+    ["PR trails", data.trailEventDeleted],
+    ["Source-fetch audit", data.sourceFetchAuditDeleted],
+    ["Match decision log", data.matchDecisionLogDeleted],
+  ];
+  const visible = rows.filter(([, n]) => n > 0);
+  if (visible.length === 0) return null;
+  return (
+    <ul className="text-2xs text-text-secondary mt-1 ml-3 list-disc space-y-0.5">
+      {visible.map(([label, n]) => (
+        <li key={label}>
+          {label}: <span className="font-mono text-foreground">{n}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function formatRelative(iso: string): string {
+  const now = Date.now();
+  const then = new Date(iso).getTime();
+  const diffMs = Math.max(0, now - then);
+  const sec = Math.floor(diffMs / 1000);
+  if (sec < 60) return "just now";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min} minute${min === 1 ? "" : "s"} ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr} hour${hr === 1 ? "" : "s"} ago`;
+  const day = Math.floor(hr / 24);
+  if (day < 30) return `${day} day${day === 1 ? "" : "s"} ago`;
+  return new Date(iso).toLocaleDateString();
 }
