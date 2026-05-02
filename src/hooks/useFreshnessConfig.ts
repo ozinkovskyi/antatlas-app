@@ -16,6 +16,12 @@ export interface FreshnessConfigShape {
   relevanceThreshold: number;
   driftingMaxDays: number;
   noLLMMode: boolean;
+  // P2.7 — retention TTLs in days. matchDecisionLog default is null
+  // (= keep indefinitely); only positive integers override.
+  retainRepoChangeEventDays: number;
+  retainTrailEventDays: number;
+  retainSourceFetchAuditDays: number;
+  retainMatchDecisionLogDays: number | null;
 }
 
 export interface FreshnessConfigResponse {
@@ -25,6 +31,10 @@ export interface FreshnessConfigResponse {
     relevanceThreshold: number | null;
     driftingMaxDays: number | null;
     noLLMMode: boolean;
+    retainRepoChangeEventDays: number | null;
+    retainTrailEventDays: number | null;
+    retainSourceFetchAuditDays: number | null;
+    retainMatchDecisionLogDays: number | null;
   };
   resolved: FreshnessConfigShape;
 }
@@ -34,6 +44,10 @@ export interface FreshnessConfigUpdate {
   relevanceThreshold?: number | null;
   driftingMaxDays?: number | null;
   noLLMMode?: boolean | null;
+  retainRepoChangeEventDays?: number | null;
+  retainTrailEventDays?: number | null;
+  retainSourceFetchAuditDays?: number | null;
+  retainMatchDecisionLogDays?: number | null;
 }
 
 export function useFreshnessConfig() {

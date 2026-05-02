@@ -12,6 +12,7 @@ import { CircularProgress } from "@/components/ui/circular-progress";
 import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { FreshnessTuningPanel } from "@/components/settings/FreshnessTuningPanel";
+import { RetentionPanel } from "@/components/settings/RetentionPanel";
 
 const densityOptions: { value: Density; label: string; description: string; lineCount: number; gap: string }[] = [
   { value: "compact",     label: "Compact",     description: "More rows visible",   lineCount: 5, gap: "gap-[3px]" },
@@ -390,6 +391,9 @@ export default function SettingsPage() {
 
       {/* Freshness tuning (P3.A.1) */}
       <FreshnessTuningPanel />
+
+      {/* Data retention (P3.A.4) */}
+      <RetentionPanel />
 
       {/* Sync */}
       <section className="rounded-lg border border-border bg-card">
