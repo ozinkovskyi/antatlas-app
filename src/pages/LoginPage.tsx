@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSignIn } from "@clerk/clerk-react";
+import { useApi } from "@/hooks/useApi";
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const api = useApi();
   const { signIn, setActive, isLoaded } = useSignIn();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -11,6 +13,22 @@ export default function LoginPage() {
   const [step, setStep] = useState<"credentials" | "otp">("credentials");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // After Clerk session is active, decide where to land:
+  //   • integrations not yet connected → /onboarding (3-step flow)
+  //   • integrations connected         → /dashboard
+  // SignupPage already routes to /onboarding directly; LoginPage previously
+  // hardcoded /dashboard which skipped onboarding for users who hadn't yet
+  // completed it. On status-fetch failure we fall through to /onboarding —
+  // safer to repeat onboarding than land in a half-configured dashboard.
+  async function navigateAfterAuth() {
+    try {
+      const status = await api.get<{ connected: boolean }>("/api/v1/github/status");
+      navigate(status.connected ? "/dashboard" : "/onboarding");
+    } catch {
+      navigate("/onboarding");
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,7 +40,7 @@ export default function LoginPage() {
       if (result.status === "complete") {
         await setActive({ session: result.createdSessionId });
         await new Promise((r) => setTimeout(r, 100));
-        navigate("/dashboard");
+        await navigateAfterAuth();
       } else if (result.status === "needs_second_factor") {
         await signIn.prepareSecondFactor({ strategy: "email_code" });
         setStep("otp");
@@ -47,7 +65,7 @@ export default function LoginPage() {
       if (result.status === "complete") {
         await setActive({ session: result.createdSessionId });
         await new Promise((r) => setTimeout(r, 100));
-        navigate("/dashboard");
+        await navigateAfterAuth();
       } else {
         setError(`Unexpected status: ${result.status}`);
       }

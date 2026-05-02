@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
-import { SignedIn, SignedOut, RedirectToSignIn, useAuth } from "@clerk/clerk-react";
+import { useAuth } from "@clerk/clerk-react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -15,21 +15,18 @@ import FreshnessPage from "@/pages/FreshnessPage";
 import ReviewQueuePage from "@/pages/ReviewQueuePage";
 import SettingsPage from "@/pages/SettingsPage";
 import { ArchitecturePage, FeatureTrailsPage } from "@/pages/PlaceholderPages";
+import LimitationsPage from "@/pages/LimitationsPage";
 import NotFound from "@/pages/NotFound";
 
 const queryClient = new QueryClient();
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { isLoaded } = useAuth();
+  // Match the local RootRedirect pattern: signed-out users land on the
+  // app's own /auth/login page rather than Clerk's hosted sign-in.
+  const { isLoaded, isSignedIn } = useAuth();
   if (!isLoaded) return null;
-  return (
-    <>
-      <SignedIn>{children}</SignedIn>
-      <SignedOut>
-        <RedirectToSignIn />
-      </SignedOut>
-    </>
-  );
+  if (!isSignedIn) return <Navigate to="/auth/login" replace />;
+  return <>{children}</>;
 }
 
 function RootRedirect() {
@@ -113,6 +110,14 @@ const App = () => (
               element={
                 <ErrorBoundary surface="Feature trails">
                   <FeatureTrailsPage />
+                </ErrorBoundary>
+              }
+            />
+            <Route
+              path="limitations"
+              element={
+                <ErrorBoundary surface="Limitations">
+                  <LimitationsPage />
                 </ErrorBoundary>
               }
             />
