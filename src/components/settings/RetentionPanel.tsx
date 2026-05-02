@@ -57,7 +57,7 @@ const ROWS: RetentionRow[] = [
 ];
 
 export function RetentionPanel() {
-  const { data, isLoading } = useFreshnessConfig();
+  const { data, isLoading, error, refetch } = useFreshnessConfig();
   const update = useUpdateFreshnessConfig();
   const { toast } = useToast();
 
@@ -76,7 +76,7 @@ export function RetentionPanel() {
     });
   }, [data, update.isPending]);
 
-  if (isLoading || !data || !draft) {
+  if (isLoading) {
     return (
       <section className="rounded-lg border border-border bg-card">
         <div className="border-b border-border px-4 py-3">
@@ -84,6 +84,38 @@ export function RetentionPanel() {
         </div>
         <div className="px-4 py-6 flex items-center justify-center text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
+        </div>
+      </section>
+    );
+  }
+
+  // Same error-recovery pattern as FreshnessTuningPanel — give the user a
+  // visible error + retry instead of a forever-spinner. The server-side
+  // defaults still apply; this panel is purely the override surface.
+  if (error || !data || !draft) {
+    const message = error instanceof Error ? error.message : "Failed to load retention config";
+    return (
+      <section className="rounded-lg border border-border bg-card">
+        <div className="border-b border-border px-4 py-3">
+          <h2 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+            <AlertTriangle className="h-3.5 w-3.5 text-warning-foreground" />
+            Data retention
+          </h2>
+        </div>
+        <div className="px-4 py-4 space-y-2">
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            Couldn't load the current retention configuration. Default TTLs are still
+            applied server-side (RepoChangeEvent: 365d, TrailEvent: 365d,
+            SourceFetchAudit: 90d, MatchDecisionLog: indefinite); you can retry below.
+          </p>
+          <p className="text-2xs font-mono text-warning-foreground">{message}</p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+          >
+            Retry
+          </button>
         </div>
       </section>
     );

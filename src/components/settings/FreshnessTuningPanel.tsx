@@ -37,7 +37,7 @@ const CATEGORY_ORDER: FileCategory[] = ["api", "schema", "doc", "config", "infra
 const DEBOUNCE_MS = 600;
 
 export function FreshnessTuningPanel() {
-  const { data, isLoading } = useFreshnessConfig();
+  const { data, isLoading, error, refetch } = useFreshnessConfig();
   const update = useUpdateFreshnessConfig();
   const { toast } = useToast();
 
@@ -69,7 +69,9 @@ export function FreshnessTuningPanel() {
     });
   }, DEBOUNCE_MS);
 
-  if (isLoading || !data || !draft) {
+  // Loading state — only fires on the very first fetch. Once we have data
+  // (or an error) we exit this branch even if a refetch is later in flight.
+  if (isLoading) {
     return (
       <section className="rounded-lg border border-border bg-card">
         <div className="border-b border-border px-4 py-3">
@@ -77,6 +79,37 @@ export function FreshnessTuningPanel() {
         </div>
         <div className="px-4 py-6 flex items-center justify-center text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
+        </div>
+      </section>
+    );
+  }
+
+  // Error state — surface what went wrong + a retry button so the user
+  // isn't trapped on a forever-spinner. Most common cause in dev: the API
+  // is down or a deploy is missing the freshness-config endpoint.
+  if (error || !data || !draft) {
+    const message = error instanceof Error ? error.message : "Failed to load freshness config";
+    return (
+      <section className="rounded-lg border border-border bg-card">
+        <div className="border-b border-border px-4 py-3">
+          <h2 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+            <AlertTriangle className="h-3.5 w-3.5 text-warning-foreground" />
+            Freshness tuning
+          </h2>
+        </div>
+        <div className="px-4 py-4 space-y-2">
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            Couldn't load the current configuration. The defaults are still applied
+            server-side; you can retry below.
+          </p>
+          <p className="text-2xs font-mono text-warning-foreground">{message}</p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+          >
+            Retry
+          </button>
         </div>
       </section>
     );
