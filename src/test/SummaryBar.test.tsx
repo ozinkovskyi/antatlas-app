@@ -49,7 +49,7 @@ describe("SummaryBar — needs review badge", () => {
     renderBar({ undocumentedCount: 3, onFilter });
     const link = screen.getByTestId("undocumented-link");
     expect(link.tagName).toBe("A");
-    expect(link.textContent).toMatch(/3\s*undocumented/i);
+    expect(link.textContent).toMatch(/3\s*coverage gaps/i);
     expect(link.getAttribute("href")).toBe("/dashboard/coverage-gaps");
     // No callback fires — undocumented is a navigation target now, not a filter.
     expect(onFilter).not.toHaveBeenCalled();

@@ -179,7 +179,7 @@ describe("FreshnessPage (post-Option D)", () => {
     renderPage();
     const undocLink = screen.getByTestId("undocumented-link");
     expect(undocLink.getAttribute("href")).toBe("/dashboard/coverage-gaps");
-    expect(undocLink.textContent).toMatch(/2\s*undocumented/i);
+    expect(undocLink.textContent).toMatch(/2\s*coverage gaps/i);
   });
 
   it("clicking a status filter pill on SummaryBar narrows FreshnessTable to that status", () => {

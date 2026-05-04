@@ -92,7 +92,7 @@ export default function SummaryBar({ counts, activeFilter, onFilter, totalPages,
                 data-testid="undocumented-link"
                 className="hover:text-foreground transition-colors"
               >
-                <strong className="text-foreground font-medium">{undocumentedCount}</strong> undocumented
+                <strong className="text-foreground font-medium">{undocumentedCount}</strong> coverage {undocumentedCount === 1 ? "gap" : "gaps"}
               </Link>
             </>
           )}
