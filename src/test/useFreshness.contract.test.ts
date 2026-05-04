@@ -1,5 +1,10 @@
-import { describe, it, expect } from "vitest";
-import { toFreshnessItem, type ApiFreshnessItem } from "@/hooks/useFreshness";
+import { describe, it, expect, expectTypeOf } from "vitest";
+import {
+  toFreshnessItem,
+  type ApiFreshnessItem,
+  type CoverageGapKind,
+  type UndocumentedService,
+} from "@/hooks/useFreshness";
 
 const baseApiItem: ApiFreshnessItem = {
   id: "fs-1",
@@ -84,5 +89,34 @@ describe("useFreshness contract: toFreshnessItem", () => {
     });
     expect(ui.lastDocUpdate).toBe("");
     expect(ui.lastCodeChange).toBe("");
+  });
+});
+
+// P3 — coverage-gaps roadmap (Phase 1). Pinning the type contract so a
+// future phase that adds 'spec' / 'space' / 'service_node' kinds extends
+// the union without surprising consumers, and a regression that drops
+// the `kind` field from UndocumentedService surfaces here as a type
+// error at compile time.
+describe("CoverageGapKind discriminator (P3 roadmap)", () => {
+  it("union enumerates every roadmap kind — extending it requires deliberate update", () => {
+    expectTypeOf<CoverageGapKind>().toEqualTypeOf<
+      "repo" | "spec" | "space" | "service_node"
+    >();
+  });
+
+  it("UndocumentedService carries kind as a required field (forces backend + frontend to stay in sync)", () => {
+    expectTypeOf<UndocumentedService>().toHaveProperty("kind").toEqualTypeOf<CoverageGapKind>();
+  });
+
+  it("UndocumentedService can be constructed with kind='repo' (Phase 1 default)", () => {
+    const fixture: UndocumentedService = {
+      kind: "repo",
+      id: "r1",
+      name: "billing",
+      fullName: "acme/billing",
+      language: "Go",
+      serviceNodeId: null,
+    };
+    expect(fixture.kind).toBe("repo");
   });
 });

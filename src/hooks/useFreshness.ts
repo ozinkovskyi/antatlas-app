@@ -25,7 +25,15 @@ export interface ApiFreshnessItem {
   isDraft: boolean;
 }
 
+// P3 — coverage gap discriminator. Phase 1 plumbs a single literal
+// (`repo`); the union enumerates every kind on the roadmap so callers
+// branching on `kind` get exhaustive checks now and don't need to touch
+// the type when subsequent phases land. The Undocumented page surfaces
+// the badge once there are ≥2 kinds in the wild.
+export type CoverageGapKind = "repo" | "spec" | "space" | "service_node";
+
 export interface UndocumentedService {
+  kind: CoverageGapKind;
   id: string;
   name: string;
   fullName: string;

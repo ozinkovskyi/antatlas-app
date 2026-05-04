@@ -67,6 +67,9 @@ function renderPage() {
 }
 
 const baseService = {
+  // P3 — coverage gap discriminator. Phase 1 emits 'repo' for every
+  // existing row; future kinds plug in.
+  kind: "repo" as const,
   id: "svc-1",
   name: "payments-service",
   fullName: "acme/payments-service",
