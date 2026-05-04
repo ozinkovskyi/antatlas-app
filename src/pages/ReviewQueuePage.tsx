@@ -564,11 +564,15 @@ export default function ReviewQueuePage() {
 
   const handleStatusChange = (next: QueueTab) => {
     if (next === status) return;
-    // Preserve q across tab switches so a reviewer can sweep one search query
-    // through Open → Trusted → Archive without retyping.
+    // Preserve q + spaceId across tab switches so a reviewer arriving
+    // from a Coverage-gaps deeplink can sweep one space (or one search
+    // query) through Open → Trusted → Archive without losing scope.
+    // The Clear-filter button on the banner is the explicit escape
+    // hatch when the reviewer is done with the space-scoped session.
     const params = new URLSearchParams();
     params.set("status", next);
     if (q) params.set("q", q);
+    if (spaceId) params.set("spaceId", spaceId);
     setSearchParams(params);
     setPage(1);
     setFocusedIndex(0);

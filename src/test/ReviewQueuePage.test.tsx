@@ -1738,5 +1738,20 @@ describe("ReviewQueuePage", () => {
         screen.queryByTestId("review-space-filter-banner"),
       ).not.toBeInTheDocument();
     });
+
+    it("preserves spaceId when switching tabs (a Coverage-gaps reviewer keeps space scope across Open→Trusted→Archive)", () => {
+      // Symmetry with q-preservation. Without this, clicking Trusted
+      // while filtered to a space silently widens to all-orgs trusted
+      // matches — the banner disappears too, so the reviewer can't
+      // even tell what just happened. The banner's Clear button is
+      // the only intended exit.
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=unmapped&spaceId=spc-abc");
+
+      fireEvent.click(screen.getByText("Trusted"));
+
+      expect(lastSearch).toContain("status=trusted");
+      expect(lastSearch).toContain("spaceId=spc-abc");
+    });
   });
 });
