@@ -190,7 +190,7 @@ export default function UndocumentedTable({ services, generations, onGenerate, o
                   {isSpace ? (
                     service.flavor === "triage_backlog" ? (
                       <Link
-                        to={`/dashboard/review?status=unmapped&spaceId=${encodeURIComponent(service.id)}`}
+                        to={`/dashboard/review?status=open&spaceId=${encodeURIComponent(service.id)}`}
                         data-testid={`coverage-gap-review-${service.id}`}
                         className="inline-flex items-center gap-1.5 rounded-md border border-accent/40 bg-accent/5 px-2.5 py-1 text-2xs font-medium text-accent hover:bg-accent/10 transition-colors"
                       >

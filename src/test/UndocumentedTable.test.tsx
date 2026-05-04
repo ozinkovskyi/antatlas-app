@@ -213,11 +213,11 @@ describe("UndocumentedTable — triage_backlog space row", () => {
     pendingMatchCount: 4,
   };
 
-  it("renders 'Review N' deeplink to /dashboard/review with status=unmapped + spaceId", () => {
+  it("renders 'Review N' deeplink to /dashboard/review with status=open + spaceId (Open aggregates needs_review + auto_linked + unmapped)", () => {
     renderTable([triageSpace]);
     const link = screen.getByTestId("coverage-gap-review-spc-1") as HTMLAnchorElement;
     expect(link.getAttribute("href")).toBe(
-      "/dashboard/review?status=unmapped&spaceId=spc-1",
+      "/dashboard/review?status=open&spaceId=spc-1",
     );
     // Renders the count so the operator knows what to expect.
     expect(link.textContent).toMatch(/Review\s*4/);
