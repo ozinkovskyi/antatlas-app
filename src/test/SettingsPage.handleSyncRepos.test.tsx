@@ -247,6 +247,41 @@ describe("SettingsPage — sync_job completion invalidates freshness + queue sur
     setTimeoutSpy.mockRestore();
   });
 
+  it("a sync_job that transitions to 'failed' toasts but does NOT invalidate freshness (no chain ran)", async () => {
+    // The freshness invalidation is gated on the chain having actually
+    // run — which only happens on success. A failed sync_job means the
+    // ingest crashed; there's no new state to refetch, and invalidating
+    // freshness would just thrash the cache for nothing.
+    mockSyncJobs.value = [{ id: "sj-fail", scope: "org", status: "active", error: null }];
+    const { rerender } = renderSettings();
+
+    mockSyncJobs.value = [
+      { id: "sj-fail", scope: "org", status: "failed", error: "Postgres timeout" },
+    ];
+    rerender(
+      <MemoryRouter>
+        <SettingsPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Sync failed", variant: "destructive" }),
+      );
+    });
+    // Negative assertion: NO freshness or matches/queue invalidation on
+    // failure. (repos may still have been invalidated by the manual sync
+    // dispatch earlier — we only assert about the post-completion path.)
+    const freshnessInvals = mockInvalidateQueries.mock.calls.filter(
+      (c) => Array.isArray(c[0]?.queryKey) && c[0].queryKey[0] === "freshness",
+    );
+    const queueInvals = mockInvalidateQueries.mock.calls.filter(
+      (c) => Array.isArray(c[0]?.queryKey) && c[0].queryKey[0] === "matches",
+    );
+    expect(freshnessInvals).toHaveLength(0);
+    expect(queueInvals).toHaveLength(0);
+  });
+
   it("does NOT toast or invalidate on initial mount when the job was already 'done' before the page loaded", async () => {
     // Pre-seed: the job is already done at mount time. The page should
     // record it in notifiedJobs without firing a toast (avoid spamming
