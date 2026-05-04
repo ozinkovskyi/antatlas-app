@@ -13,7 +13,7 @@ import { ArrowUpDown, ArrowUp, ArrowDown, Search, Pencil, ListFilter, X, Check, 
 import type { FreshnessItem } from "@/data/types";
 import { teamsForFreshnessItem } from "@/data/teamOwners";
 import { summarizeImpact, commitTypeColor, computePriority, PRIORITY_CONFIG } from "@/lib/freshness";
-import { type ReviewState, REVIEW_STATE_DISPLAY } from "@/lib/reviewState";
+import { type ReviewState } from "@/lib/reviewState";
 
 const columnHelper = createColumnHelper<FreshnessItem>();
 
