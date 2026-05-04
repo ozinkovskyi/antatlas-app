@@ -303,9 +303,12 @@ describe("UndocumentedTable — footer summary", () => {
   });
 });
 
-describe("UndocumentedTable — dismiss (item 2)", () => {
-  it("renders the X dismiss button on every row when onDismiss is passed", () => {
-    const onDismiss = vi.fn();
+describe("UndocumentedTable — dismiss UI removed", () => {
+  it("does NOT render a dismiss button even when onDismiss is passed (UI surface removed for pilot)", () => {
+    // The backend dismiss path (model + routes) is intact; the UI
+    // surface was removed because reviewers should evaluate every gap
+    // during a pilot. Re-add the column header + per-row button in
+    // UndocumentedTable.tsx to bring this back.
     render(
       <TooltipProvider>
         <UndocumentedTable
@@ -313,86 +316,13 @@ describe("UndocumentedTable — dismiss (item 2)", () => {
           generations={[]}
           onGenerate={vi.fn()}
           onRetry={vi.fn()}
-          onDismiss={onDismiss}
+          onDismiss={vi.fn()}
         />
       </TooltipProvider>,
     );
-    expect(
-      screen.getByTestId("coverage-gap-dismiss-repo-r-1"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByTestId("coverage-gap-dismiss-space-spc-1"),
-    ).toBeInTheDocument();
-  });
-
-  it("hides the dismiss column entirely when onDismiss is not passed (back-compat default)", () => {
-    renderTable([repo]); // renderTable does NOT pass onDismiss
     expect(
       screen.queryByTestId(/^coverage-gap-dismiss-/),
     ).not.toBeInTheDocument();
-  });
-
-  it("clicking dismiss calls onDismiss with the row's service object", () => {
-    const onDismiss = vi.fn();
-    render(
-      <TooltipProvider>
-        <UndocumentedTable
-          services={[repo]}
-          generations={[]}
-          onGenerate={vi.fn()}
-          onRetry={vi.fn()}
-          onDismiss={onDismiss}
-        />
-      </TooltipProvider>,
-    );
-    fireEvent.click(screen.getByTestId("coverage-gap-dismiss-repo-r-1"));
-    expect(onDismiss).toHaveBeenCalledWith(repo);
-  });
-
-  it("dismiss works on space rows too (kind-agnostic)", () => {
-    const onDismiss = vi.fn();
-    render(
-      <TooltipProvider>
-        <UndocumentedTable
-          services={[space]}
-          generations={[]}
-          onGenerate={vi.fn()}
-          onRetry={vi.fn()}
-          onDismiss={onDismiss}
-        />
-      </TooltipProvider>,
-    );
-    fireEvent.click(screen.getByTestId("coverage-gap-dismiss-space-spc-1"));
-    expect(onDismiss).toHaveBeenCalledWith(space);
-  });
-
-  it("dismiss works on triage_backlog rows (kind-agnostic, not flavor-conditional)", () => {
-    // The dismiss column is rendered per-kind, not per-flavor — a
-    // future refactor that conditionally hides Dismiss on triage rows
-    // (e.g. "you can only dismiss structural gaps") would silently
-    // remove the only escape hatch when a reviewer wants to silence
-    // a noisy space full of unmapped templates.
-    const triageSpace: UndocumentedService = {
-      ...space,
-      flavor: "triage_backlog",
-      pendingMatchCount: 4,
-    };
-    const onDismiss = vi.fn();
-    render(
-      <TooltipProvider>
-        <MemoryRouter>
-          <UndocumentedTable
-            services={[triageSpace]}
-            generations={[]}
-            onGenerate={vi.fn()}
-            onRetry={vi.fn()}
-            onDismiss={onDismiss}
-          />
-        </MemoryRouter>
-      </TooltipProvider>,
-    );
-    fireEvent.click(screen.getByTestId("coverage-gap-dismiss-space-spc-1"));
-    expect(onDismiss).toHaveBeenCalledWith(triageSpace);
   });
 });
 

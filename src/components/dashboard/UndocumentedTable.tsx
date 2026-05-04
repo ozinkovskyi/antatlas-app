@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { BookOpen, CheckCircle2, AlertCircle, ExternalLink, Inbox, Search, RefreshCw, X } from "lucide-react";
+import { BookOpen, CheckCircle2, AlertCircle, ExternalLink, Inbox, Search, RefreshCw } from "lucide-react";
 import type { UndocumentedService } from "@/hooks/useFreshness";
 import type { DocGeneration } from "@/hooks/useDocs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -10,9 +10,10 @@ interface UndocumentedTableProps {
   generations: DocGeneration[];
   onGenerate: (service: UndocumentedService) => void;
   onRetry: (service: UndocumentedService, gen: DocGeneration) => void;
-  // Item 2 — dismiss the row as out-of-scope. Optional so callers
-  // that don't wire dismiss yet (tests, fixtures) can omit it; when
-  // omitted, the dismiss icon is hidden.
+  // Dismiss prop kept on the type for back-compat; the UI button was
+  // removed for the pilot (reviewers should evaluate every gap to
+  // assess product recall). Backend infrastructure is intact —
+  // re-enable by re-adding the column header + button below.
   onDismiss?: (service: UndocumentedService) => void;
 }
 
@@ -110,8 +111,6 @@ export default function UndocumentedTable({ services, generations, onGenerate, o
         <span className="w-24">Language</span>
         <span className="w-28">Status</span>
         <span className="w-40 text-right">Action</span>
-        {/* Dismiss column — narrow, no header label (icon-only) */}
-        {onDismiss && <span className="w-8" aria-hidden="true" />}
       </div>
 
       {/* Rows */}
@@ -281,29 +280,6 @@ export default function UndocumentedTable({ services, generations, onGenerate, o
                   )}
                 </div>
 
-                {/* Dismiss — silences the row so it stops surfacing
-                    here. Toast undo (wired by the page) gives the user
-                    an out for misclicks. */}
-                {onDismiss && (
-                  <div className="w-8 flex justify-end">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          onClick={() => onDismiss(service)}
-                          aria-label="Dismiss as out-of-scope"
-                          data-testid={`coverage-gap-dismiss-${service.kind}-${service.id}`}
-                          className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent side="top">
-                        Dismiss as out-of-scope
-                      </TooltipContent>
-                    </Tooltip>
-                  </div>
-                )}
               </div>
             );
           })}
