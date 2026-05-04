@@ -473,7 +473,6 @@ export default function FreshnessPage() {
         <FreshnessTable
           data={filtered}
           onRowClick={setSelectedItem}
-          reviewState={reviewStateMap}
           onGenerate={handleGenerateFromTable}
         />
       ) : (

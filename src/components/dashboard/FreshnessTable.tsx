@@ -13,7 +13,6 @@ import { ArrowUpDown, ArrowUp, ArrowDown, Search, Pencil, ListFilter, X, Check, 
 import type { FreshnessItem } from "@/data/types";
 import { teamsForFreshnessItem } from "@/data/teamOwners";
 import { summarizeImpact, commitTypeColor, computePriority, PRIORITY_CONFIG } from "@/lib/freshness";
-import { type ReviewState } from "@/lib/reviewState";
 
 const columnHelper = createColumnHelper<FreshnessItem>();
 
@@ -54,7 +53,6 @@ function chipFilterLabel(filterKey: string): string {
 }
 
 interface FreshnessTableMeta {
-  reviewState: Record<string, ReviewState>;
   onGenerate: (item: FreshnessItem) => void;
 }
 
@@ -218,11 +216,10 @@ function PopoverFilter({ options, selected, onToggle, onClear, onClose, searchab
 interface FreshnessTableProps {
   data: FreshnessItem[];
   onRowClick: (item: FreshnessItem) => void;
-  reviewState: Record<string, ReviewState>;
   onGenerate: (item: FreshnessItem) => void;
 }
 
-export default function FreshnessTable({ data, onRowClick, reviewState, onGenerate }: FreshnessTableProps) {
+export default function FreshnessTable({ data, onRowClick, onGenerate }: FreshnessTableProps) {
   const [sorting, setSorting] = useState<SortingState>([{ id: "status", desc: true }]);
   const [globalFilter, setGlobalFilter] = useState("");
 
@@ -478,9 +475,8 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onGenera
   );
 
   const tableMeta = useMemo<FreshnessTableMeta>(() => ({
-    reviewState,
     onGenerate,
-  }), [reviewState, onGenerate]);
+  }), [onGenerate]);
 
   const table = useReactTable({
     data: filteredData,
@@ -747,13 +743,12 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onGenera
               </tr>
             ) : (
               table.getRowModel().rows.map((row, rowIdx) => {
-                const isResolved = (reviewState[row.original.id] ?? "needs_review") !== "needs_review";
                 const isFocused = focusedRowIndex === rowIdx;
                 return (
                 <tr
                   key={row.id}
                   onClick={() => { setFocusedRowIndex(rowIdx); onRowClick(row.original); }}
-                  className={`group/row border-b border-border last:border-0 cursor-pointer transition-all duration-150 relative focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset${isResolved ? " opacity-50" : ""}${isFocused ? " bg-accent/5 ring-1 ring-inset ring-accent/25" : " hover:bg-muted/50"}`}
+                  className={`group/row border-b border-border last:border-0 cursor-pointer transition-all duration-150 relative focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset${isFocused ? " bg-accent/5 ring-1 ring-inset ring-accent/25" : " hover:bg-muted/50"}`}
                   tabIndex={0}
                 >
                   {row.getVisibleCells().map((cell) => (
