@@ -1,0 +1,241 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import type { FreshnessItem } from "@/data/types";
+
+// FreshnessPage smoke tests pinning the post-Option D shape:
+//   • no in-page tab toggle (Undocumented moved to its own route)
+//   • FreshnessTable renders with the data from useFreshnessPages
+//   • SummaryBar gets the undocumented count for the deeplink pill
+//   • Generate-from-table opens the GenerateDocModal
+//   • Refresh button + tooltip + page heading still render
+//
+// Mocks are intentionally happy-path. Deeper sync-stage / optimistic
+// state-machine coverage is pre-existing complexity untouched by the
+// refactor — out of scope here.
+
+const mockUseFreshnessPages = vi.fn();
+const mockUseQueueSummary = vi.fn();
+const mockUseUndocumentedServices = vi.fn();
+const mockUseConfluenceLastSync = vi.fn();
+const mockUseDocGenerations = vi.fn();
+const mockUseConfluenceSpaces = vi.fn();
+const mockRefreshFreshnessMutate = vi.fn();
+const mockGenerateDocsMutateAsync = vi.fn();
+const mockToast = vi.fn();
+const mockInvalidateQueries = vi.fn();
+
+vi.mock("@/hooks/useFreshness", async () => {
+  const actual = await vi.importActual<typeof import("@/hooks/useFreshness")>(
+    "@/hooks/useFreshness",
+  );
+  return {
+    ...actual,
+    useFreshnessPages: () => mockUseFreshnessPages(),
+    useUndocumentedServices: () => mockUseUndocumentedServices(),
+    useRefreshFreshness: () => ({
+      mutate: mockRefreshFreshnessMutate,
+      isPending: false,
+    }),
+    useConfluenceLastSync: () => mockUseConfluenceLastSync(),
+  };
+});
+
+vi.mock("@/hooks/useMatchEvidence", async () => {
+  const actual = await vi.importActual<typeof import("@/hooks/useMatchEvidence")>(
+    "@/hooks/useMatchEvidence",
+  );
+  return {
+    ...actual,
+    useQueueSummary: () => mockUseQueueSummary(),
+  };
+});
+
+vi.mock("@/hooks/useDocs", async () => {
+  const actual = await vi.importActual<typeof import("@/hooks/useDocs")>("@/hooks/useDocs");
+  return {
+    ...actual,
+    useDocGenerations: () => mockUseDocGenerations(),
+    useConfluenceSpaces: () => mockUseConfluenceSpaces(),
+    useGenerateDocs: () => ({
+      mutate: vi.fn(),
+      mutateAsync: mockGenerateDocsMutateAsync,
+      isPending: false,
+    }),
+  };
+});
+
+vi.mock("@/lib/reviewState", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/reviewState")>("@/lib/reviewState");
+  return { ...actual, useReviewState: () => ({ stored: {}, save: vi.fn() }) };
+});
+
+vi.mock("@/hooks/use-toast", () => ({
+  useToast: () => ({ toast: mockToast }),
+}));
+
+vi.mock("@tanstack/react-query", async () => {
+  const actual = await vi.importActual<typeof import("@tanstack/react-query")>(
+    "@tanstack/react-query",
+  );
+  return {
+    ...actual,
+    useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+  };
+});
+
+import FreshnessPage from "../pages/FreshnessPage";
+
+function makeItem(over: Partial<FreshnessItem> = {}): FreshnessItem {
+  return {
+    id: over.id ?? "fs-1",
+    status: over.status ?? "yellow",
+    pageTitle: over.pageTitle ?? "API Reference",
+    space: over.space ?? "API",
+    repo: over.repo ?? "acme/api-service",
+    staleDays: over.staleDays ?? 12,
+    lastCodeChange: over.lastCodeChange ?? "2026-04-15T00:00:00Z",
+    lastDocUpdate: over.lastDocUpdate ?? "2026-04-03T00:00:00Z",
+    confluenceUrl: over.confluenceUrl ?? "https://acme.atlassian.net/wiki/spaces/API/pages/123/Reference",
+    commits: over.commits ?? [],
+    serviceNodeId: over.serviceNodeId ?? "node-1",
+    isAiGenerated: over.isAiGenerated,
+    matchId: over.matchId ?? null,
+    matchStatus: over.matchStatus ?? null,
+  };
+}
+
+function renderPage() {
+  return render(
+    <TooltipProvider>
+      <MemoryRouter>
+        <FreshnessPage />
+      </MemoryRouter>
+    </TooltipProvider>,
+  );
+}
+
+describe("FreshnessPage (post-Option D)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseFreshnessPages.mockReturnValue({ data: [] });
+    mockUseQueueSummary.mockReturnValue({ data: { tabs: { open: 0, trusted: 0, archive: 0 } } });
+    mockUseUndocumentedServices.mockReturnValue({ data: [] });
+    mockUseConfluenceLastSync.mockReturnValue({
+      data: { syncStage: "idle", syncStartedAt: null, syncFinishedAt: null, syncError: null },
+    });
+    mockUseDocGenerations.mockReturnValue({ data: [] });
+    mockUseConfluenceSpaces.mockReturnValue({ data: [], isLoading: false });
+  });
+
+  it("renders the page heading and a working Refresh button", () => {
+    renderPage();
+    expect(
+      screen.getByRole("heading", { level: 1, name: /^Freshness$/ }),
+    ).toBeInTheDocument();
+    const refreshBtn = screen.getByRole("button", { name: /Refresh/i });
+    expect(refreshBtn).toBeInTheDocument();
+    fireEvent.click(refreshBtn);
+    expect(mockRefreshFreshnessMutate).toHaveBeenCalled();
+  });
+
+  it("does NOT render the old in-page tab toggle (regression guard for Option D)", () => {
+    renderPage();
+    // The old layout had two buttons: "Doc Freshness" and "Undocumented".
+    // Both should be absent; navigation lives in the sidebar now.
+    expect(
+      screen.queryByRole("button", { name: /Doc Freshness/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Undocumented$/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("pipes useFreshnessPages data into the FreshnessTable (no UndocumentedTable on this page)", () => {
+    mockUseFreshnessPages.mockReturnValue({
+      data: [
+        makeItem({ id: "a", pageTitle: "Page A" }),
+        makeItem({ id: "b", pageTitle: "Page B" }),
+      ],
+    });
+    renderPage();
+    expect(screen.getByText("Page A")).toBeInTheDocument();
+    expect(screen.getByText("Page B")).toBeInTheDocument();
+    // UndocumentedTable's empty state would say "All services are documented" —
+    // it must NOT render here.
+    expect(
+      screen.queryByText(/All services are documented/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("SummaryBar surfaces the undocumented count as a Link to /dashboard/undocumented", () => {
+    mockUseUndocumentedServices.mockReturnValue({
+      data: [
+        { id: "s-1", name: "billing", fullName: "acme/billing", language: "Go", serviceNodeId: "n-1" },
+        { id: "s-2", name: "auth", fullName: "acme/auth", language: "TypeScript", serviceNodeId: "n-2" },
+      ],
+    });
+    renderPage();
+    const undocLink = screen.getByTestId("undocumented-link");
+    expect(undocLink.getAttribute("href")).toBe("/dashboard/undocumented");
+    expect(undocLink.textContent).toMatch(/2\s*undocumented/i);
+  });
+
+  it("clicking a status filter pill on SummaryBar narrows FreshnessTable to that status", () => {
+    mockUseFreshnessPages.mockReturnValue({
+      data: [
+        makeItem({ id: "a", pageTitle: "Stale page", status: "red" }),
+        makeItem({ id: "b", pageTitle: "Fresh page", status: "green" }),
+      ],
+    });
+    renderPage();
+    // Both rows visible by default.
+    expect(screen.getByText("Stale page")).toBeInTheDocument();
+    expect(screen.getByText("Fresh page")).toBeInTheDocument();
+
+    // The "Stale" pill (key="red") on SummaryBar becomes a status filter.
+    const stalePill = screen.getByRole("button", { name: /Stale/i });
+    fireEvent.click(stalePill);
+
+    // Now only the red row remains.
+    expect(screen.getByText("Stale page")).toBeInTheDocument();
+    expect(screen.queryByText("Fresh page")).not.toBeInTheDocument();
+  });
+
+  it("clicking the same status filter twice clears the filter (toggle behaviour)", () => {
+    mockUseFreshnessPages.mockReturnValue({
+      data: [
+        makeItem({ id: "a", pageTitle: "Stale page", status: "red" }),
+        makeItem({ id: "b", pageTitle: "Fresh page", status: "green" }),
+      ],
+    });
+    renderPage();
+    const stalePill = screen.getByRole("button", { name: /Stale/i });
+    fireEvent.click(stalePill);
+    expect(screen.queryByText("Fresh page")).not.toBeInTheDocument();
+    fireEvent.click(stalePill);
+    // Both rows back.
+    expect(screen.getByText("Stale page")).toBeInTheDocument();
+    expect(screen.getByText("Fresh page")).toBeInTheDocument();
+  });
+
+  it("Generate-doc button on a no_doc row opens the GenerateDocModal", () => {
+    mockUseFreshnessPages.mockReturnValue({
+      data: [makeItem({ id: "nd", pageTitle: "Undoc service", status: "no_doc" })],
+    });
+    mockUseConfluenceSpaces.mockReturnValue({
+      data: [{ id: "spc-1", key: "API", name: "API space" }],
+      isLoading: false,
+    });
+    renderPage();
+    const generateBtn = screen.getByRole("button", { name: /Generate doc/i });
+    fireEvent.click(generateBtn);
+    expect(
+      screen.getByRole("heading", { level: 2, name: /Generate documentation/i }),
+    ).toBeInTheDocument();
+    // Modal subtitle scopes to the row's title.
+    const modalHeading = screen.getByRole("heading", { level: 2 });
+    expect(modalHeading.closest("div")?.textContent).toContain("Undoc service");
+  });
+});
