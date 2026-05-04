@@ -28,9 +28,24 @@ vi.mock("../hooks/useProposals", () => ({
 
 // P1.4d — DetailPanel now also fetches event-driven freshness evidence.
 // Mock the hook so existing tests don't have to wrap with ClerkProvider.
+// P3.A.2 — same module exports useToggleEvergreen which the EvergreenToggle
+// section uses; mocking only useFreshnessDetail leaves the second export
+// undefined, so tests covering the toggle would crash on render. We expose
+// both with module-level controls so individual tests can drive them.
 const mockUseFreshnessDetail = vi.fn();
+const mockToggleEvergreenMutate = vi.fn();
+const mockUseToggleEvergreenState = { isPending: false };
 vi.mock("../hooks/useFreshnessDetail", () => ({
   useFreshnessDetail: (pageId: string | null) => mockUseFreshnessDetail(pageId),
+  useToggleEvergreen: () => ({
+    mutate: mockToggleEvergreenMutate,
+    get isPending() { return mockUseToggleEvergreenState.isPending; },
+  }),
+}));
+
+const mockToast = vi.fn();
+vi.mock("../hooks/use-toast", () => ({
+  useToast: () => ({ toast: mockToast }),
 }));
 
 import DetailPanel from "../components/dashboard/DetailPanel";
@@ -201,5 +216,101 @@ describe("DetailPanel — proposals (T7)", () => {
     expect(rows[0]).toContainElement(screen.getByTestId("proposal-commit-unreachable-badge"));
     // The reachable commit must not carry the marker.
     expect(rows[1]).not.toHaveAttribute("data-unreachable");
+  });
+});
+
+// ─── P3.A.2 — Evergreen toggle ───────────────────────────────────────
+
+describe("DetailPanel — evergreen toggle (P3.A.2)", () => {
+  beforeEach(() => {
+    mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
+    mockUseToggleEvergreenState.isPending = false;
+  });
+
+  function freshnessFixture(over: { docSourceId?: string | null; evergreen?: boolean } = {}) {
+    return {
+      data: {
+        id: "fs-1",
+        pageId: baseItem.id,
+        pageTitle: baseItem.pageTitle,
+        confluencePageId: "cf-1",
+        score: "drifting",
+        state: "drifting",
+        reason: "code changed",
+        staleDays: 12,
+        spaceKey: "API",
+        spaceName: "API",
+        docLastUpdatedAt: null,
+        codeLastChangedAt: null,
+        changeSummary: null,
+        computedAt: "2024-06-01T00:00:00Z",
+        docSourceId: "docSourceId" in over ? over.docSourceId : "ds-1",
+        evergreen: over.evergreen ?? false,
+        evidence: { events: [], signals: [], truncated: { events: false, signals: false } },
+      },
+      isLoading: false,
+    };
+  }
+
+  it("does NOT render the evergreen section when docSourceId is null", () => {
+    mockUseFreshnessDetail.mockReturnValue(freshnessFixture({ docSourceId: null }));
+    render(<DetailPanel item={baseItem} onClose={vi.fn()} />);
+    expect(screen.queryByText("Evergreen doc")).not.toBeInTheDocument();
+  });
+
+  it("renders the section + helper copy when docSourceId is present", () => {
+    mockUseFreshnessDetail.mockReturnValue(freshnessFixture({ docSourceId: "ds-1" }));
+    render(<DetailPanel item={baseItem} onClose={vi.fn()} />);
+    expect(screen.getByText("Evergreen doc")).toBeInTheDocument();
+    // Copy explicitly says breaking spec changes still demote — a
+    // user-facing invariant tied to P2.9's backend behavior.
+    expect(screen.getByText(/Breaking spec changes/)).toBeInTheDocument();
+  });
+
+  it("switch reflects the current evergreen flag (false → unchecked, true → checked)", () => {
+    mockUseFreshnessDetail.mockReturnValue(freshnessFixture({ evergreen: false }));
+    const { rerender } = render(<DetailPanel item={baseItem} onClose={vi.fn()} />);
+    expect(screen.getByRole("switch", { name: "Evergreen" })).toHaveAttribute("aria-checked", "false");
+
+    mockUseFreshnessDetail.mockReturnValue(freshnessFixture({ evergreen: true }));
+    rerender(<DetailPanel item={baseItem} onClose={vi.fn()} />);
+    expect(screen.getByRole("switch", { name: "Evergreen" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("clicking the switch invokes the mutation with the new value + the docSourceId", () => {
+    mockUseFreshnessDetail.mockReturnValue(freshnessFixture({ docSourceId: "ds-1", evergreen: false }));
+    render(<DetailPanel item={baseItem} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("switch", { name: "Evergreen" }));
+    expect(mockToggleEvergreenMutate).toHaveBeenCalledWith(
+      { docSourceId: "ds-1", evergreen: true },
+      expect.any(Object),
+    );
+  });
+
+  it("flips optimistically before the mutation resolves", () => {
+    // Mutation never settles — but the switch should already show the new state.
+    mockToggleEvergreenMutate.mockImplementation(() => { /* never resolves */ });
+    mockUseFreshnessDetail.mockReturnValue(freshnessFixture({ evergreen: false }));
+    render(<DetailPanel item={baseItem} onClose={vi.fn()} />);
+    const switchEl = screen.getByRole("switch", { name: "Evergreen" });
+    expect(switchEl).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(switchEl);
+    expect(switchEl).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("on mutation error: switch rolls back AND a destructive toast surfaces", () => {
+    // Drive mutate's onError synchronously so we can assert the rollback.
+    mockToggleEvergreenMutate.mockImplementation((_payload, opts: { onError?: () => void }) => {
+      opts.onError?.();
+    });
+    mockUseFreshnessDetail.mockReturnValue(freshnessFixture({ evergreen: false }));
+    render(<DetailPanel item={baseItem} onClose={vi.fn()} />);
+    const switchEl = screen.getByRole("switch", { name: "Evergreen" });
+    fireEvent.click(switchEl);
+    // After the synchronous onError, the optimistic flip should reverse.
+    expect(switchEl).toHaveAttribute("aria-checked", "false");
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ variant: "destructive" }),
+    );
   });
 });

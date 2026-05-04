@@ -23,3 +23,10 @@ class ResizeObserverStub {
   disconnect() {}
 }
 (globalThis as { ResizeObserver?: typeof ResizeObserverStub }).ResizeObserver = ResizeObserverStub;
+
+// FreshnessTable's keyboard-navigation effect calls scrollIntoView on the
+// focused row. jsdom doesn't implement it; without the stub, every focus
+// change throws in tests.
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = function () {};
+}
