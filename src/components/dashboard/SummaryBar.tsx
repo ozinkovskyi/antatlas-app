@@ -87,12 +87,13 @@ export default function SummaryBar({ counts, activeFilter, onFilter, totalPages,
           {undocumentedCount > 0 && (
             <>
               <span className="text-border">·</span>
-              <button
-                onClick={() => onFilter("no_doc")}
-                className={`transition-colors ${activeFilter === "no_doc" ? "text-foreground font-medium" : "hover:text-foreground"}`}
+              <Link
+                to="/dashboard/undocumented"
+                data-testid="undocumented-link"
+                className="hover:text-foreground transition-colors"
               >
-                <strong className="font-medium">{undocumentedCount}</strong> undocumented
-              </button>
+                <strong className="text-foreground font-medium">{undocumentedCount}</strong> undocumented
+              </Link>
             </>
           )}
         </div>

@@ -44,12 +44,19 @@ describe("SummaryBar — needs review badge", () => {
     expect(link.getAttribute("href")).toBe("/dashboard/review?status=open");
   });
 
-  it("undocumented pill remains a button (not a link) and uses the filter callback", () => {
+  it("undocumented pill is a link to the dedicated /dashboard/undocumented page", () => {
     const onFilter = vi.fn();
     renderBar({ undocumentedCount: 3, onFilter });
-    const button = screen.getByRole("button", { name: /3\s*undocumented/i });
-    expect(button.tagName).toBe("BUTTON");
-    button.click();
-    expect(onFilter).toHaveBeenCalledWith("no_doc");
+    const link = screen.getByTestId("undocumented-link");
+    expect(link.tagName).toBe("A");
+    expect(link.textContent).toMatch(/3\s*undocumented/i);
+    expect(link.getAttribute("href")).toBe("/dashboard/undocumented");
+    // No callback fires — undocumented is a navigation target now, not a filter.
+    expect(onFilter).not.toHaveBeenCalled();
+  });
+
+  it("undocumented pill is hidden when count is zero (no empty pill clutter)", () => {
+    renderBar({ undocumentedCount: 0 });
+    expect(screen.queryByTestId("undocumented-link")).not.toBeInTheDocument();
   });
 });

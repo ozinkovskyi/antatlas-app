@@ -1,20 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, ChevronDown, Loader2, AlertCircle, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import SummaryBar from "@/components/dashboard/SummaryBar";
 import FreshnessTable from "@/components/dashboard/FreshnessTable";
-import UndocumentedTable from "@/components/dashboard/UndocumentedTable";
 import DetailPanel from "@/components/dashboard/DetailPanel";
+import GenerateDocModal from "@/components/dashboard/GenerateDocModal";
 import type { FreshnessItem } from "@/data/types";
 import { useReviewState, deriveReviewState, type ReviewState } from "@/lib/reviewState";
-import { useFreshnessPages, useFreshnessSummary, useUndocumentedServices, useRefreshFreshness, useConfluenceLastSync } from "@/hooks/useFreshness";
-import type { UndocumentedService } from "@/hooks/useFreshness";
+import { useFreshnessPages, useUndocumentedServices, useRefreshFreshness, useConfluenceLastSync } from "@/hooks/useFreshness";
 import { useQueueSummary } from "@/hooks/useMatchEvidence";
-import { useConfluenceSpaces, useGenerateDocs, useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
+import { useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-
-type Tab = "freshness" | "undocumented";
 
 function formatElapsed(ms: number): string {
   const total = Math.floor(ms / 1000);
@@ -36,131 +33,21 @@ function StageChip({ label, active, done }: { label: string; active: boolean; do
   );
 }
 
-// ── Generate modal ──────────────────────────────────────────────────
-
-function GenerateDocModal({
-  serviceNodeId,
-  repoName,
-  onClose,
-}: {
-  serviceNodeId: string;
-  repoName: string;
-  onClose: () => void;
-}) {
-  const { data: spaces, isLoading: loadingSpaces } = useConfluenceSpaces();
-  const generateDocs = useGenerateDocs();
-  const { toast } = useToast();
-  const qc = useQueryClient();
-  const [spaceId, setSpaceId] = useState("");
-  const effectiveSpaceId = spaceId || spaces?.[0]?.id || "";
-
-  const handleSubmit = async () => {
-    if (!effectiveSpaceId) return;
-    try {
-      await generateDocs.mutateAsync({ spaceId: effectiveSpaceId, serviceNodeIds: [serviceNodeId] });
-      qc.invalidateQueries({ queryKey: ["docs"] });
-      qc.invalidateQueries({ queryKey: ["freshness", "undocumented"] });
-      qc.invalidateQueries({ queryKey: ["freshness", "pages"] });
-      toast({ title: "Generation started", description: `Draft page for ${repoName} will appear in Confluence shortly.` });
-      onClose();
-    } catch (err: unknown) {
-      const status = (err as { status?: number })?.status;
-      const message = (err as { message?: string })?.message;
-      if (status === 409) {
-        toast({ title: "Generation already in progress", description: "Wait for the current generation to finish.", variant: "destructive" });
-      } else if (status === 400 && message?.includes("write")) {
-        toast({ title: "Confluence write access required", description: "Reconnect Confluence in Settings.", variant: "destructive" });
-      } else {
-        toast({ title: "Failed to start generation", description: message ?? "Unknown error", variant: "destructive" });
-      }
-      onClose();
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-sm rounded-xl border border-border bg-card shadow-xl">
-        <div className="border-b border-border px-5 py-4">
-          <h2 className="text-sm font-semibold text-foreground">Generate documentation</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Create a Confluence draft for <span className="font-medium text-foreground">{repoName}</span>
-          </p>
-        </div>
-        <div className="px-5 py-4 space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-foreground mb-1.5">Target space</label>
-            {loadingSpaces ? (
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…
-              </div>
-            ) : !spaces || spaces.length === 0 ? (
-              <div className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                No Confluence spaces found. Sync Confluence first.
-              </div>
-            ) : (
-              <div className="relative">
-                <select
-                  value={effectiveSpaceId}
-                  onChange={(e) => setSpaceId(e.target.value)}
-                  className="w-full appearance-none rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-accent pr-8"
-                >
-                  {spaces.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name} ({s.key})</option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-              </div>
-            )}
-          </div>
-          <div className="rounded-md border border-border bg-surface-subtle px-3 py-2">
-            <p className="text-2xs text-muted-foreground leading-relaxed">
-              Generates 11 sections (overview, architecture, tech stack, getting started, etc.) using AI analysis of the source code.
-              Takes <strong className="text-foreground">~2 min</strong> per service. Page will be created as a <strong className="text-foreground">draft</strong>.
-            </p>
-          </div>
-        </div>
-        <div className="border-t border-border px-5 py-3 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={generateDocs.isPending}
-            className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={generateDocs.isPending || !effectiveSpaceId || loadingSpaces || !spaces?.length}
-            className="inline-flex items-center gap-2 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-accent-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
-          >
-            {generateDocs.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <BookOpen className="h-3.5 w-3.5" />}
-            {generateDocs.isPending ? "Starting…" : "Generate"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ── Main page ────────────────────────────────────────────────────────
 
 export default function FreshnessPage() {
   const qc = useQueryClient();
-  const [activeTab, setActiveTab] = useState<Tab>("freshness");
   const [selectedItem, setSelectedItem] = useState<FreshnessItem | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [generateTarget, setGenerateTarget] = useState<{ serviceNodeId: string; repoName: string } | null>(null);
 
   const { data: apiData } = useFreshnessPages();
-  const { data: summary } = useFreshnessSummary();
   const { data: queueSummary } = useQueueSummary();
+  // Undocumented services power the SummaryBar pill that deeplinks to the
+  // Undocumented page. The page itself owns the table + generation flow.
   const { data: undocumentedServices } = useUndocumentedServices();
   const docData: FreshnessItem[] = useMemo(() => apiData ?? [], [apiData]);
   const { stored } = useReviewState();
-  const generateDocs = useGenerateDocs();
   const refreshFreshness = useRefreshFreshness();
   // Optimistic state: stores the syncFinishedAt timestamp that was current when the user clicked.
   // Cleared as soon as the backend reports any new state (active stage or a newer syncFinishedAt).
@@ -195,17 +82,19 @@ export default function FreshnessPage() {
     }
   }, [backendStage, backendActive, confluenceStatus?.syncFinishedAt, optimistic]);
 
-  // Poll generations whenever any are active (pending/generating), regardless of tab
+  // Poll generations on this page so a freshness row that was generated
+  // elsewhere flips to "created" without a manual refresh. The
+  // Undocumented page does its own polling for its own table; this poll
+  // exists only for the freshness-table side-effect (invalidating
+  // ["freshness"] when a generation transitions to created).
   const { data: generations } = useDocGenerations({
     refetchInterval: (query) => {
       const gens = query.state.data;
       const hasActive = gens?.some((g) => g.status === "pending" || g.status === "generating");
-      return hasActive ? 3000 : activeTab === "undocumented" ? 5000 : false;
+      return hasActive ? 3000 : false;
     },
   });
-  const generationList = generations ?? [];
 
-  // Invalidate freshness data when a generation transitions to "created"
   const prevGenerationsRef = useRef<DocGeneration[]>([]);
   useEffect(() => {
     const prev = prevGenerationsRef.current;
@@ -290,22 +179,11 @@ export default function FreshnessPage() {
   );
   const needsReviewCount = queueSummary?.tabs?.open ?? fallbackNeedsReview;
 
-  // Hide services whose generation already finished (created/skipped) — they live in Review now
-  const visibleUndocumentedServices = useMemo(() => {
-    const services = undocumentedServices ?? [];
-    if (services.length === 0) return services;
-    const completed = generationList.filter((g) => g.status === "created" || g.status === "skipped");
-    const completedServiceNodeIds = new Set(
-      completed.map((g) => g.serviceNodeId).filter((id): id is string => id !== null),
-    );
-    const completedTitles = completed.map((g) => g.title);
-    return services.filter((s) => {
-      if (s.serviceNodeId && completedServiceNodeIds.has(s.serviceNodeId)) return false;
-      if (completedTitles.some((t) => t === s.name || t.startsWith(s.name + " "))) return false;
-      return true;
-    });
-  }, [undocumentedServices, generationList]);
-  const undocumentedCount = visibleUndocumentedServices.length;
+  // The undocumented count drives the SummaryBar deeplink pill. The
+  // Undocumented page owns the matching "hide services whose generation
+  // finished" filtering for its own table; this page only needs the
+  // raw count to render the pill.
+  const undocumentedCount = (undocumentedServices ?? []).length;
   const totalSpaces = useMemo(() => new Set(docData.map((d) => d.space)).size, [docData]);
 
   const filtered = useMemo(() => {
@@ -318,51 +196,10 @@ export default function FreshnessPage() {
     setGenerateTarget({ serviceNodeId: item.serviceNodeId, repoName: item.pageTitle });
   };
 
-  const handleGenerateFromUndocumented = (service: UndocumentedService) => {
-    if (!service.serviceNodeId) return;
-    setGenerateTarget({ serviceNodeId: service.serviceNodeId, repoName: service.name });
-  };
-
-  const handleRetryGeneration = (service: UndocumentedService, gen: DocGeneration) => {
-    if (!service.serviceNodeId || !gen.spaceId) {
-      handleGenerateFromUndocumented(service);
-      return;
-    }
-    generateDocs.mutate(
-      { spaceId: gen.spaceId, serviceNodeIds: [service.serviceNodeId] },
-      {
-        onSuccess: () => {
-          qc.invalidateQueries({ queryKey: ["docs"] });
-          qc.invalidateQueries({ queryKey: ["freshness", "undocumented"] });
-          toast({ title: "Retry started", description: `Re-generating doc for ${service.name}.` });
-        },
-        onError: (err: unknown) => {
-          const status = (err as { status?: number })?.status;
-          const message = (err as { message?: string })?.message;
-          if (status === 409) {
-            toast({ title: "Generation already in progress", description: "Wait for the current generation to finish.", variant: "destructive" });
-          } else {
-            toast({ title: "Retry failed", description: message ?? "Unknown error", variant: "destructive" });
-          }
-        },
-      },
-    );
-  };
-
-  // Switch to undocumented tab when clicking "N undocumented" in SummaryBar
+  // SummaryBar pills toggle the freshness status filter — the undocumented
+  // pill is now a Link to /dashboard/undocumented (handled inside SummaryBar).
   const handleSummaryFilter = (status: string | null) => {
-    if (status === "no_doc") {
-      if (activeTab === "undocumented") {
-        setActiveTab("freshness");
-        setStatusFilter(null);
-      } else {
-        setActiveTab("undocumented");
-        setStatusFilter(null);
-      }
-    } else {
-      setActiveTab("freshness");
-      setStatusFilter(activeTab === "freshness" && statusFilter === status ? null : status);
-    }
+    setStatusFilter((prev) => (prev === status ? null : status));
   };
 
   return (
@@ -420,7 +257,7 @@ export default function FreshnessPage() {
 
       <SummaryBar
         counts={counts}
-        activeFilter={activeTab === "undocumented" ? "no_doc" : statusFilter}
+        activeFilter={statusFilter}
         onFilter={handleSummaryFilter}
         totalPages={docData.length}
         totalSpaces={totalSpaces}
@@ -428,61 +265,11 @@ export default function FreshnessPage() {
         undocumentedCount={undocumentedCount}
       />
 
-      {/* Tabs */}
-      <div className="flex items-center gap-0.5 border-b border-border">
-        <button
-          onClick={() => { setActiveTab("freshness"); setStatusFilter(null); }}
-          className={`relative px-3 pb-2 pt-1 text-xs font-medium transition-colors ${
-            activeTab === "freshness"
-              ? "text-foreground"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Doc Freshness
-          <span className="ml-1.5 text-2xs tabular-nums text-muted-foreground">{docData.length}</span>
-          {activeTab === "freshness" && (
-            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent rounded-full" />
-          )}
-        </button>
-        <button
-          onClick={() => setActiveTab("undocumented")}
-          className={`relative px-3 pb-2 pt-1 text-xs font-medium transition-colors ${
-            activeTab === "undocumented"
-              ? "text-foreground"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Undocumented
-          {undocumentedCount > 0 && (
-            <span className={`ml-1.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ${
-              activeTab === "undocumented"
-                ? "bg-accent text-accent-foreground"
-                : "bg-muted text-muted-foreground"
-            }`}>
-              {undocumentedCount}
-            </span>
-          )}
-          {activeTab === "undocumented" && (
-            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-accent rounded-full" />
-          )}
-        </button>
-      </div>
-
-      {/* Tab content */}
-      {activeTab === "freshness" ? (
-        <FreshnessTable
-          data={filtered}
-          onRowClick={setSelectedItem}
-          onGenerate={handleGenerateFromTable}
-        />
-      ) : (
-        <UndocumentedTable
-          services={visibleUndocumentedServices}
-          generations={generationList}
-          onGenerate={handleGenerateFromUndocumented}
-          onRetry={handleRetryGeneration}
-        />
-      )}
+      <FreshnessTable
+        data={filtered}
+        onRowClick={setSelectedItem}
+        onGenerate={handleGenerateFromTable}
+      />
 
       {selectedItem && (
         <DetailPanel

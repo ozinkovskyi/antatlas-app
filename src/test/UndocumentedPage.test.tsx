@@ -1,0 +1,177 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { TooltipProvider } from "@/components/ui/tooltip";
+
+// UndocumentedPage was extracted from FreshnessPage's tab toggle into a
+// top-level surface (Option D). Tests pin:
+//   • it renders independently (no Freshness page wrapper needed)
+//   • the row list comes from useUndocumentedServices, not from any
+//     freshness-specific hook
+//   • Generate button opens the modal (covers the wiring through to the
+//     extracted GenerateDocModal component)
+//   • services whose generation already finished are hidden from the
+//     list (so the row count drops on success)
+
+const mockUseUndocumentedServices = vi.fn();
+const mockUseDocGenerations = vi.fn();
+const mockUseConfluenceSpaces = vi.fn();
+const mockGenerateDocsMutate = vi.fn();
+const mockGenerateDocsMutateAsync = vi.fn();
+const mockToast = vi.fn();
+const mockInvalidateQueries = vi.fn();
+
+vi.mock("@/hooks/useFreshness", () => ({
+  useUndocumentedServices: () => mockUseUndocumentedServices(),
+}));
+
+vi.mock("@/hooks/useDocs", async () => {
+  const actual = await vi.importActual<typeof import("@/hooks/useDocs")>("@/hooks/useDocs");
+  return {
+    ...actual,
+    useUndocumentedServices: undefined, // belt-and-suspenders
+    useDocGenerations: () => mockUseDocGenerations(),
+    useConfluenceSpaces: () => mockUseConfluenceSpaces(),
+    useGenerateDocs: () => ({
+      mutate: mockGenerateDocsMutate,
+      mutateAsync: mockGenerateDocsMutateAsync,
+      isPending: false,
+    }),
+  };
+});
+
+vi.mock("@/hooks/use-toast", () => ({
+  useToast: () => ({ toast: mockToast }),
+}));
+
+vi.mock("@tanstack/react-query", async () => {
+  const actual = await vi.importActual<typeof import("@tanstack/react-query")>(
+    "@tanstack/react-query",
+  );
+  return {
+    ...actual,
+    useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+  };
+});
+
+import UndocumentedPage from "../pages/UndocumentedPage";
+
+function renderPage() {
+  return render(
+    <TooltipProvider>
+      <MemoryRouter>
+        <UndocumentedPage />
+      </MemoryRouter>
+    </TooltipProvider>,
+  );
+}
+
+const baseService = {
+  id: "svc-1",
+  name: "payments-service",
+  fullName: "acme/payments-service",
+  language: "TypeScript",
+  serviceNodeId: "node-1",
+};
+
+describe("UndocumentedPage (Option D — top-level Undocumented surface)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseUndocumentedServices.mockReturnValue({ data: [] });
+    mockUseDocGenerations.mockReturnValue({ data: [] });
+    mockUseConfluenceSpaces.mockReturnValue({ data: [], isLoading: false });
+  });
+
+  it("renders the page heading + helper copy without needing a Freshness wrapper", () => {
+    renderPage();
+    expect(
+      screen.getByRole("heading", { level: 1, name: /Undocumented/i }),
+    ).toBeInTheDocument();
+    // Helper copy explains the page's purpose so a new user lands here
+    // and immediately understands the action.
+    expect(
+      screen.getByText(/Repositories with no Confluence page linked/i),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the empty state when no undocumented services exist", () => {
+    renderPage();
+    expect(
+      screen.getByText(/All services are documented/i),
+    ).toBeInTheDocument();
+  });
+
+  it("renders one row per undocumented service from useUndocumentedServices", () => {
+    mockUseUndocumentedServices.mockReturnValue({
+      data: [
+        baseService,
+        { ...baseService, id: "svc-2", name: "billing-service", fullName: "acme/billing-service" },
+        { ...baseService, id: "svc-3", name: "auth-service", fullName: "acme/auth-service" },
+      ],
+    });
+    renderPage();
+    expect(screen.getByText("payments-service")).toBeInTheDocument();
+    expect(screen.getByText("billing-service")).toBeInTheDocument();
+    expect(screen.getByText("auth-service")).toBeInTheDocument();
+  });
+
+  it("hides services whose generation already finished (created/skipped) — they live on Freshness now", () => {
+    mockUseUndocumentedServices.mockReturnValue({
+      data: [
+        baseService,
+        { ...baseService, id: "svc-2", name: "billing-service", fullName: "acme/billing-service", serviceNodeId: "node-2" },
+      ],
+    });
+    mockUseDocGenerations.mockReturnValue({
+      data: [
+        { id: "g1", serviceNodeId: "node-1", title: "payments-service", status: "created", spaceId: "spc-1" },
+      ],
+    });
+    renderPage();
+    // payments-service finished generating — should be filtered out.
+    expect(screen.queryByText("payments-service")).not.toBeInTheDocument();
+    // billing-service still pending — visible.
+    expect(screen.getByText("billing-service")).toBeInTheDocument();
+  });
+
+  it("hides a service even when matched by title prefix (legacy generations without serviceNodeId)", () => {
+    mockUseUndocumentedServices.mockReturnValue({
+      data: [{ ...baseService, serviceNodeId: null }],
+    });
+    mockUseDocGenerations.mockReturnValue({
+      data: [
+        // No serviceNodeId on the gen — title prefix is the only link.
+        { id: "g1", serviceNodeId: null, title: "payments-service overview", status: "created", spaceId: "spc-1" },
+      ],
+    });
+    renderPage();
+    expect(screen.queryByText("payments-service")).not.toBeInTheDocument();
+  });
+
+  it("clicking 'Generate doc' opens the GenerateDocModal for that service", () => {
+    mockUseUndocumentedServices.mockReturnValue({ data: [baseService] });
+    mockUseConfluenceSpaces.mockReturnValue({
+      data: [{ id: "spc-1", key: "API", name: "API space" }],
+      isLoading: false,
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /Generate doc/i }));
+    // Modal renders its own heading; the page's heading is "Undocumented",
+    // the modal's is "Generate documentation".
+    expect(
+      screen.getByRole("heading", { level: 2, name: /Generate documentation/i }),
+    ).toBeInTheDocument();
+    // The repo name appears in the modal subtitle, scoping the action.
+    const modal = screen.getByRole("heading", { level: 2 }).closest("div");
+    expect(modal?.textContent).toContain("payments-service");
+  });
+
+  it("disabled Generate button when service has no serviceNodeId (gracefully degrades)", () => {
+    mockUseUndocumentedServices.mockReturnValue({
+      data: [{ ...baseService, serviceNodeId: null }],
+    });
+    renderPage();
+    const btn = screen.getByRole("button", { name: /Generate doc/i });
+    expect(btn).toBeDisabled();
+  });
+});

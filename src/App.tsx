@@ -12,6 +12,7 @@ import SignupPage from "@/pages/SignupPage";
 import OnboardingPage from "@/pages/OnboardingPage";
 import GitHubCallbackPage from "@/pages/GitHubCallbackPage";
 import FreshnessPage from "@/pages/FreshnessPage";
+import UndocumentedPage from "@/pages/UndocumentedPage";
 import ReviewQueuePage from "@/pages/ReviewQueuePage";
 import SettingsPage from "@/pages/SettingsPage";
 import { ArchitecturePage, FeatureTrailsPage } from "@/pages/PlaceholderPages";
@@ -86,6 +87,14 @@ const App = () => (
               element={
                 <ErrorBoundary surface="Freshness page">
                   <FreshnessPage />
+                </ErrorBoundary>
+              }
+            />
+            <Route
+              path="undocumented"
+              element={
+                <ErrorBoundary surface="Undocumented">
+                  <UndocumentedPage />
                 </ErrorBoundary>
               }
             />
