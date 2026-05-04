@@ -331,11 +331,12 @@ describe("ReviewQueuePage", () => {
       expect(chip).toHaveTextContent("Weak");
     });
 
-    it("carries the raw score in the title attribute as a tooltip", () => {
+    it("renders with confidence tier + label — score lives in the Radix tooltip (portal-mounted on hover)", () => {
       mockUseReviewQueue.mockReturnValue(pageOf([{ ...baseItem, score: 65 }]));
       renderPage();
       const chip = screen.getByTestId("confidence-chip");
-      expect(chip).toHaveAttribute("title", "Score: 65");
+      expect(chip).toHaveAttribute("data-confidence-tier", "borderline");
+      expect(chip).toHaveTextContent("Borderline");
     });
   });
 
@@ -1413,8 +1414,11 @@ describe("ReviewQueuePage", () => {
       const reason = screen.getByTestId("archive-reason-m-rejected");
       expect(reason).toBeInTheDocument();
       expect(reason).toHaveTextContent("Duplicate of acme/api#42");
-      // Full text in title= so a truncated long reason is still recoverable.
-      expect(reason).toHaveAttribute("title", "Duplicate of acme/api#42");
+      // The full reason is rendered inside the wrapping Radix Tooltip so
+      // long, truncated reasons remain recoverable on hover. Tooltip
+      // content is portal-mounted only when the trigger is hovered, so
+      // assert that the trigger is wrapped in a tooltip.
+      expect(reason.closest("[data-state]")).not.toBeNull();
     });
 
     it("renders the reason on a deferred row too — both archive statuses are previewed", () => {

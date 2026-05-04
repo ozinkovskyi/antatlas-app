@@ -249,14 +249,18 @@ const STATUS_BADGE: Record<MatchStatus, { label: string; cls: string; title: str
 function StatusBadge({ status }: { status: MatchStatus }) {
   const meta = STATUS_BADGE[status];
   return (
-    <span
-      data-testid="status-badge"
-      data-status={status}
-      title={meta.title}
-      className={`rounded px-1.5 py-0.5 text-2xs font-medium ${meta.cls}`}
-    >
-      {meta.label}
-    </span>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          data-testid="status-badge"
+          data-status={status}
+          className={`rounded px-1.5 py-0.5 text-2xs font-medium ${meta.cls}`}
+        >
+          {meta.label}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top">{meta.title}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -282,14 +286,18 @@ function ConfidenceChip({ score }: { score: number | null }) {
     cls = "text-destructive bg-destructive/10";
   }
   return (
-    <span
-      data-testid="confidence-chip"
-      data-confidence-tier={label.toLowerCase()}
-      title={`Score: ${rounded}`}
-      className={`rounded px-1.5 py-0.5 text-2xs font-medium tabular-nums ${cls}`}
-    >
-      {label}
-    </span>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          data-testid="confidence-chip"
+          data-confidence-tier={label.toLowerCase()}
+          className={`rounded px-1.5 py-0.5 text-2xs font-medium tabular-nums ${cls}`}
+        >
+          {label}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top">Score: {rounded}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -1104,18 +1112,24 @@ export default function ReviewQueuePage() {
                       {/* P3 — inline reason preview on Archive rows. Skips other
                           tabs even if lastDecisionReason is set (e.g. an old
                           edit reason on a confirmed row), because the reason is
-                          archive-specific reviewer context. Truncates with a
-                          full-text title= so long reasons don't blow the row
-                          height; the drawer still has the canonical view. */}
+                          archive-specific reviewer context. Truncates the
+                          preview; the Radix tooltip surfaces the full reason
+                          on hover, and the drawer still has the canonical view. */}
                       {(item.status === "rejected" || item.status === "deferred") &&
                         item.lastDecisionReason && (
-                          <p
-                            data-testid={`archive-reason-${item.matchId}`}
-                            title={item.lastDecisionReason}
-                            className="mt-0.5 truncate text-2xs italic text-muted-foreground/70"
-                          >
-                            “{item.lastDecisionReason}”
-                          </p>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <p
+                                data-testid={`archive-reason-${item.matchId}`}
+                                className="mt-0.5 truncate text-2xs italic text-muted-foreground/70"
+                              >
+                                “{item.lastDecisionReason}”
+                              </p>
+                            </TooltipTrigger>
+                            <TooltipContent side="top">
+                              {item.lastDecisionReason}
+                            </TooltipContent>
+                          </Tooltip>
                         )}
                     </td>
                     <td className="px-3 py-2.5">
@@ -1305,22 +1319,20 @@ function QueueTabBar({
     <div className="flex items-center gap-0.5 border-b border-border">
       {tabs.map((tab) => {
         const count = data ? tab.count(data) : undefined;
-        return (
+        const tooltipText = tab.trusted
+          ? "Trusted by the engine — read-only"
+          : tab.archived
+            ? "Past decisions — terminal audit history"
+            : null;
+        // tab.target overrides the default landing — see TabDef. The
+        // active-state check still uses `tab.status` so highlighting
+        // works regardless of which underlying status the URL ends on.
+        const button = (
           <button
             key={tab.status}
-            // tab.target overrides the default landing — see TabDef. The
-            // active-state check still uses `tab.status` so highlighting
-            // works regardless of which underlying status the URL ends on.
             onClick={() => onSelect(tab.target ?? tab.status)}
             data-trusted={tab.trusted ? "true" : undefined}
             data-archived={tab.archived ? "true" : undefined}
-            title={
-              tab.trusted
-                ? "Trusted by the engine — read-only"
-                : tab.archived
-                  ? "Past decisions — terminal audit history"
-                  : undefined
-            }
             className={`relative px-3 pb-2 pt-1 text-xs font-medium transition-colors flex items-center gap-1.5 ${
               tab.archived ? "ml-auto" : ""
             } ${tab.active ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}
@@ -1362,6 +1374,13 @@ function QueueTabBar({
               />
             )}
           </button>
+        );
+        if (!tooltipText) return button;
+        return (
+          <Tooltip key={tab.status}>
+            <TooltipTrigger asChild>{button}</TooltipTrigger>
+            <TooltipContent side="bottom">{tooltipText}</TooltipContent>
+          </Tooltip>
         );
       })}
     </div>
