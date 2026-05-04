@@ -197,7 +197,7 @@ export default function FreshnessPage() {
   };
 
   // SummaryBar pills toggle the freshness status filter — the undocumented
-  // pill is now a Link to /dashboard/undocumented (handled inside SummaryBar).
+  // pill is now a Link to /dashboard/coverage-gaps (handled inside SummaryBar).
   const handleSummaryFilter = (status: string | null) => {
     setStatusFilter((prev) => (prev === status ? null : status));
   };

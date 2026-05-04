@@ -365,6 +365,35 @@ describe("UndocumentedTable — dismiss (item 2)", () => {
     fireEvent.click(screen.getByTestId("coverage-gap-dismiss-space-spc-1"));
     expect(onDismiss).toHaveBeenCalledWith(space);
   });
+
+  it("dismiss works on triage_backlog rows (kind-agnostic, not flavor-conditional)", () => {
+    // The dismiss column is rendered per-kind, not per-flavor — a
+    // future refactor that conditionally hides Dismiss on triage rows
+    // (e.g. "you can only dismiss structural gaps") would silently
+    // remove the only escape hatch when a reviewer wants to silence
+    // a noisy space full of unmapped templates.
+    const triageSpace: UndocumentedService = {
+      ...space,
+      flavor: "triage_backlog",
+      pendingMatchCount: 4,
+    };
+    const onDismiss = vi.fn();
+    render(
+      <TooltipProvider>
+        <MemoryRouter>
+          <UndocumentedTable
+            services={[triageSpace]}
+            generations={[]}
+            onGenerate={vi.fn()}
+            onRetry={vi.fn()}
+            onDismiss={onDismiss}
+          />
+        </MemoryRouter>
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByTestId("coverage-gap-dismiss-space-spc-1"));
+    expect(onDismiss).toHaveBeenCalledWith(triageSpace);
+  });
 });
 
 describe("UndocumentedTable — search", () => {
