@@ -2,10 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import UndocumentedTable from "@/components/dashboard/UndocumentedTable";
 import GenerateDocModal from "@/components/dashboard/GenerateDocModal";
-import { useUndocumentedServices } from "@/hooks/useFreshness";
+import {
+  useUndocumentedServices,
+  useDismissCoverageGap,
+  useUndismissCoverageGap,
+} from "@/hooks/useFreshness";
 import type { UndocumentedService } from "@/hooks/useFreshness";
 import { useGenerateDocs, useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 
 // P3 — Undocumented as a top-level surface (Option D from the product
 // analysis). Splits the action-oriented "generate doc for repos with no
@@ -26,6 +31,8 @@ export default function UndocumentedPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const generateDocs = useGenerateDocs();
+  const dismiss = useDismissCoverageGap();
+  const undismiss = useUndismissCoverageGap();
 
   const { data: undocumentedServices } = useUndocumentedServices();
   const [generateTarget, setGenerateTarget] = useState<{
@@ -104,6 +111,40 @@ export default function UndocumentedPage() {
     });
   };
 
+  const handleDismiss = (service: UndocumentedService) => {
+    dismiss.mutate(
+      { kind: service.kind, subjectId: service.id },
+      {
+        onSuccess: () => {
+          toast({
+            title: "Dismissed",
+            description: `${service.fullName} won't surface here again.`,
+            // Undo restores the row via the DELETE endpoint. Toast
+            // duration is the operator's recovery window for misclicks.
+            action: (
+              <ToastAction
+                altText="Undo dismiss"
+                onClick={() =>
+                  undismiss.mutate({ kind: service.kind, subjectId: service.id })
+                }
+              >
+                Undo
+              </ToastAction>
+            ),
+          });
+        },
+        onError: (err: unknown) => {
+          const message = (err as { message?: string })?.message;
+          toast({
+            title: "Couldn't dismiss",
+            description: message ?? "Unknown error",
+            variant: "destructive",
+          });
+        },
+      },
+    );
+  };
+
   const handleRetry = (service: UndocumentedService, gen: DocGeneration) => {
     if (!service.serviceNodeId || !gen.spaceId) {
       handleGenerate(service);
@@ -158,6 +199,7 @@ export default function UndocumentedPage() {
         generations={generationList}
         onGenerate={handleGenerate}
         onRetry={handleRetry}
+        onDismiss={handleDismiss}
       />
 
       {generateTarget && (

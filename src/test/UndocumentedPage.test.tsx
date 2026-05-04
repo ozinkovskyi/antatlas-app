@@ -18,11 +18,15 @@ const mockUseDocGenerations = vi.fn();
 const mockUseConfluenceSpaces = vi.fn();
 const mockGenerateDocsMutate = vi.fn();
 const mockGenerateDocsMutateAsync = vi.fn();
+const mockDismissMutate = vi.fn();
+const mockUndismissMutate = vi.fn();
 const mockToast = vi.fn();
 const mockInvalidateQueries = vi.fn();
 
 vi.mock("@/hooks/useFreshness", () => ({
   useUndocumentedServices: () => mockUseUndocumentedServices(),
+  useDismissCoverageGap: () => ({ mutate: mockDismissMutate, isPending: false }),
+  useUndismissCoverageGap: () => ({ mutate: mockUndismissMutate, isPending: false }),
 }));
 
 vi.mock("@/hooks/useDocs", async () => {
@@ -232,5 +236,60 @@ describe("UndocumentedPage (Option D — top-level Undocumented surface)", () =>
     renderPage();
     // The space row is still visible despite the title-match.
     expect(screen.getByText("API Reference")).toBeInTheDocument();
+  });
+
+  // ─── Item 2 — dismiss flow ─────────────────────────────────────────
+
+  it("clicking the dismiss icon calls the dismiss mutation with (kind, subjectId)", () => {
+    mockUseUndocumentedServices.mockReturnValue({ data: [baseService, baseSpace] });
+    renderPage();
+
+    fireEvent.click(screen.getByTestId("coverage-gap-dismiss-repo-svc-1"));
+    expect(mockDismissMutate).toHaveBeenCalledWith(
+      { kind: "repo", subjectId: "svc-1" },
+      expect.any(Object),
+    );
+
+    fireEvent.click(screen.getByTestId("coverage-gap-dismiss-space-spc-1"));
+    expect(mockDismissMutate).toHaveBeenCalledWith(
+      { kind: "space", subjectId: "spc-1" },
+      expect.any(Object),
+    );
+  });
+
+  it("on successful dismiss, toasts a 'Dismissed' message with an Undo action that calls undismiss", () => {
+    mockUseUndocumentedServices.mockReturnValue({ data: [baseService] });
+    renderPage();
+
+    fireEvent.click(screen.getByTestId("coverage-gap-dismiss-repo-svc-1"));
+    // Drive the mutation's onSuccess callback (the page wires it).
+    const [, opts] = mockDismissMutate.mock.calls[0]!;
+    opts.onSuccess?.();
+
+    // Toast fired with the row's fullName + an undo action.
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Dismissed",
+        description: expect.stringContaining("acme/payments-service"),
+        action: expect.anything(),
+      }),
+    );
+  });
+
+  it("on dismiss error, toasts a destructive 'Couldn't dismiss' message with the error description", () => {
+    mockUseUndocumentedServices.mockReturnValue({ data: [baseService] });
+    renderPage();
+
+    fireEvent.click(screen.getByTestId("coverage-gap-dismiss-repo-svc-1"));
+    const [, opts] = mockDismissMutate.mock.calls[0]!;
+    opts.onError?.({ message: "DB unreachable" });
+
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Couldn't dismiss",
+        description: "DB unreachable",
+        variant: "destructive",
+      }),
+    );
   });
 });

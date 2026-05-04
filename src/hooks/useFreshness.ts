@@ -1,4 +1,4 @@
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
 import type { FreshnessItem, MatchStatus } from "@/data/types";
 import fixtures from "@/data/freshnessFixtures.json";
@@ -143,6 +143,36 @@ export function useRefreshFreshness() {
   const api = useApi();
   return useMutation({
     mutationFn: () => api.post<{ status: string }>("/api/v1/freshness/refresh", {}),
+  });
+}
+
+// Item 2 — coverage gap dismiss/undismiss. Both mutations invalidate
+// the listing on success so the row leaves/re-enters the table without
+// a manual refresh.
+
+export function useDismissCoverageGap() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { kind: CoverageGapKind; subjectId: string; reason?: string }) =>
+      api.post<{ status: string }>("/api/v1/freshness/coverage-gaps/dismiss", input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["freshness", "undocumented"] });
+    },
+  });
+}
+
+export function useUndismissCoverageGap() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { kind: CoverageGapKind; subjectId: string }) =>
+      api.del<{ status: string }>(
+        `/api/v1/freshness/coverage-gaps/dismiss/${input.kind}/${encodeURIComponent(input.subjectId)}`,
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["freshness", "undocumented"] });
+    },
   });
 }
 

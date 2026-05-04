@@ -210,6 +210,70 @@ describe("UndocumentedTable — footer summary", () => {
   });
 });
 
+describe("UndocumentedTable — dismiss (item 2)", () => {
+  it("renders the X dismiss button on every row when onDismiss is passed", () => {
+    const onDismiss = vi.fn();
+    render(
+      <TooltipProvider>
+        <UndocumentedTable
+          services={[repo, space]}
+          generations={[]}
+          onGenerate={vi.fn()}
+          onRetry={vi.fn()}
+          onDismiss={onDismiss}
+        />
+      </TooltipProvider>,
+    );
+    expect(
+      screen.getByTestId("coverage-gap-dismiss-repo-r-1"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId("coverage-gap-dismiss-space-spc-1"),
+    ).toBeInTheDocument();
+  });
+
+  it("hides the dismiss column entirely when onDismiss is not passed (back-compat default)", () => {
+    renderTable([repo]); // renderTable does NOT pass onDismiss
+    expect(
+      screen.queryByTestId(/^coverage-gap-dismiss-/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("clicking dismiss calls onDismiss with the row's service object", () => {
+    const onDismiss = vi.fn();
+    render(
+      <TooltipProvider>
+        <UndocumentedTable
+          services={[repo]}
+          generations={[]}
+          onGenerate={vi.fn()}
+          onRetry={vi.fn()}
+          onDismiss={onDismiss}
+        />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByTestId("coverage-gap-dismiss-repo-r-1"));
+    expect(onDismiss).toHaveBeenCalledWith(repo);
+  });
+
+  it("dismiss works on space rows too (kind-agnostic)", () => {
+    const onDismiss = vi.fn();
+    render(
+      <TooltipProvider>
+        <UndocumentedTable
+          services={[space]}
+          generations={[]}
+          onGenerate={vi.fn()}
+          onRetry={vi.fn()}
+          onDismiss={onDismiss}
+        />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByTestId("coverage-gap-dismiss-space-spc-1"));
+    expect(onDismiss).toHaveBeenCalledWith(space);
+  });
+});
+
 describe("UndocumentedTable — search", () => {
   it("filters by name AND fullName (case-insensitive)", () => {
     renderTable([
