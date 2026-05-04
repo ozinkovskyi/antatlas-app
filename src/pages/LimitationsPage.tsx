@@ -10,21 +10,21 @@ import { Info } from "lucide-react";
 interface Limitation {
   title: string;
   detail: string;
-  status: "phase-2" | "by-design" | "needs-richer-parser";
+  status: "by-design";
 }
 
 const LIMITATIONS: Limitation[] = [
   {
     title: "Behavior-only changes that preserve the contract",
     detail:
-      "If your handler changes its internal logic without changing the API surface (paths, params, response shapes), AntAtlas will not flag the doc. We track contracts, not implementation behavior.",
+      "If your handler changes its internal logic without changing the API surface (paths, params, response shapes, auth, schemas), AntAtlas will not flag the doc. We track contracts, not implementation behavior.",
     status: "by-design",
   },
   {
     title: "Cross-repo schema breakage",
     detail:
-      "If repository A defines a type/schema that repository B's docs reference, a change in A will not be picked up as drift in B's doc. Cross-repo dependency tracking is planned for Phase 2.",
-    status: "phase-2",
+      "If repository A defines a type or schema that repository B's docs reference, a change in A is not picked up as drift in B's doc. Cross-repo dependency tracking would require building and maintaining a graph of inter-repo type imports and is currently unsupported.",
+    status: "by-design",
   },
   {
     title: "Renamed concepts and terminology drift",
@@ -41,20 +41,20 @@ const LIMITATIONS: Limitation[] = [
   {
     title: "Repos without an OpenAPI / AsyncAPI spec",
     detail:
-      "Without a spec, AntAtlas can't detect contract-level breaking changes (e.g. removed endpoints) cleanly. File-level signals still drive drift, but the precision is lower.",
+      "Without a spec, AntAtlas can't detect contract-level breaking changes (e.g. removed endpoints, response-shape or auth changes) cleanly. File-level signals still drive drift, but the precision is lower.",
     status: "by-design",
   },
   {
-    title: "Param, response, and auth changes within an existing endpoint",
+    title: "Wrong-repo doc-code match",
     detail:
-      "The current spec differ recognizes added/removed endpoints. Required-param additions, response-shape changes, and auth-requirement changes are not yet detected — they need a richer parser. The freshness algorithm already knows how to weight them once detection ships.",
-    status: "needs-richer-parser",
+      "If the engine confidently links a Confluence doc to a repository it doesn't actually describe, freshness is computed against unrelated changes. The Review queue surfaces every match for human ratification — confirming or rejecting it locks the link as the source of truth.",
+    status: "by-design",
   },
   {
-    title: "Method-only changes on an existing path",
+    title: "Comment-only and formatting edits in API files",
     detail:
-      "Removing only the POST method on /orders while keeping the GET will not register as a removal — paths are deduped across methods in the current parser. Tracked alongside the param/response detector work.",
-    status: "needs-richer-parser",
+      "Edits that touch an API-classified file but only change comments, whitespace, or import order still count as code changes against the doc. A doc may briefly flicker into \"drifting\" until a subsequent ingest with no spec change clears the noise. Tune category weights or the relevance threshold in Settings → Freshness tuning to suppress.",
+    status: "by-design",
   },
 ];
 
@@ -62,14 +62,6 @@ const STATUS_COPY: Record<Limitation["status"], { label: string; tone: string }>
   "by-design": {
     label: "By design",
     tone: "border-border bg-surface-subtle text-muted-foreground",
-  },
-  "phase-2": {
-    label: "Phase 2",
-    tone: "border-warning/15 bg-warning/5 text-warning-foreground",
-  },
-  "needs-richer-parser": {
-    label: "Pending",
-    tone: "border-warning/15 bg-warning/5 text-warning-foreground",
   },
 };
 
@@ -120,10 +112,9 @@ export default function LimitationsPage() {
       </ul>
 
       <footer className="text-xs text-muted-foreground italic">
-        Last updated alongside the engine-redesign Phase 1 work. If you hit a
-        limitation that's not listed here, please file it with the AntAtlas team
-        — we'd rather expand this list than have a customer wonder why their
-        doc isn't surfaced.
+        Last reviewed 2026-05-04. If you hit a limitation that's not listed
+        here, please file it with the AntAtlas team — we'd rather expand this
+        list than have a customer wonder why their doc isn't surfaced.
       </footer>
     </div>
   );
