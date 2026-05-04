@@ -4,7 +4,9 @@ import { MemoryRouter } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 // AppSidebar smoke tests. Pinned in response to the Option D refactor
-// adding a new "Undocumented" nav item between Freshness and Review queue.
+// adding a new "Coverage gaps" nav item between Freshness and Review
+// queue (formerly named "Undocumented" — renamed when the surface
+// gained multiple coverage-gap kinds).
 // Goal is regression prevention on the nav structure — order, routes,
 // active-state highlighting, beta badges, GitHub footer conditional —
 // not deep behaviour. The sidebar otherwise has no test coverage.
@@ -19,7 +21,7 @@ import AppSidebar from "../components/dashboard/AppSidebar";
 
 const NAV_EXPECTED = [
   { href: "/dashboard", label: "Freshness" },
-  { href: "/dashboard/undocumented", label: "Undocumented" },
+  { href: "/dashboard/coverage-gaps", label: "Coverage gaps" },
   { href: "/dashboard/review", label: "Review queue" },
   { href: "/dashboard/architecture", label: "Architecture", beta: true },
   { href: "/dashboard/trails", label: "Feature trails", beta: true },
@@ -51,31 +53,31 @@ describe("AppSidebar — nav structure", () => {
     }
   });
 
-  it("Undocumented sits between Freshness and Review queue (pipeline order)", () => {
+  it("Coverage gaps sits between Freshness and Review queue (pipeline order)", () => {
     renderSidebar();
     const links = screen.getAllByRole("link");
     const labels = links.map((l) => l.textContent?.replace(/β/, "").trim() ?? "");
     const freshnessIdx = labels.findIndex((l) => l === "Freshness");
-    const undocIdx = labels.findIndex((l) => l === "Undocumented");
+    const gapsIdx = labels.findIndex((l) => l === "Coverage gaps");
     const reviewIdx = labels.findIndex((l) => l === "Review queue");
-    expect(undocIdx).toBe(freshnessIdx + 1);
-    expect(reviewIdx).toBe(undocIdx + 1);
+    expect(gapsIdx).toBe(freshnessIdx + 1);
+    expect(reviewIdx).toBe(gapsIdx + 1);
   });
 
-  it("active-state highlighting picks the Undocumented item when on /dashboard/undocumented", () => {
-    renderSidebar({ pathname: "/dashboard/undocumented" });
-    const undocLink = screen.getByRole("link", { name: /Undocumented/i });
-    expect(undocLink.className).toContain("border-accent");
+  it("active-state highlighting picks the Coverage gaps item when on /dashboard/coverage-gaps", () => {
+    renderSidebar({ pathname: "/dashboard/coverage-gaps" });
+    const gapsLink = screen.getByRole("link", { name: /Coverage gaps/i });
+    expect(gapsLink.className).toContain("border-accent");
     // Sibling Freshness link should NOT carry the active border-accent.
     const freshnessLink = screen.getByRole("link", { name: /^Freshness$/i });
     expect(freshnessLink.className).not.toContain("border-accent");
   });
 
-  it("Freshness highlights only on exact /dashboard, not on /dashboard/undocumented (specific-route guard)", () => {
+  it("Freshness highlights only on exact /dashboard, not on /dashboard/coverage-gaps (specific-route guard)", () => {
     // The Freshness item uses an exact-match check (location.pathname === "/dashboard")
     // because every other dashboard item starts with /dashboard/. Without that guard
     // Freshness would always look active. Pin the guard.
-    renderSidebar({ pathname: "/dashboard/undocumented" });
+    renderSidebar({ pathname: "/dashboard/coverage-gaps" });
     const freshnessLink = screen.getByRole("link", { name: /^Freshness$/i });
     expect(freshnessLink.className).not.toContain("border-accent");
   });

@@ -90,13 +90,21 @@ const App = () => (
                 </ErrorBoundary>
               }
             />
+            {/* Canonical route + legacy alias. The page now hosts multiple
+                kinds (repo, space, …); "Coverage gaps" is the broader name.
+                The /undocumented URL stays alive as a redirect so any
+                existing bookmarks or shared links still resolve. */}
             <Route
-              path="undocumented"
+              path="coverage-gaps"
               element={
-                <ErrorBoundary surface="Undocumented">
+                <ErrorBoundary surface="Coverage gaps">
                   <UndocumentedPage />
                 </ErrorBoundary>
               }
+            />
+            <Route
+              path="undocumented"
+              element={<Navigate to="/dashboard/coverage-gaps" replace />}
             />
             <Route
               path="review"

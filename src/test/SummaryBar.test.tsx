@@ -44,13 +44,13 @@ describe("SummaryBar — needs review badge", () => {
     expect(link.getAttribute("href")).toBe("/dashboard/review?status=open");
   });
 
-  it("undocumented pill is a link to the dedicated /dashboard/undocumented page", () => {
+  it("undocumented pill is a link to the dedicated /dashboard/coverage-gaps page", () => {
     const onFilter = vi.fn();
     renderBar({ undocumentedCount: 3, onFilter });
     const link = screen.getByTestId("undocumented-link");
     expect(link.tagName).toBe("A");
     expect(link.textContent).toMatch(/3\s*undocumented/i);
-    expect(link.getAttribute("href")).toBe("/dashboard/undocumented");
+    expect(link.getAttribute("href")).toBe("/dashboard/coverage-gaps");
     // No callback fires — undocumented is a navigation target now, not a filter.
     expect(onFilter).not.toHaveBeenCalled();
   });

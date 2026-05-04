@@ -88,7 +88,7 @@ export default function SummaryBar({ counts, activeFilter, onFilter, totalPages,
             <>
               <span className="text-border">·</span>
               <Link
-                to="/dashboard/undocumented"
+                to="/dashboard/coverage-gaps"
                 data-testid="undocumented-link"
                 className="hover:text-foreground transition-colors"
               >

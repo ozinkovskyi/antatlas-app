@@ -142,11 +142,11 @@ export default function UndocumentedPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-base font-bold text-foreground tracking-tight">
-          Undocumented
+          Coverage gaps
         </h1>
         <p className="mt-1 text-xs text-muted-foreground">
-          Repositories with no Confluence page linked yet. Generate one to
-          start tracking freshness, or skip if the repo doesn't need a doc.
+          Things in your codebase or Confluence that don't have a trusted
+          doc-code link yet. Generate, link, or dismiss to clear the gap.
         </p>
       </div>
 

@@ -88,12 +88,13 @@ describe("UndocumentedPage (Option D — top-level Undocumented surface)", () =>
   it("renders the page heading + helper copy without needing a Freshness wrapper", () => {
     renderPage();
     expect(
-      screen.getByRole("heading", { level: 1, name: /Undocumented/i }),
+      screen.getByRole("heading", { level: 1, name: /Coverage gaps/i }),
     ).toBeInTheDocument();
     // Helper copy explains the page's purpose so a new user lands here
-    // and immediately understands the action.
+    // and immediately understands the action. The wording is kind-agnostic
+    // because the page hosts repos and (next phase) Confluence spaces.
     expect(
-      screen.getByText(/Repositories with no Confluence page linked/i),
+      screen.getByText(/Things in your codebase or Confluence that don't have a trusted doc-code link/i),
     ).toBeInTheDocument();
   });
 
