@@ -119,4 +119,30 @@ describe("CoverageGapKind discriminator (P3 roadmap)", () => {
     };
     expect(fixture.kind).toBe("repo");
   });
+
+  // ─── Phase 3 — `space` kind contract ───────────────────────────────
+
+  it("UndocumentedService can be constructed with kind='space' + spaceKey + siteUrl", () => {
+    const fixture: UndocumentedService = {
+      kind: "space",
+      id: "spc-1",
+      name: "API Reference",
+      fullName: "API · API Reference",
+      language: null,
+      serviceNodeId: null,
+      spaceKey: "API",
+      siteUrl: "https://acme.atlassian.net",
+    };
+    expect(fixture.kind).toBe("space");
+    expect(fixture.spaceKey).toBe("API");
+    expect(fixture.siteUrl).toBe("https://acme.atlassian.net");
+  });
+
+  it("spaceKey + siteUrl are OPTIONAL on the type — repo rows omit them entirely", () => {
+    // The fields are typed as optional so repo rows don't need to carry
+    // null space-specific data. A regression that makes them required
+    // breaks every repo-row consumer.
+    expectTypeOf<UndocumentedService>().toHaveProperty("spaceKey").toEqualTypeOf<string | null | undefined>();
+    expectTypeOf<UndocumentedService>().toHaveProperty("siteUrl").toEqualTypeOf<string | null | undefined>();
+  });
 });
