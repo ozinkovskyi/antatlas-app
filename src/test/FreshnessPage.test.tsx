@@ -169,7 +169,7 @@ describe("FreshnessPage (post-Option D)", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("SummaryBar surfaces the undocumented count as a Link to /dashboard/undocumented", () => {
+  it("SummaryBar surfaces the undocumented count as a Link to /dashboard/coverage-gaps", () => {
     mockUseUndocumentedServices.mockReturnValue({
       data: [
         { id: "s-1", name: "billing", fullName: "acme/billing", language: "Go", serviceNodeId: "n-1" },
@@ -178,7 +178,7 @@ describe("FreshnessPage (post-Option D)", () => {
     });
     renderPage();
     const undocLink = screen.getByTestId("undocumented-link");
-    expect(undocLink.getAttribute("href")).toBe("/dashboard/undocumented");
+    expect(undocLink.getAttribute("href")).toBe("/dashboard/coverage-gaps");
     expect(undocLink.textContent).toMatch(/2\s*undocumented/i);
   });
 

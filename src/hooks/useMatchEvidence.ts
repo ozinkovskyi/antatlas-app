@@ -99,14 +99,15 @@ export function useQueueSummary() {
 // back to needs_review).
 export type QueueTab = MatchStatus | "open" | "trusted" | "archive";
 
-export function useReviewQueue(opts: { status?: QueueTab; q?: string; page?: number; pageSize?: number } = {}) {
+export function useReviewQueue(opts: { status?: QueueTab; q?: string; spaceId?: string; page?: number; pageSize?: number } = {}) {
   const api = useApi();
   const status = opts.status ?? "open";
   const q = opts.q?.trim() ?? "";
+  const spaceId = opts.spaceId ?? "";
   const page = opts.page ?? 1;
   const pageSize = opts.pageSize ?? 50;
   return useQuery({
-    queryKey: ["matches", "queue", status, q, page, pageSize],
+    queryKey: ["matches", "queue", status, q, spaceId, page, pageSize],
     queryFn: () => {
       const params = new URLSearchParams({
         status,
@@ -114,6 +115,9 @@ export function useReviewQueue(opts: { status?: QueueTab; q?: string; page?: num
         pageSize: String(pageSize),
       });
       if (q) params.set("q", q);
+      // P3 — Coverage gaps deeplink. When set, filters the queue to
+      // matches whose ConfluencePage lives in this space.
+      if (spaceId) params.set("spaceId", spaceId);
       return api.get<ReviewQueuePage>(`/api/v1/matches?${params}`);
     },
   });

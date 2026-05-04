@@ -1,4 +1,4 @@
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
 import type { FreshnessItem, MatchStatus } from "@/data/types";
 import fixtures from "@/data/freshnessFixtures.json";
@@ -32,6 +32,18 @@ export interface ApiFreshnessItem {
 // the badge once there are ≥2 kinds in the wild.
 export type CoverageGapKind = "repo" | "spec" | "space" | "service_node";
 
+// P3 — Coverage gaps space-row sub-typing. Two structurally distinct
+// flavors of "uncovered space" so the UI can render different verbs
+// without conflating with the Review queue's match-level triage:
+//
+//   • `structural` — no DocCodeMatch rows on any page in the space
+//     (or all are terminal). Operator's job: dismiss / generate /
+//     link manually. Verb on the row: "Open in Confluence".
+//   • `triage_backlog` — at least one page has unmapped/needs_review
+//     matches. The actual triage work lives on the Review queue;
+//     the row's verb cross-links there: "Review N matches".
+export type CoverageGapFlavor = "structural" | "triage_backlog";
+
 export interface UndocumentedService {
   kind: CoverageGapKind;
   id: string;
@@ -39,6 +51,17 @@ export interface UndocumentedService {
   fullName: string;
   language: string | null;
   serviceNodeId: string | null;
+  // Space-specific. Populated only when kind='space'; the frontend
+  // composes the "Open in Confluence" URL from siteUrl + spaceKey,
+  // matching the pattern the freshness/pages endpoint already uses.
+  spaceKey?: string | null;
+  siteUrl?: string | null;
+  // Space-row sub-typing. Always populated when kind='space'.
+  flavor?: CoverageGapFlavor;
+  // For 'triage_backlog' rows: count of unmapped+needs_review matches
+  // in the space. Drives the row's badge ("4 to review") and the
+  // deeplink target's expected result count.
+  pendingMatchCount?: number;
 }
 
 interface ApiFreshnessPage {
@@ -138,6 +161,36 @@ export function useRefreshFreshness() {
   const api = useApi();
   return useMutation({
     mutationFn: () => api.post<{ status: string }>("/api/v1/freshness/refresh", {}),
+  });
+}
+
+// Item 2 — coverage gap dismiss/undismiss. Both mutations invalidate
+// the listing on success so the row leaves/re-enters the table without
+// a manual refresh.
+
+export function useDismissCoverageGap() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { kind: CoverageGapKind; subjectId: string; reason?: string }) =>
+      api.post<{ status: string }>("/api/v1/freshness/coverage-gaps/dismiss", input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["freshness", "undocumented"] });
+    },
+  });
+}
+
+export function useUndismissCoverageGap() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { kind: CoverageGapKind; subjectId: string }) =>
+      api.del<{ status: string }>(
+        `/api/v1/freshness/coverage-gaps/dismiss/${input.kind}/${encodeURIComponent(input.subjectId)}`,
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["freshness", "undocumented"] });
+    },
   });
 }
 

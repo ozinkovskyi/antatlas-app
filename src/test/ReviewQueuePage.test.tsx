@@ -1693,4 +1693,65 @@ describe("ReviewQueuePage", () => {
       expect(lastCall.page).toBe(1);
     });
   });
+
+  // ─── Phase 3.5 — Coverage gaps deeplink (spaceId URL param) ──────
+  //
+  // The ReviewQueuePage now honors a `?spaceId=…` URL param so a
+  // click on a triage_backlog row in Coverage gaps lands on a
+  // queue scoped to one Confluence space. Regression-pin the URL
+  // → hook plumbing + the contextual banner that tells the user
+  // why their result set is narrow.
+
+  describe("?spaceId= URL deeplink", () => {
+    it("forwards spaceId from the URL to useReviewQueue (so the API filter applies)", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      renderPage("/dashboard/review?status=unmapped&spaceId=spc-abc");
+      const lastCall = mockUseReviewQueue.mock.calls.at(-1)![0] as {
+        spaceId?: string;
+        status?: string;
+      };
+      expect(lastCall.spaceId).toBe("spc-abc");
+      expect(lastCall.status).toBe("unmapped");
+    });
+
+    it("renders the contextual banner when spaceId is present (so the user knows why the queue is narrow)", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      renderPage("/dashboard/review?spaceId=spc-abc");
+      expect(
+        screen.getByTestId("review-space-filter-banner"),
+      ).toBeInTheDocument();
+    });
+
+    it("clicking 'Clear filter' removes spaceId from the URL", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      renderPage("/dashboard/review?status=unmapped&spaceId=spc-abc");
+      fireEvent.click(screen.getByTestId("review-space-filter-clear"));
+      // LocationProbe captures the URL change; spaceId is gone, status preserved.
+      expect(lastSearch).not.toContain("spaceId");
+      expect(lastSearch).toContain("status=unmapped");
+    });
+
+    it("does NOT render the banner when no spaceId is set (avoid empty state on every page load)", () => {
+      mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+      renderPage("/dashboard/review");
+      expect(
+        screen.queryByTestId("review-space-filter-banner"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("preserves spaceId when switching tabs (a Coverage-gaps reviewer keeps space scope across Open→Trusted→Archive)", () => {
+      // Symmetry with q-preservation. Without this, clicking Trusted
+      // while filtered to a space silently widens to all-orgs trusted
+      // matches — the banner disappears too, so the reviewer can't
+      // even tell what just happened. The banner's Clear button is
+      // the only intended exit.
+      mockUseReviewQueue.mockReturnValue(pageOf([]));
+      renderPage("/dashboard/review?status=unmapped&spaceId=spc-abc");
+
+      fireEvent.click(screen.getByText("Trusted"));
+
+      expect(lastSearch).toContain("status=trusted");
+      expect(lastSearch).toContain("spaceId=spc-abc");
+    });
+  });
 });

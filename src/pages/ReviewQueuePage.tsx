@@ -483,6 +483,9 @@ export default function ReviewQueuePage() {
   // q is also URL-driven so a search can be deep-linked / shared. It survives
   // tab switches (cross-tab reuse) — see handleStatusChange.
   const q = searchParams.get("q") ?? "";
+  // P3 — Coverage gaps deeplink lands here with `?spaceId=…` to scope
+  // the queue to the unmapped pages of one space.
+  const spaceId = searchParams.get("spaceId") ?? "";
   const [page, setPage] = useState(1);
   const [selectedItem, setSelectedItem] = useState<ReviewQueueItem | null>(null);
   const [rejectingItem, setRejectingItem] = useState<ReviewQueueItem | null>(null);
@@ -495,7 +498,7 @@ export default function ReviewQueuePage() {
   const [searchFocused, setSearchFocused] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const { data, isLoading, isError, error } = useReviewQueue({ status, q, page, pageSize: PAGE_SIZE });
+  const { data, isLoading, isError, error } = useReviewQueue({ status, q, spaceId, page, pageSize: PAGE_SIZE });
   const approve = useApproveMatch();
   const reject = useRejectMatch();
   const defer = useDeferMatch();
@@ -561,11 +564,15 @@ export default function ReviewQueuePage() {
 
   const handleStatusChange = (next: QueueTab) => {
     if (next === status) return;
-    // Preserve q across tab switches so a reviewer can sweep one search query
-    // through Open → Trusted → Archive without retyping.
+    // Preserve q + spaceId across tab switches so a reviewer arriving
+    // from a Coverage-gaps deeplink can sweep one space (or one search
+    // query) through Open → Trusted → Archive without losing scope.
+    // The Clear-filter button on the banner is the explicit escape
+    // hatch when the reviewer is done with the space-scoped session.
     const params = new URLSearchParams();
     params.set("status", next);
     if (q) params.set("q", q);
+    if (spaceId) params.set("spaceId", spaceId);
     setSearchParams(params);
     setPage(1);
     setFocusedIndex(0);
@@ -936,6 +943,35 @@ export default function ReviewQueuePage() {
       </div>
 
       <QueueTabBar tabs={tabs} onSelect={handleStatusChange} />
+
+      {/* Coverage gaps deeplink banner. When a `?spaceId=` is present
+          the queue is scoped to one Confluence space — show a small
+          contextual chip + Clear so the user understands why the
+          result set is narrow and can widen it without manual URL
+          editing. */}
+      {spaceId && (
+        <div
+          data-testid="review-space-filter-banner"
+          className="flex items-center gap-2 rounded-md border border-accent/30 bg-accent/5 px-3 py-2 text-2xs text-foreground"
+        >
+          <Inbox className="h-3 w-3 text-accent" />
+          <span className="text-muted-foreground">
+            Filtered to one Confluence space (from Coverage gaps).
+          </span>
+          <button
+            type="button"
+            data-testid="review-space-filter-clear"
+            onClick={() => {
+              const next = new URLSearchParams(searchParams);
+              next.delete("spaceId");
+              setSearchParams(next, { replace: true });
+            }}
+            className="ml-auto text-2xs text-accent hover:underline"
+          >
+            Clear filter
+          </button>
+        </div>
+      )}
 
       <div className="rounded-md border border-border bg-card overflow-hidden">
         {/* Toolbar — Search lives inside the table card, mirroring FreshnessTable. */}

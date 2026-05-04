@@ -2,10 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import UndocumentedTable from "@/components/dashboard/UndocumentedTable";
 import GenerateDocModal from "@/components/dashboard/GenerateDocModal";
-import { useUndocumentedServices } from "@/hooks/useFreshness";
+import {
+  useUndocumentedServices,
+  useDismissCoverageGap,
+  useUndismissCoverageGap,
+} from "@/hooks/useFreshness";
 import type { UndocumentedService } from "@/hooks/useFreshness";
 import { useGenerateDocs, useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 
 // P3 — Undocumented as a top-level surface (Option D from the product
 // analysis). Splits the action-oriented "generate doc for repos with no
@@ -26,6 +31,8 @@ export default function UndocumentedPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const generateDocs = useGenerateDocs();
+  const dismiss = useDismissCoverageGap();
+  const undismiss = useUndismissCoverageGap();
 
   const { data: undocumentedServices } = useUndocumentedServices();
   const [generateTarget, setGenerateTarget] = useState<{
@@ -66,8 +73,10 @@ export default function UndocumentedPage() {
     prevGenerationsRef.current = current;
   }, [generations, qc]);
 
-  // Hide services whose generation has finished so the row count drops
-  // immediately on success — they live on the Freshness page now.
+  // Hide repo gaps whose generation has finished so the row count drops
+  // immediately on success — those live on the Freshness page now.
+  // Non-repo kinds (space, future spec/service_node) don't have a
+  // generation lifecycle so they pass through unchanged.
   const visibleServices = useMemo(() => {
     const services = undocumentedServices ?? [];
     if (services.length === 0) return services;
@@ -81,6 +90,7 @@ export default function UndocumentedPage() {
     );
     const completedTitles = completed.map((g) => g.title);
     return services.filter((s) => {
+      if (s.kind !== "repo") return true;
       if (s.serviceNodeId && completedServiceNodeIds.has(s.serviceNodeId))
         return false;
       if (
@@ -99,6 +109,40 @@ export default function UndocumentedPage() {
       serviceNodeId: service.serviceNodeId,
       repoName: service.name,
     });
+  };
+
+  const handleDismiss = (service: UndocumentedService) => {
+    dismiss.mutate(
+      { kind: service.kind, subjectId: service.id },
+      {
+        onSuccess: () => {
+          toast({
+            title: "Dismissed",
+            description: `${service.fullName} won't surface here again.`,
+            // Undo restores the row via the DELETE endpoint. Toast
+            // duration is the operator's recovery window for misclicks.
+            action: (
+              <ToastAction
+                altText="Undo dismiss"
+                onClick={() =>
+                  undismiss.mutate({ kind: service.kind, subjectId: service.id })
+                }
+              >
+                Undo
+              </ToastAction>
+            ),
+          });
+        },
+        onError: (err: unknown) => {
+          const message = (err as { message?: string })?.message;
+          toast({
+            title: "Couldn't dismiss",
+            description: message ?? "Unknown error",
+            variant: "destructive",
+          });
+        },
+      },
+    );
   };
 
   const handleRetry = (service: UndocumentedService, gen: DocGeneration) => {
@@ -142,11 +186,11 @@ export default function UndocumentedPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-base font-bold text-foreground tracking-tight">
-          Undocumented
+          Coverage gaps
         </h1>
         <p className="mt-1 text-xs text-muted-foreground">
-          Repositories with no Confluence page linked yet. Generate one to
-          start tracking freshness, or skip if the repo doesn't need a doc.
+          Things in your codebase or Confluence that don't have a trusted
+          doc-code link yet. Generate, link, or dismiss to clear the gap.
         </p>
       </div>
 
@@ -155,6 +199,7 @@ export default function UndocumentedPage() {
         generations={generationList}
         onGenerate={handleGenerate}
         onRetry={handleRetry}
+        onDismiss={handleDismiss}
       />
 
       {generateTarget && (

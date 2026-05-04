@@ -18,11 +18,15 @@ const mockUseDocGenerations = vi.fn();
 const mockUseConfluenceSpaces = vi.fn();
 const mockGenerateDocsMutate = vi.fn();
 const mockGenerateDocsMutateAsync = vi.fn();
+const mockDismissMutate = vi.fn();
+const mockUndismissMutate = vi.fn();
 const mockToast = vi.fn();
 const mockInvalidateQueries = vi.fn();
 
 vi.mock("@/hooks/useFreshness", () => ({
   useUndocumentedServices: () => mockUseUndocumentedServices(),
+  useDismissCoverageGap: () => ({ mutate: mockDismissMutate, isPending: false }),
+  useUndismissCoverageGap: () => ({ mutate: mockUndismissMutate, isPending: false }),
 }));
 
 vi.mock("@/hooks/useDocs", async () => {
@@ -88,20 +92,19 @@ describe("UndocumentedPage (Option D — top-level Undocumented surface)", () =>
   it("renders the page heading + helper copy without needing a Freshness wrapper", () => {
     renderPage();
     expect(
-      screen.getByRole("heading", { level: 1, name: /Undocumented/i }),
+      screen.getByRole("heading", { level: 1, name: /Coverage gaps/i }),
     ).toBeInTheDocument();
     // Helper copy explains the page's purpose so a new user lands here
-    // and immediately understands the action.
+    // and immediately understands the action. The wording is kind-agnostic
+    // because the page hosts repos and (next phase) Confluence spaces.
     expect(
-      screen.getByText(/Repositories with no Confluence page linked/i),
+      screen.getByText(/Things in your codebase or Confluence that don't have a trusted doc-code link/i),
     ).toBeInTheDocument();
   });
 
-  it("shows the empty state when no undocumented services exist", () => {
+  it("shows the empty state when no coverage gaps exist", () => {
     renderPage();
-    expect(
-      screen.getByText(/All services are documented/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/No coverage gaps/i)).toBeInTheDocument();
   });
 
   it("renders one row per undocumented service from useUndocumentedServices", () => {
@@ -176,5 +179,117 @@ describe("UndocumentedPage (Option D — top-level Undocumented surface)", () =>
     renderPage();
     const btn = screen.getByRole("button", { name: /Generate doc/i });
     expect(btn).toBeDisabled();
+  });
+
+  // ─── Phase 3 — `space` kind ───────────────────────────────────────
+
+  const baseSpace = {
+    kind: "space" as const,
+    id: "spc-1",
+    name: "API Reference",
+    fullName: "API · API Reference",
+    language: null,
+    serviceNodeId: null,
+    spaceKey: "API",
+    siteUrl: "https://acme.atlassian.net",
+  };
+
+  it("renders space rows alongside repo rows with their own kind badge + 'Open in Confluence' link", () => {
+    mockUseUndocumentedServices.mockReturnValue({
+      data: [baseService, baseSpace],
+    });
+    renderPage();
+    expect(screen.getByText("payments-service")).toBeInTheDocument();
+    expect(screen.getByText("API Reference")).toBeInTheDocument();
+    // Kind badges differentiate the rows.
+    expect(screen.getByText("Repo")).toBeInTheDocument();
+    expect(screen.getByText("Space")).toBeInTheDocument();
+    // Space row's CTA is a link to Confluence, NOT a Generate button.
+    const openLink = screen.getByRole("link", { name: /Open in Confluence/i });
+    expect(openLink.getAttribute("href")).toBe(
+      "https://acme.atlassian.net/wiki/spaces/API",
+    );
+    expect(openLink.getAttribute("target")).toBe("_blank");
+  });
+
+  it("'Open in Confluence' is disabled with a tooltip when siteUrl is missing", () => {
+    mockUseUndocumentedServices.mockReturnValue({
+      data: [{ ...baseSpace, siteUrl: null }],
+    });
+    renderPage();
+    expect(
+      screen.queryByRole("link", { name: /Open in Confluence/i }),
+    ).not.toBeInTheDocument();
+    const btn = screen.getByRole("button", { name: /Open in Confluence/i });
+    expect(btn).toBeDisabled();
+  });
+
+  it("space rows are NOT filtered out by completed generations (the filter is repo-only)", () => {
+    // A completed generation matching the space's name shouldn't hide
+    // the space row — the generation lifecycle is repo-only.
+    mockUseUndocumentedServices.mockReturnValue({ data: [baseSpace] });
+    mockUseDocGenerations.mockReturnValue({
+      data: [
+        { id: "g1", serviceNodeId: null, title: "API Reference", status: "created", spaceId: "any" },
+      ],
+    });
+    renderPage();
+    // The space row is still visible despite the title-match.
+    expect(screen.getByText("API Reference")).toBeInTheDocument();
+  });
+
+  // ─── Item 2 — dismiss flow ─────────────────────────────────────────
+
+  it("clicking the dismiss icon calls the dismiss mutation with (kind, subjectId)", () => {
+    mockUseUndocumentedServices.mockReturnValue({ data: [baseService, baseSpace] });
+    renderPage();
+
+    fireEvent.click(screen.getByTestId("coverage-gap-dismiss-repo-svc-1"));
+    expect(mockDismissMutate).toHaveBeenCalledWith(
+      { kind: "repo", subjectId: "svc-1" },
+      expect.any(Object),
+    );
+
+    fireEvent.click(screen.getByTestId("coverage-gap-dismiss-space-spc-1"));
+    expect(mockDismissMutate).toHaveBeenCalledWith(
+      { kind: "space", subjectId: "spc-1" },
+      expect.any(Object),
+    );
+  });
+
+  it("on successful dismiss, toasts a 'Dismissed' message with an Undo action that calls undismiss", () => {
+    mockUseUndocumentedServices.mockReturnValue({ data: [baseService] });
+    renderPage();
+
+    fireEvent.click(screen.getByTestId("coverage-gap-dismiss-repo-svc-1"));
+    // Drive the mutation's onSuccess callback (the page wires it).
+    const [, opts] = mockDismissMutate.mock.calls[0]!;
+    opts.onSuccess?.();
+
+    // Toast fired with the row's fullName + an undo action.
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Dismissed",
+        description: expect.stringContaining("acme/payments-service"),
+        action: expect.anything(),
+      }),
+    );
+  });
+
+  it("on dismiss error, toasts a destructive 'Couldn't dismiss' message with the error description", () => {
+    mockUseUndocumentedServices.mockReturnValue({ data: [baseService] });
+    renderPage();
+
+    fireEvent.click(screen.getByTestId("coverage-gap-dismiss-repo-svc-1"));
+    const [, opts] = mockDismissMutate.mock.calls[0]!;
+    opts.onError?.({ message: "DB unreachable" });
+
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Couldn't dismiss",
+        description: "DB unreachable",
+        variant: "destructive",
+      }),
+    );
   });
 });

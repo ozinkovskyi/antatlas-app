@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 
 const navItems = [
   { to: "/dashboard", label: "Freshness", icon: Activity },
-  { to: "/dashboard/undocumented", label: "Undocumented", icon: BookOpen },
+  { to: "/dashboard/coverage-gaps", label: "Coverage gaps", icon: BookOpen },
   { to: "/dashboard/review", label: "Review queue", icon: Inbox },
   { to: "/dashboard/architecture", label: "Architecture", icon: Map, beta: true },
   { to: "/dashboard/trails", label: "Feature trails", icon: GitBranch, beta: true },
