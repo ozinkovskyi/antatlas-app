@@ -303,7 +303,6 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
   const [selectedRepos, setSelectedRepos] = useState<Set<string>>(new Set());
   const [selectedTeamOwners, setSelectedTeamOwners] = useState<Set<string>>(new Set());
   const [driftMin, setDriftMin] = useState<number | null>(null);
-  const [selectedReviewFilter, setSelectedReviewFilter] = useState<ReviewState | null>("needs_review");
 
   const [focusedRowIndex, setFocusedRowIndex] = useState<number | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -342,15 +341,6 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
     return [...map.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count);
   }, [data]);
 
-  const reviewFacets = useMemo(() => {
-    const map = new Map<ReviewState, number>();
-    data.forEach((d) => {
-      const state = reviewState[d.id] ?? "needs_review";
-      map.set(state, (map.get(state) || 0) + 1);
-    });
-    return map;
-  }, [data, reviewState]);
-
   const filteredData = useMemo(() => {
     let result = data;
     if (selectedSpaces.size > 0) result = result.filter((d) => selectedSpaces.has(d.space));
@@ -362,9 +352,8 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
       });
     }
     if (driftMin !== null) result = result.filter((d) => d.staleDays > driftMin);
-    if (selectedReviewFilter !== null) result = result.filter((d) => (reviewState[d.id] ?? "needs_review") === selectedReviewFilter);
     return result;
-  }, [data, selectedSpaces, selectedRepos, selectedTeamOwners, driftMin, selectedReviewFilter, reviewState]);
+  }, [data, selectedSpaces, selectedRepos, selectedTeamOwners, driftMin]);
 
   const activeFilters: { key: string; label: string; onRemove: () => void }[] = useMemo(() => {
     const chips: { key: string; label: string; onRemove: () => void }[] = [];
@@ -384,22 +373,14 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
       const label = DRIFT_RANGES.find((r) => r.value === driftMin)?.label || `>${driftMin}d`;
       chips.push({ key: "drift", label, onRemove: () => setDriftMin(null) });
     }
-    if (selectedReviewFilter !== null) {
-      chips.push({
-        key: `review:${selectedReviewFilter}`,
-        label: REVIEW_STATE_DISPLAY[selectedReviewFilter],
-        onRemove: () => setSelectedReviewFilter(null),
-      });
-    }
     return chips;
-  }, [selectedSpaces, selectedRepos, selectedTeamOwners, driftMin, selectedReviewFilter]);
+  }, [selectedSpaces, selectedRepos, selectedTeamOwners, driftMin]);
 
   const clearAllFilters = () => {
     setSelectedSpaces(new Set());
     setSelectedRepos(new Set());
     setSelectedTeamOwners(new Set());
     setDriftMin(null);
-    setSelectedReviewFilter(null);
     setGlobalFilter("");
   };
 
@@ -602,7 +583,6 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
     { id: "repo", label: "Repository", count: selectedRepos.size },
     { id: "teamOwner", label: "Team owner", count: selectedTeamOwners.size },
     { id: "drift", label: "Drift", count: driftMin !== null ? 1 : 0 },
-    { id: "review", label: "Triage", count: selectedReviewFilter !== null ? 1 : 0 },
   ];
 
   // ── Keyboard navigation ───────────────────────────────────────────
@@ -752,14 +732,6 @@ export default function FreshnessTable({ data, onRowClick, reviewState, onReview
                 value={driftMin}
                 onChange={(v) => setDriftMin(v)}
                 onClose={() => setOpenFilter(null)}
-              />
-            )}
-            {openFilter === fd.id && fd.id === "review" && (
-              <ReviewPopover
-                value={selectedReviewFilter}
-                onChange={(v) => setSelectedReviewFilter(v)}
-                onClose={() => setOpenFilter(null)}
-                counts={reviewFacets}
               />
             )}
           </div>
@@ -942,67 +914,6 @@ function DriftPopover({ value, onChange, onClose }: { value: number | null; onCh
 }
 
 // ── Review popover ──────────────────────────────────────────────────
-
-const REVIEW_FILTER_OPTIONS: (ReviewState | null)[] = [null, "needs_review", "reviewed", "dismissed"];
-
-function ReviewPopover({
-  value,
-  onChange,
-  onClose,
-  counts,
-}: {
-  value: ReviewState | null;
-  onChange: (v: ReviewState | null) => void;
-  onClose: () => void;
-  counts: Map<ReviewState, number>;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("mousedown", handleClick);
-    document.addEventListener("keydown", handleKey);
-    return () => {
-      document.removeEventListener("mousedown", handleClick);
-      document.removeEventListener("keydown", handleKey);
-    };
-  }, [onClose]);
-
-  return (
-    <div ref={ref} className="absolute top-full mt-1.5 left-0 z-40 w-[180px] rounded-lg border border-border bg-card shadow-lg animate-fade-in py-1">
-      {REVIEW_FILTER_OPTIONS.map((opt) => {
-        const isActive = value === opt;
-        const label = opt === null ? "All" : REVIEW_STATE_DISPLAY[opt];
-        const count = opt === null ? undefined : counts.get(opt) ?? 0;
-
-        return (
-          <button
-            key={opt ?? "all"}
-            onClick={() => { onChange(opt); onClose(); }}
-            className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-xs transition-colors ${
-              isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-            }`}
-          >
-            <span className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
-              isActive ? "border-accent bg-accent text-accent-foreground" : "border-border"
-            }`}>
-              {isActive && <Check className="h-2.5 w-2.5" strokeWidth={2.5} />}
-            </span>
-            <span className="flex-1 text-left">{label}</span>
-            {count !== undefined && (
-              <span className="tabular-nums text-2xs text-muted-foreground/60">{count}</span>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
