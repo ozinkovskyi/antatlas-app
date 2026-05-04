@@ -117,11 +117,30 @@ export default function SettingsPage() {
   const handleSyncRepos = async () => {
     setSyncingRepos(true);
     try {
-      const res = await api.post<{ queued: boolean }>("/api/v1/github/sync-repos", {});
+      const res = await api.post<{ queued: boolean; newRepoCount: number }>(
+        "/api/v1/github/sync-repos",
+        {},
+      );
       setShowSyncHint(false);
+      // Backend now scopes the ingestion to just the newly-added repos. Two
+      // outcomes the user cares about:
+      //  • queued=true  → there were N new repos; show how many are syncing
+      //  • queued=false → user only revoked access (or did nothing new) →
+      //    no spinner, just a one-line acknowledgement
       if (res.queued) {
+        toast({
+          title:
+            res.newRepoCount === 1
+              ? "Syncing 1 new repo"
+              : `Syncing ${res.newRepoCount} new repos`,
+        });
         queryClient.invalidateQueries({ queryKey: ["sync-status"] });
+      } else {
+        toast({ title: "No new repos to sync" });
       }
+      // Refresh the visible repo list either way — deleteMany above may
+      // have removed rows even when no new ones were added.
+      queryClient.invalidateQueries({ queryKey: ["repos"] });
     } catch (err: unknown) {
       const status = (err as { status?: number })?.status;
       if (status === 409) {
