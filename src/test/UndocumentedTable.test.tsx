@@ -178,6 +178,24 @@ describe("UndocumentedTable — space row (structural flavor)", () => {
       screen.queryByRole("button", { name: /Generate doc/i }),
     ).not.toBeInTheDocument();
   });
+
+  it("space row with flavor undefined falls through to structural (back-compat with pre-flavor API responses)", () => {
+    // Defensive: if a server response omits `flavor` entirely, the
+    // row should render as structural (Open in Confluence) — not
+    // crash and not silently render the triage_backlog deeplink.
+    const noFlavor: UndocumentedService = {
+      ...space,
+      flavor: undefined,
+      pendingMatchCount: undefined,
+    };
+    renderTable([noFlavor]);
+    expect(
+      screen.getByRole("link", { name: /Open in Confluence/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("coverage-gap-review-spc-1"),
+    ).not.toBeInTheDocument();
+  });
 });
 
 // ─── Phase 3.5 — flavor sub-typing on space rows ────────────────────
@@ -226,6 +244,27 @@ describe("UndocumentedTable — triage_backlog space row", () => {
     renderTable([{ ...triageSpace, pendingMatchCount: 0 }]);
     const link = screen.getByTestId("coverage-gap-review-spc-1");
     expect(link.textContent).toMatch(/Review\s*0/);
+  });
+
+  it("triage_backlog wins over Open-in-Confluence even when siteUrl + spaceKey are both populated", () => {
+    // Precedence guard: the conditional renders the Review deeplink
+    // first; the structural Confluence link is only the else-branch.
+    // A future refactor that re-orders the condition could silently
+    // surface the Confluence link on triage rows, hiding the cross-
+    // link to the queue.
+    renderTable([
+      {
+        ...triageSpace,
+        siteUrl: "https://acme.atlassian.net",
+        spaceKey: "API",
+      },
+    ]);
+    expect(
+      screen.getByTestId("coverage-gap-review-spc-1"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Open in Confluence/i }),
+    ).not.toBeInTheDocument();
   });
 });
 
