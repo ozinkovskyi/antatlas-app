@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { BookOpen, CheckCircle2, AlertCircle, ExternalLink, Search, RefreshCw, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { BookOpen, CheckCircle2, AlertCircle, ExternalLink, Inbox, Search, RefreshCw, X } from "lucide-react";
 import type { UndocumentedService } from "@/hooks/useFreshness";
 import type { DocGeneration } from "@/hooks/useDocs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -179,10 +180,25 @@ export default function UndocumentedTable({ services, generations, onGenerate, o
                   )}
                 </div>
 
-                {/* Action — kind-specific verb */}
+                {/* Action — kind-specific verb. Space rows split on
+                    flavor: structural rows show "Open in Confluence";
+                    triage_backlog rows deeplink to the Review queue
+                    filtered to this space. The flavor distinction
+                    fixes the cognitive collision a reviewer otherwise
+                    hits — same root problem on Coverage gaps AND
+                    Review queue with no relationship shown. */}
                 <div className="w-40 flex justify-end">
                   {isSpace ? (
-                    service.siteUrl && service.spaceKey ? (
+                    service.flavor === "triage_backlog" ? (
+                      <Link
+                        to={`/dashboard/review?status=unmapped&spaceId=${encodeURIComponent(service.id)}`}
+                        data-testid={`coverage-gap-review-${service.id}`}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-accent/40 bg-accent/5 px-2.5 py-1 text-2xs font-medium text-accent hover:bg-accent/10 transition-colors"
+                      >
+                        <Inbox className="h-3 w-3" />
+                        Review {service.pendingMatchCount ?? 0}
+                      </Link>
+                    ) : service.siteUrl && service.spaceKey ? (
                       <a
                         href={`${service.siteUrl}/wiki/spaces/${service.spaceKey}`}
                         target="_blank"

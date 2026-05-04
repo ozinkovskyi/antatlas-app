@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import UndocumentedTable from "@/components/dashboard/UndocumentedTable";
 import type { UndocumentedService } from "@/hooks/useFreshness";
@@ -40,12 +41,16 @@ function renderTable(
   const onRetry = vi.fn();
   const result = render(
     <TooltipProvider>
-      <UndocumentedTable
-        services={services}
-        generations={generations}
-        onGenerate={onGenerate}
-        onRetry={onRetry}
-      />
+      {/* MemoryRouter required because triage_backlog rows render
+          react-router <Link>s; the rest of the rows tolerate it. */}
+      <MemoryRouter>
+        <UndocumentedTable
+          services={services}
+          generations={generations}
+          onGenerate={onGenerate}
+          onRetry={onRetry}
+        />
+      </MemoryRouter>
     </TooltipProvider>,
   );
   return { ...result, onGenerate, onRetry };
@@ -133,7 +138,7 @@ describe("UndocumentedTable — repo row", () => {
   });
 });
 
-describe("UndocumentedTable — space row", () => {
+describe("UndocumentedTable — space row (structural flavor)", () => {
   it("renders Language and Status as '—' (no language / no generation lifecycle)", () => {
     renderTable([space]);
     const row = screen.getByTestId("coverage-gap-row-space-spc-1");
@@ -142,8 +147,8 @@ describe("UndocumentedTable — space row", () => {
     expect(dashes.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("Open in Confluence link composes ${siteUrl}/wiki/spaces/${spaceKey} and opens in a new tab", () => {
-    renderTable([space]);
+  it("structural row composes 'Open in Confluence' link to ${siteUrl}/wiki/spaces/${spaceKey}, target=_blank", () => {
+    renderTable([{ ...space, flavor: "structural", pendingMatchCount: 0 }]);
     const link = screen.getByRole("link", { name: /Open in Confluence/i });
     expect(link.getAttribute("href")).toBe(
       "https://acme.atlassian.net/wiki/spaces/API",
@@ -152,8 +157,8 @@ describe("UndocumentedTable — space row", () => {
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
-  it("Open-in-Confluence is a disabled button with a tooltip when siteUrl is missing", () => {
-    renderTable([{ ...space, siteUrl: null }]);
+  it("structural row falls back to a disabled button with tooltip when siteUrl is missing", () => {
+    renderTable([{ ...space, flavor: "structural", pendingMatchCount: 0, siteUrl: null }]);
     expect(
       screen.queryByRole("link", { name: /Open in Confluence/i }),
     ).not.toBeInTheDocument();
@@ -161,17 +166,66 @@ describe("UndocumentedTable — space row", () => {
     expect(btn).toBeDisabled();
   });
 
-  it("Open-in-Confluence is a disabled button when spaceKey is missing", () => {
-    renderTable([{ ...space, spaceKey: null }]);
+  it("structural row's Open-in-Confluence is disabled when spaceKey is missing", () => {
+    renderTable([{ ...space, flavor: "structural", pendingMatchCount: 0, spaceKey: null }]);
     const btn = screen.getByRole("button", { name: /Open in Confluence/i });
     expect(btn).toBeDisabled();
   });
 
-  it("clicking the row's onGenerate path is unreachable for spaces — no Generate button renders", () => {
+  it("space rows never render the Generate button (no generation lifecycle)", () => {
     renderTable([space]);
     expect(
       screen.queryByRole("button", { name: /Generate doc/i }),
     ).not.toBeInTheDocument();
+  });
+});
+
+// ─── Phase 3.5 — flavor sub-typing on space rows ────────────────────
+//
+// triage_backlog rows fix the cognitive collision a reviewer would
+// otherwise hit: same root problem on Coverage gaps AND Review queue
+// with no relationship shown. The verb on a triage_backlog row is a
+// deeplink to the queue filtered to this space — not a duplicate of
+// the per-doc rows that already live there.
+
+describe("UndocumentedTable — triage_backlog space row", () => {
+  const triageSpace = {
+    ...space,
+    flavor: "triage_backlog" as const,
+    pendingMatchCount: 4,
+  };
+
+  it("renders 'Review N' deeplink to /dashboard/review with status=unmapped + spaceId", () => {
+    renderTable([triageSpace]);
+    const link = screen.getByTestId("coverage-gap-review-spc-1") as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe(
+      "/dashboard/review?status=unmapped&spaceId=spc-1",
+    );
+    // Renders the count so the operator knows what to expect.
+    expect(link.textContent).toMatch(/Review\s*4/);
+  });
+
+  it("does NOT render 'Open in Confluence' on a triage_backlog row (verb is queue-bound)", () => {
+    renderTable([triageSpace]);
+    expect(
+      screen.queryByRole("link", { name: /Open in Confluence/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("urlencodes the spaceId so an id with reserved chars survives the deeplink", () => {
+    renderTable([{ ...triageSpace, id: "weird/id with spaces" }]);
+    const link = screen.getByTestId(
+      "coverage-gap-review-weird/id with spaces",
+    ) as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toContain(
+      "spaceId=" + encodeURIComponent("weird/id with spaces"),
+    );
+  });
+
+  it("pendingMatchCount=0 on a triage_backlog row still renders 'Review 0' (defensive — backend should never emit this)", () => {
+    renderTable([{ ...triageSpace, pendingMatchCount: 0 }]);
+    const link = screen.getByTestId("coverage-gap-review-spc-1");
+    expect(link.textContent).toMatch(/Review\s*0/);
   });
 });
 

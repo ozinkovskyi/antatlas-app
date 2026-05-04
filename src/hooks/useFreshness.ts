@@ -32,6 +32,18 @@ export interface ApiFreshnessItem {
 // the badge once there are ≥2 kinds in the wild.
 export type CoverageGapKind = "repo" | "spec" | "space" | "service_node";
 
+// P3 — Coverage gaps space-row sub-typing. Two structurally distinct
+// flavors of "uncovered space" so the UI can render different verbs
+// without conflating with the Review queue's match-level triage:
+//
+//   • `structural` — no DocCodeMatch rows on any page in the space
+//     (or all are terminal). Operator's job: dismiss / generate /
+//     link manually. Verb on the row: "Open in Confluence".
+//   • `triage_backlog` — at least one page has unmapped/needs_review
+//     matches. The actual triage work lives on the Review queue;
+//     the row's verb cross-links there: "Review N matches".
+export type CoverageGapFlavor = "structural" | "triage_backlog";
+
 export interface UndocumentedService {
   kind: CoverageGapKind;
   id: string;
@@ -44,6 +56,12 @@ export interface UndocumentedService {
   // matching the pattern the freshness/pages endpoint already uses.
   spaceKey?: string | null;
   siteUrl?: string | null;
+  // Space-row sub-typing. Always populated when kind='space'.
+  flavor?: CoverageGapFlavor;
+  // For 'triage_backlog' rows: count of unmapped+needs_review matches
+  // in the space. Drives the row's badge ("4 to review") and the
+  // deeplink target's expected result count.
+  pendingMatchCount?: number;
 }
 
 interface ApiFreshnessPage {
