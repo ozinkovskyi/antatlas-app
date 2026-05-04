@@ -411,7 +411,7 @@ export default function FreshnessPage() {
                 {isRefreshing ? `Refreshing… ${formatElapsed(elapsedMs)}` : "Refresh"}
               </button>
             </TooltipTrigger>
-            <TooltipContent side="bottom" className="max-w-xs text-xs">
+            <TooltipContent side="bottom">
               Re-pulls all Confluence pages, re-links them to code, and recomputes freshness scores.
             </TooltipContent>
           </Tooltip>

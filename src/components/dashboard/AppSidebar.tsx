@@ -99,7 +99,7 @@ export default function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
                 <Github className="h-3.5 w-3.5" strokeWidth={1.75} />
               </a>
             </TooltipTrigger>
-            <TooltipContent side="top" className="max-w-xs text-xs">
+            <TooltipContent side="top">
               Open GitHub
             </TooltipContent>
           </Tooltip>

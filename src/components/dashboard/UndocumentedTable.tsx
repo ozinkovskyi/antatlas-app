@@ -188,7 +188,7 @@ export default function UndocumentedTable({ services, generations, onGenerate, o
                           </button>
                         </span>
                       </TooltipTrigger>
-                      <TooltipContent side="top" className="max-w-xs text-xs">
+                      <TooltipContent side="top">
                         No service node found for this repo
                       </TooltipContent>
                     </Tooltip>

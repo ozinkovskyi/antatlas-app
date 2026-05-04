@@ -338,7 +338,7 @@ function RowActions({
             —
           </span>
         </TooltipTrigger>
-        <TooltipContent side="top" className="max-w-xs text-xs">
+        <TooltipContent side="top">
           Already confirmed by a reviewer.
         </TooltipContent>
       </Tooltip>
@@ -368,7 +368,7 @@ function RowActions({
               Restore
             </button>
           </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-xs text-xs">
+          <TooltipContent side="top">
             Restore match to review queue (u)
           </TooltipContent>
         </Tooltip>
@@ -402,7 +402,7 @@ function RowActions({
               Assign
             </button>
           </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-xs text-xs">
+          <TooltipContent side="top">
             {item.status === "unmapped"
               ? "Assign a target (opens drawer)"
               : "Weak confidence — assign a target instead of approving"}
@@ -425,7 +425,7 @@ function RowActions({
               Approve
             </button>
           </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-xs text-xs">
+          <TooltipContent side="top">
             Approve match (a)
           </TooltipContent>
         </Tooltip>
@@ -442,7 +442,7 @@ function RowActions({
             <X className="h-3.5 w-3.5" />
           </button>
         </TooltipTrigger>
-        <TooltipContent side="top" className="max-w-xs text-xs">
+        <TooltipContent side="top">
           Reject match (r)
         </TooltipContent>
       </Tooltip>
@@ -458,7 +458,7 @@ function RowActions({
             <Clock className="h-3.5 w-3.5" />
           </button>
         </TooltipTrigger>
-        <TooltipContent side="top" className="max-w-xs text-xs">
+        <TooltipContent side="top">
           Defer match (d)
         </TooltipContent>
       </Tooltip>
@@ -1081,7 +1081,7 @@ export default function ReviewQueuePage() {
                                 <Sparkles className="h-2.5 w-2.5" />
                               </span>
                             </TooltipTrigger>
-                            <TooltipContent side="top" className="max-w-xs text-xs">
+                            <TooltipContent side="top">
                               This match relies only on an LLM semantic guess — verify carefully.
                             </TooltipContent>
                           </Tooltip>

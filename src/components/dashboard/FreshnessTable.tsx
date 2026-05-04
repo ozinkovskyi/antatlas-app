@@ -102,7 +102,7 @@ function RowActions({
             <Pencil className="h-3 w-3" />
           </a>
         </TooltipTrigger>
-        <TooltipContent side="top" className="max-w-xs text-xs">
+        <TooltipContent side="top">
           {item.isAiGenerated ? "Open generated draft in Confluence" : "Edit doc"}
         </TooltipContent>
       </Tooltip>

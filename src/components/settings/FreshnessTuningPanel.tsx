@@ -193,7 +193,7 @@ export function FreshnessTuningPanel() {
                         </button>
                       </span>
                     </TooltipTrigger>
-                    <TooltipContent side="top" className="max-w-xs text-xs">
+                    <TooltipContent side="top">
                       {overridden ? `Reset to default (${def.toFixed(2)})` : `Default ${def.toFixed(2)}`}
                     </TooltipContent>
                   </Tooltip>
@@ -333,7 +333,7 @@ function ScalarRow({
               </button>
             </span>
           </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-xs text-xs">
+          <TooltipContent side="top">
             {overridden ? `Reset to default (${format(defaultValue)})` : "Already default"}
           </TooltipContent>
         </Tooltip>

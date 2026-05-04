@@ -408,7 +408,7 @@ export default function SettingsPage() {
                               )}
                             </button>
                           </TooltipTrigger>
-                          <TooltipContent side="top" className="max-w-xs text-xs">
+                          <TooltipContent side="top">
                             {isSyncing ? "Sync in progress" : "Re-sync this repo"}
                           </TooltipContent>
                         </Tooltip>
@@ -421,7 +421,7 @@ export default function SettingsPage() {
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </TooltipTrigger>
-                          <TooltipContent side="top" className="max-w-xs text-xs">
+                          <TooltipContent side="top">
                             Remove repository
                           </TooltipContent>
                         </Tooltip>
@@ -673,7 +673,7 @@ function ConfluenceWebhookSetup() {
               <Copy className="h-3 w-3" />
             </button>
           </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-xs text-xs">
+          <TooltipContent side="top">
             Copy URL
           </TooltipContent>
         </Tooltip>

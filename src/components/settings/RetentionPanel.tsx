@@ -200,7 +200,7 @@ export function RetentionPanel() {
                         </button>
                       </span>
                     </TooltipTrigger>
-                    <TooltipContent side="top" className="max-w-xs text-xs">
+                    <TooltipContent side="top">
                       {overridden
                         ? `Reset to ${def === null ? "indefinite" : `${def} days`}`
                         : `Default ${def === null ? "indefinite" : `${def} days`}`}
