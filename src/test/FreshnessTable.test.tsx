@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import FreshnessTable from "../components/dashboard/FreshnessTable";
+import { TooltipProvider } from "../components/ui/tooltip";
 import type { FreshnessItem } from "../data/types";
 
 // FreshnessTable is a presentational component — no backend hooks involved.
@@ -36,7 +37,9 @@ function renderTable(args: RenderArgs = {}) {
   const onGenerate = args.onGenerate ?? vi.fn();
   const data = args.data ?? [makeItem()];
   const result = render(
-    <FreshnessTable data={data} onRowClick={onRowClick} onGenerate={onGenerate} />,
+    <TooltipProvider>
+      <FreshnessTable data={data} onRowClick={onRowClick} onGenerate={onGenerate} />
+    </TooltipProvider>,
   );
   return { ...result, onRowClick, onGenerate, data };
 }

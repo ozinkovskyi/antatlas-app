@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Loader2, RotateCcw, Database, Clock, AlertTriangle, Check } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   useFreshnessConfig,
   useUpdateFreshnessConfig,
@@ -186,19 +187,25 @@ export function RetentionPanel() {
                     className="w-20 rounded border border-border bg-background px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-accent"
                   />
                   <span className="text-2xs text-muted-foreground w-8">days</span>
-                  <button
-                    type="button"
-                    onClick={() => handleReset(row.field)}
-                    disabled={!overridden}
-                    title={
-                      overridden
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="inline-block">
+                        <button
+                          type="button"
+                          onClick={() => handleReset(row.field)}
+                          disabled={!overridden}
+                          className="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                        </button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="top" className="max-w-xs text-xs">
+                      {overridden
                         ? `Reset to ${def === null ? "indefinite" : `${def} days`}`
-                        : `Default ${def === null ? "indefinite" : `${def} days`}`
-                    }
-                    className="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                  </button>
+                        : `Default ${def === null ? "indefinite" : `${def} days`}`}
+                    </TooltipContent>
+                  </Tooltip>
                 </div>
               </div>
               <div className="mt-1 text-2xs text-muted-foreground/80">

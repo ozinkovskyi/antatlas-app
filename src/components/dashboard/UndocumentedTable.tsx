@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { BookOpen, Loader2, CheckCircle2, AlertCircle, Clock, Search, RefreshCw } from "lucide-react";
 import type { UndocumentedService } from "@/hooks/useFreshness";
 import type { DocGeneration } from "@/hooks/useDocs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface UndocumentedTableProps {
   services: UndocumentedService[];
@@ -174,12 +175,27 @@ export default function UndocumentedTable({ services, generations, onGenerate, o
                     ) : (
                       <span className="text-2xs text-success">Created</span>
                     )
+                  ) : !service.serviceNodeId ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="inline-block">
+                          <button
+                            disabled
+                            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-2xs font-medium text-muted-foreground hover:border-accent/40 hover:text-accent hover:bg-accent/5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed pointer-events-none"
+                          >
+                            <BookOpen className="h-3 w-3" />
+                            Generate doc
+                          </button>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent side="top" className="max-w-xs text-xs">
+                        No service node found for this repo
+                      </TooltipContent>
+                    </Tooltip>
                   ) : (
                     <button
                       onClick={() => onGenerate(service)}
-                      disabled={!service.serviceNodeId}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-2xs font-medium text-muted-foreground hover:border-accent/40 hover:text-accent hover:bg-accent/5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                      title={!service.serviceNodeId ? "No service node found for this repo" : undefined}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-2xs font-medium text-muted-foreground hover:border-accent/40 hover:text-accent hover:bg-accent/5 transition-colors"
                     >
                       <BookOpen className="h-3 w-3" />
                       Generate doc

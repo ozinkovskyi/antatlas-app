@@ -9,6 +9,7 @@ import { useApi } from "@/hooks/useApi";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { CircularProgress } from "@/components/ui/circular-progress";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { FreshnessTuningPanel } from "@/components/settings/FreshnessTuningPanel";
@@ -393,25 +394,37 @@ export default function SettingsPage() {
                       </>
                     ) : (
                       <>
-                        <button
-                          onClick={() => handleSyncRepo(repo.id)}
-                          disabled={isSyncing}
-                          title={isSyncing ? "Sync in progress" : "Re-sync this repo"}
-                          className="rounded-md border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
-                        >
-                          {repoSync ? (
-                            <CircularProgress progress={repoSync.progress} size={14} strokeWidth={2} className="text-accent" />
-                          ) : (
-                            <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? "animate-spin" : ""}`} />
-                          )}
-                        </button>
-                        <button
-                          onClick={() => setConfirmDeleteId(repo.id)}
-                          title="Remove repository"
-                          className="rounded-md border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              onClick={() => handleSyncRepo(repo.id)}
+                              disabled={isSyncing}
+                              className="rounded-md border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
+                            >
+                              {repoSync ? (
+                                <CircularProgress progress={repoSync.progress} size={14} strokeWidth={2} className="text-accent" />
+                              ) : (
+                                <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? "animate-spin" : ""}`} />
+                              )}
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="max-w-xs text-xs">
+                            {isSyncing ? "Sync in progress" : "Re-sync this repo"}
+                          </TooltipContent>
+                        </Tooltip>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              onClick={() => setConfirmDeleteId(repo.id)}
+                              className="rounded-md border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent side="top" className="max-w-xs text-xs">
+                            Remove repository
+                          </TooltipContent>
+                        </Tooltip>
                       </>
                     )}
                   </div>
@@ -650,14 +663,20 @@ function ConfluenceWebhookSetup() {
         <code className="flex-1 truncate rounded border border-border bg-background px-2 py-1.5 text-2xs font-mono text-foreground">
           {webhookUrl}
         </code>
-        <button
-          type="button"
-          onClick={handleCopy}
-          title="Copy URL"
-          className="flex h-7 w-7 items-center justify-center rounded border border-border text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-        >
-          <Copy className="h-3 w-3" />
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="flex h-7 w-7 items-center justify-center rounded border border-border text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            >
+              <Copy className="h-3 w-3" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-xs text-xs">
+            Copy URL
+          </TooltipContent>
+        </Tooltip>
       </div>
       <ul className="text-2xs text-text-secondary leading-relaxed list-disc pl-4 space-y-0.5">
         <li>

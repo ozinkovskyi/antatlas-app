@@ -1,10 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import type {
   FreshnessConfigResponse,
   FreshnessConfigShape,
   RetentionLastRun,
 } from "@/hooks/useFreshnessConfig";
+
+const render = (ui: ReactElement) =>
+  rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
 
 // ── Hook mocks ────────────────────────────────────────────────────────────
 

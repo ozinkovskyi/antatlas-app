@@ -28,6 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 // Glossary — the three concept layers and the words we use for each. Keep
 // these aligned; do not introduce a fourth synonym without updating this block.
@@ -328,13 +329,19 @@ function RowActions({
 }) {
   if (item.status === "confirmed") {
     return (
-      <span
-        data-testid={`row-actions-empty-${item.matchId}`}
-        title="Already confirmed by a reviewer."
-        className="text-muted-foreground/40 text-2xs"
-      >
-        —
-      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            data-testid={`row-actions-empty-${item.matchId}`}
+            className="text-muted-foreground/40 text-2xs"
+          >
+            —
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="max-w-xs text-xs">
+          Already confirmed by a reviewer.
+        </TooltipContent>
+      </Tooltip>
     );
   }
 
@@ -345,20 +352,26 @@ function RowActions({
   if (item.status === "rejected" || item.status === "deferred") {
     return (
       <div className={containerCls}>
-        <button
-          data-testid={`restore-${item.matchId}`}
-          onClick={(e) => { e.stopPropagation(); onRestore(item); }}
-          disabled={pending}
-          title="Restore match to review queue (u)"
-          className="inline-flex items-center gap-1 rounded-md bg-accent/10 px-2.5 py-1 text-2xs font-semibold text-accent hover:bg-accent/20 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-        >
-          {pending ? (
-            <Loader2 data-testid={`restore-pending-${item.matchId}`} className="h-3 w-3 animate-spin" />
-          ) : (
-            <Undo2 className="h-3 w-3" />
-          )}
-          Restore
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              data-testid={`restore-${item.matchId}`}
+              onClick={(e) => { e.stopPropagation(); onRestore(item); }}
+              disabled={pending}
+              className="inline-flex items-center gap-1 rounded-md bg-accent/10 px-2.5 py-1 text-2xs font-semibold text-accent hover:bg-accent/20 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            >
+              {pending ? (
+                <Loader2 data-testid={`restore-pending-${item.matchId}`} className="h-3 w-3 animate-spin" />
+              ) : (
+                <Undo2 className="h-3 w-3" />
+              )}
+              Restore
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-xs text-xs">
+            Restore match to review queue (u)
+          </TooltipContent>
+        </Tooltip>
       </div>
     );
   }
@@ -373,64 +386,82 @@ function RowActions({
   return (
     <div className={containerCls}>
       {forceAssign ? (
-        <button
-          data-testid={`assign-${item.matchId}`}
-          onClick={(e) => { e.stopPropagation(); onAssign(item); }}
-          disabled={pending}
-          title={
-            item.status === "unmapped"
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              data-testid={`assign-${item.matchId}`}
+              onClick={(e) => { e.stopPropagation(); onAssign(item); }}
+              disabled={pending}
+              className="inline-flex items-center gap-1 rounded-md bg-accent/10 px-2.5 py-1 text-2xs font-semibold text-accent hover:bg-accent/20 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            >
+              {pending ? (
+                <Loader2 data-testid={`assign-pending-${item.matchId}`} className="h-3 w-3 animate-spin" />
+              ) : (
+                <Sparkles className="h-3 w-3" />
+              )}
+              Assign
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-xs text-xs">
+            {item.status === "unmapped"
               ? "Assign a target (opens drawer)"
-              : "Weak confidence — assign a target instead of approving"
-          }
-          className="inline-flex items-center gap-1 rounded-md bg-accent/10 px-2.5 py-1 text-2xs font-semibold text-accent hover:bg-accent/20 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-        >
-          {pending ? (
-            <Loader2 data-testid={`assign-pending-${item.matchId}`} className="h-3 w-3 animate-spin" />
-          ) : (
-            <Sparkles className="h-3 w-3" />
-          )}
-          Assign
-        </button>
+              : "Weak confidence — assign a target instead of approving"}
+          </TooltipContent>
+        </Tooltip>
       ) : (
-        <button
-          data-testid={`approve-${item.matchId}`}
-          onClick={(e) => { e.stopPropagation(); onApprove(item); }}
-          disabled={pending}
-          title="Approve match (a)"
-          className="inline-flex items-center gap-1 rounded-md bg-success/10 px-2.5 py-1 text-2xs font-semibold text-success hover:bg-success/20 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/40"
-        >
-          {pending ? (
-            <Loader2 data-testid={`approve-pending-${item.matchId}`} className="h-3 w-3 animate-spin" />
-          ) : (
-            <Check className="h-3 w-3" />
-          )}
-          {/* One verb across needs_review + auto_linked. The status badge
-              already conveys engine posture (auto-linked vs proposed); the
-              action verb is the same: PUT /approve, status → confirmed,
-              toast says "Approved". */}
-          Approve
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              data-testid={`approve-${item.matchId}`}
+              onClick={(e) => { e.stopPropagation(); onApprove(item); }}
+              disabled={pending}
+              className="inline-flex items-center gap-1 rounded-md bg-success/10 px-2.5 py-1 text-2xs font-semibold text-success hover:bg-success/20 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/40"
+            >
+              {pending ? (
+                <Loader2 data-testid={`approve-pending-${item.matchId}`} className="h-3 w-3 animate-spin" />
+              ) : (
+                <Check className="h-3 w-3" />
+              )}
+              Approve
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-xs text-xs">
+            Approve match (a)
+          </TooltipContent>
+        </Tooltip>
       )}
-      <button
-        data-testid={`reject-${item.matchId}`}
-        onClick={(e) => { e.stopPropagation(); onReject(item); }}
-        disabled={pending}
-        title="Reject match (r)"
-        aria-label="Reject match (r)"
-        className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
-      <button
-        data-testid={`defer-${item.matchId}`}
-        onClick={(e) => { e.stopPropagation(); onDefer(item); }}
-        disabled={pending}
-        title="Defer match (d)"
-        aria-label="Defer match (d)"
-        className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
-      >
-        <Clock className="h-3.5 w-3.5" />
-      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            data-testid={`reject-${item.matchId}`}
+            onClick={(e) => { e.stopPropagation(); onReject(item); }}
+            disabled={pending}
+            aria-label="Reject match (r)"
+            className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="max-w-xs text-xs">
+          Reject match (r)
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            data-testid={`defer-${item.matchId}`}
+            onClick={(e) => { e.stopPropagation(); onDefer(item); }}
+            disabled={pending}
+            aria-label="Defer match (d)"
+            className="inline-flex items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
+          >
+            <Clock className="h-3.5 w-3.5" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="max-w-xs text-xs">
+          Defer match (d)
+        </TooltipContent>
+      </Tooltip>
     </div>
   );
 }
@@ -1041,13 +1072,19 @@ export default function ReviewQueuePage() {
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-2 min-w-0">
                         {llmOnly && (
-                          <span
-                            data-testid={`llm-only-badge-${item.matchId}`}
-                            title="This match relies only on an LLM semantic guess — verify carefully."
-                            className="inline-flex items-center rounded bg-warning/10 px-1 py-0.5 text-warning-foreground"
-                          >
-                            <Sparkles className="h-2.5 w-2.5" />
-                          </span>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span
+                                data-testid={`llm-only-badge-${item.matchId}`}
+                                className="inline-flex items-center rounded bg-warning/10 px-1 py-0.5 text-warning-foreground"
+                              >
+                                <Sparkles className="h-2.5 w-2.5" />
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" className="max-w-xs text-xs">
+                              This match relies only on an LLM semantic guess — verify carefully.
+                            </TooltipContent>
+                          </Tooltip>
                         )}
                         {item.docSource.url ? (
                           <a

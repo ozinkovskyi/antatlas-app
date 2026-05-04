@@ -2,6 +2,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { Activity, ChevronsRight, Map, GitBranch, Settings, Github, Inbox, Info } from "lucide-react";
 import { AntAtlasWordmark } from "@/components/brand/AntAtlasLogoMark";
 import { useSettings } from "@/hooks/useSettings";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const navItems = [
   { to: "/dashboard", label: "Freshness", icon: Activity },
@@ -87,15 +88,21 @@ export default function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
       <div className="border-t border-sidebar-border px-3 py-2 flex items-center justify-between">
         {!collapsed && <span className="text-2xs text-sidebar-muted">v0.1.0</span>}
         {githubUrl && (
-          <a
-            href={githubUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Open GitHub"
-            className={`text-sidebar-muted hover:text-sidebar-foreground transition-colors ${collapsed ? "mx-auto" : ""}`}
-          >
-            <Github className="h-3.5 w-3.5" strokeWidth={1.75} />
-          </a>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <a
+                href={githubUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`text-sidebar-muted hover:text-sidebar-foreground transition-colors ${collapsed ? "mx-auto" : ""}`}
+              >
+                <Github className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </a>
+            </TooltipTrigger>
+            <TooltipContent side="top" className="max-w-xs text-xs">
+              Open GitHub
+            </TooltipContent>
+          </Tooltip>
         )}
       </div>
     </aside>

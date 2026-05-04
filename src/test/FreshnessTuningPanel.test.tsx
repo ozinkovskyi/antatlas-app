@@ -1,9 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import type {
   FreshnessConfigResponse,
   FreshnessConfigShape,
 } from "@/hooks/useFreshnessConfig";
+
+const render = (ui: ReactElement) =>
+  rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
 
 // ── Hook mocks ────────────────────────────────────────────────────────────
 //
@@ -196,7 +201,7 @@ describe("FreshnessTuningPanel — loaded state", () => {
     expect(screen.getByText("Active")).toBeInTheDocument();
 
     mockHookState.data = buildResponse({ noLLMMode: false });
-    rerender(<FreshnessTuningPanel />);
+    rerender(<TooltipProvider><FreshnessTuningPanel /></TooltipProvider>);
     expect(screen.queryByText("Active")).not.toBeInTheDocument();
   });
 });

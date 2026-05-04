@@ -76,12 +76,15 @@ vi.mock("@/components/settings/RetentionPanel", () => ({
 }));
 
 import SettingsPage from "../pages/SettingsPage";
+import { TooltipProvider } from "../components/ui/tooltip";
 
 function renderSettings() {
   return render(
-    <MemoryRouter>
-      <SettingsPage />
-    </MemoryRouter>,
+    <TooltipProvider>
+      <MemoryRouter>
+        <SettingsPage />
+      </MemoryRouter>
+    </TooltipProvider>,
   );
 }
 
@@ -194,9 +197,11 @@ describe("SettingsPage — sync_job completion invalidates freshness + queue sur
     // Simulate the polling cycle observing the job flip to "done".
     mockSyncJobs.value = [{ id: "sj-1", scope: "org", status: "done", error: null }];
     rerender(
-      <MemoryRouter>
-        <SettingsPage />
-      </MemoryRouter>,
+      <TooltipProvider>
+        <MemoryRouter>
+          <SettingsPage />
+        </MemoryRouter>
+      </TooltipProvider>,
     );
 
     await waitFor(() => {
@@ -224,9 +229,11 @@ describe("SettingsPage — sync_job completion invalidates freshness + queue sur
 
     mockSyncJobs.value = [{ id: "sj-2", scope: "org", status: "done", error: null }];
     rerender(
-      <MemoryRouter>
-        <SettingsPage />
-      </MemoryRouter>,
+      <TooltipProvider>
+        <MemoryRouter>
+          <SettingsPage />
+        </MemoryRouter>
+      </TooltipProvider>,
     );
 
     // Find the invocation with delay=30_000 — that's the post-chain refresh.
@@ -259,9 +266,11 @@ describe("SettingsPage — sync_job completion invalidates freshness + queue sur
       { id: "sj-fail", scope: "org", status: "failed", error: "Postgres timeout" },
     ];
     rerender(
-      <MemoryRouter>
-        <SettingsPage />
-      </MemoryRouter>,
+      <TooltipProvider>
+        <MemoryRouter>
+          <SettingsPage />
+        </MemoryRouter>
+      </TooltipProvider>,
     );
 
     await waitFor(() => {

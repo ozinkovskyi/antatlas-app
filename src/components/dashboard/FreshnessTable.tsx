@@ -13,6 +13,7 @@ import { ArrowUpDown, ArrowUp, ArrowDown, Search, Pencil, ListFilter, X, Check, 
 import type { FreshnessItem } from "@/data/types";
 import { teamsForFreshnessItem } from "@/data/teamOwners";
 import { summarizeImpact, commitTypeColor, computePriority, PRIORITY_CONFIG } from "@/lib/freshness";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const columnHelper = createColumnHelper<FreshnessItem>();
 
@@ -86,19 +87,25 @@ function RowActions({
       }`}
       onClick={(e) => e.stopPropagation()}
     >
-      <a
-        href={item.confluenceUrl.replace("/pages/", "/pages/edit-v2/")}
-        target="_blank"
-        rel="noopener noreferrer"
-        title={item.isAiGenerated ? "Open generated draft in Confluence" : "Edit doc"}
-        className={`inline-flex h-6 w-6 items-center justify-center rounded transition-colors ${
-          item.isAiGenerated
-            ? "text-accent hover:bg-accent/10"
-            : "text-muted-foreground hover:bg-accent/10 hover:text-accent"
-        }`}
-      >
-        <Pencil className="h-3 w-3" />
-      </a>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <a
+            href={item.confluenceUrl.replace("/pages/", "/pages/edit-v2/")}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex h-6 w-6 items-center justify-center rounded transition-colors ${
+              item.isAiGenerated
+                ? "text-accent hover:bg-accent/10"
+                : "text-muted-foreground hover:bg-accent/10 hover:text-accent"
+            }`}
+          >
+            <Pencil className="h-3 w-3" />
+          </a>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="max-w-xs text-xs">
+          {item.isAiGenerated ? "Open generated draft in Confluence" : "Edit doc"}
+        </TooltipContent>
+      </Tooltip>
     </div>
   );
 }

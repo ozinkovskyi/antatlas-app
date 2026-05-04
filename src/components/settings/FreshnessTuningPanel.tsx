@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Loader2, RotateCcw, AlertTriangle } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   useFreshnessConfig,
   useUpdateFreshnessConfig,
@@ -179,15 +180,23 @@ export function FreshnessTuningPanel() {
                   <span className="text-xs font-mono tabular-nums text-foreground">
                     {value.toFixed(2)}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => resetCategoryWeight(cat)}
-                    disabled={!overridden}
-                    title={overridden ? `Reset to default (${def.toFixed(2)})` : `Default ${def.toFixed(2)}`}
-                    className="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                  </button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="inline-block">
+                        <button
+                          type="button"
+                          onClick={() => resetCategoryWeight(cat)}
+                          disabled={!overridden}
+                          className="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                        </button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="top" className="max-w-xs text-xs">
+                      {overridden ? `Reset to default (${def.toFixed(2)})` : `Default ${def.toFixed(2)}`}
+                    </TooltipContent>
+                  </Tooltip>
                 </div>
               );
             })}
@@ -311,15 +320,23 @@ function ScalarRow({
           onValueChange={(v) => onChange(v[0]!)}
         />
         <span className="text-xs font-mono tabular-nums text-foreground">{format(value)}</span>
-        <button
-          type="button"
-          onClick={onReset}
-          disabled={!overridden}
-          title={overridden ? `Reset to default (${format(defaultValue)})` : "Already default"}
-          className="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
-        >
-          <RotateCcw className="h-3 w-3" />
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="inline-block">
+              <button
+                type="button"
+                onClick={onReset}
+                disabled={!overridden}
+                className="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
+              >
+                <RotateCcw className="h-3 w-3" />
+              </button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-xs text-xs">
+            {overridden ? `Reset to default (${format(defaultValue)})` : "Already default"}
+          </TooltipContent>
+        </Tooltip>
       </div>
     </div>
   );
