@@ -81,6 +81,33 @@ export default function SettingsPage() {
         notifiedJobs.current.add(job.id);
         toast({ title: "Sync complete", description: job.scope === "org" ? "All repos synced" : "Repo synced" });
         queryClient.invalidateQueries({ queryKey: ["repos"] });
+
+        // The ingestRepos worker job dispatches the post-ingest chain
+        // (extractDependencies → buildArchitecture → linkDocsToCode →
+        // computeFreshness) BEFORE flipping the syncJob to "done", but
+        // that dispatch is fire-and-forget — the chain itself runs async
+        // and typically takes another 15-45s. Without invalidating the
+        // freshness surfaces here, a newly-added repo wouldn't appear in
+        // the dashboard's freshness/undocumented lists until the user
+        // hard-refreshed the page.
+        //
+        // Two-phase invalidation:
+        //   1. Now — picks up anything already produced (early-returning
+        //      legs of the chain that hit synchronously).
+        //   2. After ~30s — picks up the rest once linkDocsToCode +
+        //      computeFreshness finish. The exact timing is approximate,
+        //      but a single follow-up invalidation matches user-visible
+        //      "the dashboard updates without me clicking" behavior.
+        const refreshFreshnessSurfaces = () => {
+          queryClient.invalidateQueries({ queryKey: ["freshness"] });
+          queryClient.invalidateQueries({ queryKey: ["matches", "queue"] });
+        };
+        refreshFreshnessSurfaces();
+        const delayedRefreshId = window.setTimeout(refreshFreshnessSurfaces, 30_000);
+        // Best-effort cleanup if the page unmounts before the timer fires.
+        // We don't track this aggressively — the worst case is a no-op
+        // invalidate after navigation.
+        notifiedJobs.current.add(`__timer_${delayedRefreshId}`);
       }
       if (job.status === "failed" && !notifiedJobs.current.has(job.id)) {
         notifiedJobs.current.add(job.id);

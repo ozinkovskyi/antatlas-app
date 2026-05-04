@@ -54,10 +54,14 @@ vi.mock("@/hooks/useRepos", () => ({
   useDeleteRepo: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
+// The useSyncStatus mock state is dynamic so individual tests can drive
+// the sync_job lifecycle (active → done) and assert on the completion
+// useEffect's invalidations.
+const mockSyncJobs = vi.hoisted(() => ({ value: [] as Array<{ id: string; scope: string; status: string; error: string | null }> }));
 vi.mock("@/hooks/useSyncStatus", () => ({
   useSyncStatus: () => ({
-    data: [],
-    hasActiveOrgSync: false,
+    data: mockSyncJobs.value,
+    hasActiveOrgSync: mockSyncJobs.value.some((j) => j.scope === "org" && j.status === "active"),
     getRepoSync: () => null,
   }),
 }));
@@ -84,6 +88,7 @@ function renderSettings() {
 describe("SettingsPage handleSyncRepos — toast branches (aad738b)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSyncJobs.value = [];
     // The "Done on GitHub? Sync now" button only appears after the user
     // clicks "Manage access on GitHub" — which fires api.get on
     // /api/v1/github/manage-url. Resolve that with a no-op URL.
@@ -163,5 +168,99 @@ describe("SettingsPage handleSyncRepos — toast branches (aad738b)", () => {
     await waitFor(() => {
       expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["repos"] });
     });
+  });
+});
+
+// ─── Post-sync invalidation (the user's "match new repo against existing
+//     Confluence docs" expectation) ──────────────────────────────────
+
+describe("SettingsPage — sync_job completion invalidates freshness + queue surfaces", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSyncJobs.value = [];
+    mockApi.get.mockResolvedValue({ url: "https://github.com/apps/acme" });
+  });
+
+  it("transitions from active → done: invalidates freshness AND matches/queue (the post-ingest chain catch-up)", async () => {
+    // Render with one ACTIVE job — page mounts, syncJobsInitialized
+    // pre-seeds notifiedJobs (so previously-completed jobs from the
+    // initial fetch don't toast).
+    mockSyncJobs.value = [{ id: "sj-1", scope: "org", status: "active", error: null }];
+    const { rerender } = renderSettings();
+
+    // No completion toast yet — job is still active.
+    expect(mockToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Sync complete" }));
+
+    // Simulate the polling cycle observing the job flip to "done".
+    mockSyncJobs.value = [{ id: "sj-1", scope: "org", status: "done", error: null }];
+    rerender(
+      <MemoryRouter>
+        <SettingsPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Sync complete" }),
+      );
+    });
+    // Post-ingest chain runs async on the backend; the UI must refresh
+    // these surfaces so the new repo (matched or undocumented) lands
+    // without a manual page reload.
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["repos"] });
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["freshness"] });
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ["matches", "queue"] });
+  });
+
+  it("schedules a follow-up invalidation ~30s later for the rest of the chain", async () => {
+    // Spy on setTimeout BEFORE the rerender so we can assert it was
+    // scheduled with the right delay. Avoids the messiness of fake-timer
+    // interactions with React's effect scheduling.
+    const setTimeoutSpy = vi.spyOn(window, "setTimeout");
+
+    mockSyncJobs.value = [{ id: "sj-2", scope: "org", status: "active", error: null }];
+    const { rerender } = renderSettings();
+    setTimeoutSpy.mockClear();
+
+    mockSyncJobs.value = [{ id: "sj-2", scope: "org", status: "done", error: null }];
+    rerender(
+      <MemoryRouter>
+        <SettingsPage />
+      </MemoryRouter>,
+    );
+
+    // Find the invocation with delay=30_000 — that's the post-chain refresh.
+    const delayedCall = setTimeoutSpy.mock.calls.find((c) => c[1] === 30_000);
+    expect(delayedCall).toBeDefined();
+
+    // Manually invoke the scheduled callback to verify it issues another
+    // freshness invalidation (matches the production runtime path).
+    const beforeCount = mockInvalidateQueries.mock.calls.filter(
+      (c) => Array.isArray(c[0]?.queryKey) && c[0].queryKey[0] === "freshness",
+    ).length;
+    (delayedCall![0] as () => void)();
+    const afterCount = mockInvalidateQueries.mock.calls.filter(
+      (c) => Array.isArray(c[0]?.queryKey) && c[0].queryKey[0] === "freshness",
+    ).length;
+    expect(afterCount).toBeGreaterThan(beforeCount);
+
+    setTimeoutSpy.mockRestore();
+  });
+
+  it("does NOT toast or invalidate on initial mount when the job was already 'done' before the page loaded", async () => {
+    // Pre-seed: the job is already done at mount time. The page should
+    // record it in notifiedJobs without firing a toast (avoid spamming
+    // "Sync complete" every time the user opens Settings).
+    mockSyncJobs.value = [{ id: "sj-old", scope: "org", status: "done", error: null }];
+    renderSettings();
+
+    // Give effects a chance to run — but no toast or invalidations should fire.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(mockToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Sync complete" }));
+    // freshness/queue invalidations are guarded by the toast — they shouldn't fire either.
+    const freshnessInvals = mockInvalidateQueries.mock.calls.filter(
+      (c) => Array.isArray(c[0]?.queryKey) && c[0].queryKey[0] === "freshness",
+    );
+    expect(freshnessInvals).toHaveLength(0);
   });
 });
