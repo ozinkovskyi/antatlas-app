@@ -59,4 +59,14 @@ describe("SummaryBar — needs review badge", () => {
     renderBar({ undocumentedCount: 0 });
     expect(screen.queryByTestId("undocumented-link")).not.toBeInTheDocument();
   });
+
+  it("undocumented pill renders 'coverage gap' (singular) when count is exactly 1", () => {
+    // The singular/plural toggle is a typo-prone one-liner — pin both
+    // sides so a refactor that breaks one doesn't ship silently.
+    renderBar({ undocumentedCount: 1 });
+    const link = screen.getByTestId("undocumented-link");
+    // Singular literal — the regex is anchored to "gap" not followed by 's'
+    // so "coverage gaps" can't slip through and pass.
+    expect(link.textContent).toMatch(/1\s*coverage gap(?!s)/i);
+  });
 });
