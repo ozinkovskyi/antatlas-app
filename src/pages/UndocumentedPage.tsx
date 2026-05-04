@@ -66,8 +66,10 @@ export default function UndocumentedPage() {
     prevGenerationsRef.current = current;
   }, [generations, qc]);
 
-  // Hide services whose generation has finished so the row count drops
-  // immediately on success — they live on the Freshness page now.
+  // Hide repo gaps whose generation has finished so the row count drops
+  // immediately on success — those live on the Freshness page now.
+  // Non-repo kinds (space, future spec/service_node) don't have a
+  // generation lifecycle so they pass through unchanged.
   const visibleServices = useMemo(() => {
     const services = undocumentedServices ?? [];
     if (services.length === 0) return services;
@@ -81,6 +83,7 @@ export default function UndocumentedPage() {
     );
     const completedTitles = completed.map((g) => g.title);
     return services.filter((s) => {
+      if (s.kind !== "repo") return true;
       if (s.serviceNodeId && completedServiceNodeIds.has(s.serviceNodeId))
         return false;
       if (

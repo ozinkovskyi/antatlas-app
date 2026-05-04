@@ -39,6 +39,11 @@ export interface UndocumentedService {
   fullName: string;
   language: string | null;
   serviceNodeId: string | null;
+  // Space-specific. Populated only when kind='space'; the frontend
+  // composes the "Open in Confluence" URL from siteUrl + spaceKey,
+  // matching the pattern the freshness/pages endpoint already uses.
+  spaceKey?: string | null;
+  siteUrl?: string | null;
 }
 
 interface ApiFreshnessPage {

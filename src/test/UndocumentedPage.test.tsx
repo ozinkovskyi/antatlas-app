@@ -98,11 +98,9 @@ describe("UndocumentedPage (Option D — top-level Undocumented surface)", () =>
     ).toBeInTheDocument();
   });
 
-  it("shows the empty state when no undocumented services exist", () => {
+  it("shows the empty state when no coverage gaps exist", () => {
     renderPage();
-    expect(
-      screen.getByText(/All services are documented/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/No coverage gaps/i)).toBeInTheDocument();
   });
 
   it("renders one row per undocumented service from useUndocumentedServices", () => {
@@ -177,5 +175,62 @@ describe("UndocumentedPage (Option D — top-level Undocumented surface)", () =>
     renderPage();
     const btn = screen.getByRole("button", { name: /Generate doc/i });
     expect(btn).toBeDisabled();
+  });
+
+  // ─── Phase 3 — `space` kind ───────────────────────────────────────
+
+  const baseSpace = {
+    kind: "space" as const,
+    id: "spc-1",
+    name: "API Reference",
+    fullName: "API · API Reference",
+    language: null,
+    serviceNodeId: null,
+    spaceKey: "API",
+    siteUrl: "https://acme.atlassian.net",
+  };
+
+  it("renders space rows alongside repo rows with their own kind badge + 'Open in Confluence' link", () => {
+    mockUseUndocumentedServices.mockReturnValue({
+      data: [baseService, baseSpace],
+    });
+    renderPage();
+    expect(screen.getByText("payments-service")).toBeInTheDocument();
+    expect(screen.getByText("API Reference")).toBeInTheDocument();
+    // Kind badges differentiate the rows.
+    expect(screen.getByText("Repo")).toBeInTheDocument();
+    expect(screen.getByText("Space")).toBeInTheDocument();
+    // Space row's CTA is a link to Confluence, NOT a Generate button.
+    const openLink = screen.getByRole("link", { name: /Open in Confluence/i });
+    expect(openLink.getAttribute("href")).toBe(
+      "https://acme.atlassian.net/wiki/spaces/API",
+    );
+    expect(openLink.getAttribute("target")).toBe("_blank");
+  });
+
+  it("'Open in Confluence' is disabled with a tooltip when siteUrl is missing", () => {
+    mockUseUndocumentedServices.mockReturnValue({
+      data: [{ ...baseSpace, siteUrl: null }],
+    });
+    renderPage();
+    expect(
+      screen.queryByRole("link", { name: /Open in Confluence/i }),
+    ).not.toBeInTheDocument();
+    const btn = screen.getByRole("button", { name: /Open in Confluence/i });
+    expect(btn).toBeDisabled();
+  });
+
+  it("space rows are NOT filtered out by completed generations (the filter is repo-only)", () => {
+    // A completed generation matching the space's name shouldn't hide
+    // the space row — the generation lifecycle is repo-only.
+    mockUseUndocumentedServices.mockReturnValue({ data: [baseSpace] });
+    mockUseDocGenerations.mockReturnValue({
+      data: [
+        { id: "g1", serviceNodeId: null, title: "API Reference", status: "created", spaceId: "any" },
+      ],
+    });
+    renderPage();
+    // The space row is still visible despite the title-match.
+    expect(screen.getByText("API Reference")).toBeInTheDocument();
   });
 });
