@@ -1,0 +1,61 @@
+[
+  {
+    "kind": "repo",
+    "id": "repo-mock-001",
+    "name": "marketing-site",
+    "fullName": "acme/marketing-site",
+    "language": "TypeScript",
+    "serviceNodeId": null
+  },
+  {
+    "kind": "repo",
+    "id": "repo-mock-002",
+    "name": "billing-service",
+    "fullName": "acme/billing-service",
+    "language": "Go",
+    "serviceNodeId": null
+  },
+  {
+    "kind": "repo",
+    "id": "repo-mock-003",
+    "name": "notification-worker",
+    "fullName": "acme/notification-worker",
+    "language": "Python",
+    "serviceNodeId": null
+  },
+  {
+    "kind": "space",
+    "id": "space-mock-001",
+    "name": "Platform Runbooks",
+    "fullName": "PLAT",
+    "language": null,
+    "serviceNodeId": null,
+    "spaceKey": "PLAT",
+    "siteUrl": "https://acme.atlassian.net",
+    "flavor": "triage_backlog",
+    "pendingMatchCount": 4
+  },
+  {
+    "kind": "space",
+    "id": "space-mock-002",
+    "name": "Data Pipeline Wiki",
+    "fullName": "DATA",
+    "language": null,
+    "serviceNodeId": null,
+    "spaceKey": "DATA",
+    "siteUrl": "https://acme.atlassian.net",
+    "flavor": "triage_backlog",
+    "pendingMatchCount": 2
+  },
+  {
+    "kind": "space",
+    "id": "space-mock-003",
+    "name": "Mobile Engineering",
+    "fullName": "MOBILE",
+    "language": null,
+    "serviceNodeId": null,
+    "spaceKey": "MOBILE",
+    "siteUrl": "https://acme.atlassian.net",
+    "flavor": "structural"
+  }
+]

@@ -65,7 +65,7 @@ export default function SummaryBar({ counts, activeFilter, onFilter, totalPages,
         </div>
 
         {/* Mock badge */}
-        {isMockFreshness && (
+        {isMockFreshness() && (
           <span className="rounded border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wider text-warning">
             Mock
           </span>

@@ -9,8 +9,8 @@
       "status": "open",
       "changeSummary": "Pipeline now tracks syncJobId end-to-end and batches file upserts at 100. Doc still describes the old 50-batch flow without sync IDs.",
       "relatedCommits": [
-        { "sha": "a1b2c3d", "message": "feat: add syncJobId tracking to ingest pipeline", "author": "Alex Kim", "date": "2026-01-01", "repoName": "antatlas-api" },
-        { "sha": "c7d8e9f", "message": "refactor: batch file upserts from 50 to 100", "author": "Alex Kim", "date": "2025-12-20", "repoName": "antatlas-api" }
+        { "sha": "a1b2c3d", "message": "feat: add syncJobId tracking to ingest pipeline", "author": "Alex Kim", "date": "2026-01-01", "repoName": "payments-core" },
+        { "sha": "c7d8e9f", "message": "refactor: batch file upserts from 50 to 100", "author": "Alex Kim", "date": "2025-12-20", "repoName": "payments-core" }
       ],
       "dismissedReason": null,
       "createdAt": "2026-01-02T08:00:00Z",
@@ -27,7 +27,7 @@
       "status": "open",
       "changeSummary": "Freshness now emits an LLM-generated change summary on stale pages. Doc still says the worker only writes a numeric score.",
       "relatedCommits": [
-        { "sha": "f0a1b2c", "message": "feat: generate LLM change summary for stale pages", "author": "Sam Rivera", "date": "2026-01-10", "repoName": "antatlas-api" }
+        { "sha": "f0a1b2c", "message": "feat: generate LLM change summary for stale pages", "author": "Sam Rivera", "date": "2026-01-10", "repoName": "payments-core" }
       ],
       "dismissedReason": null,
       "createdAt": "2026-01-11T09:00:00Z",
@@ -44,8 +44,8 @@
       "status": "open",
       "changeSummary": "Webhook now computes blast radius across service edges; the doc still describes per-file impact only.",
       "relatedCommits": [
-        { "sha": "6a7b8c9", "message": "feat: compute blast radius across service edges on PR merge", "author": "Alex Kim", "date": "2026-01-18", "repoName": "antatlas-api", "unreachable": true },
-        { "sha": "d0e1f2a", "message": "fix: handle missing repo in webhook payload gracefully", "author": "Sam Rivera", "date": "2026-01-15", "repoName": "antatlas-api" }
+        { "sha": "6a7b8c9", "message": "feat: compute blast radius across service edges on PR merge", "author": "Alex Kim", "date": "2026-01-18", "repoName": "payments-core", "unreachable": true },
+        { "sha": "d0e1f2a", "message": "fix: handle missing repo in webhook payload gracefully", "author": "Sam Rivera", "date": "2026-01-15", "repoName": "payments-core" }
       ],
       "dismissedReason": null,
       "createdAt": "2026-01-19T10:00:00Z",
@@ -62,7 +62,7 @@
       "status": "open",
       "changeSummary": "Settings page now has search and a collapsible repo list. Doc screenshots show the old flat layout.",
       "relatedCommits": [
-        { "sha": "3b4c5d6", "message": "feat: add search and collapsible repo list to settings", "author": "Jordan Lee", "date": "2026-01-25", "repoName": "antatlas-app" }
+        { "sha": "3b4c5d6", "message": "feat: add search and collapsible repo list to settings", "author": "Jordan Lee", "date": "2026-01-25", "repoName": "web-dashboard" }
       ],
       "dismissedReason": null,
       "createdAt": "2026-01-26T08:00:00Z",
@@ -79,7 +79,7 @@
       "status": "open",
       "changeSummary": "Slack integration now sends an alert on freshness downgrade. Doc only mentions the daily digest.",
       "relatedCommits": [
-        { "sha": "3f4a5b6", "message": "feat: send Slack alert on freshness score downgrade", "author": "Jordan Lee", "date": "2026-01-12", "repoName": "antatlas-api" }
+        { "sha": "3f4a5b6", "message": "feat: send Slack alert on freshness score downgrade", "author": "Jordan Lee", "date": "2026-01-12", "repoName": "payments-core" }
       ],
       "dismissedReason": null,
       "createdAt": "2026-01-13T07:00:00Z",

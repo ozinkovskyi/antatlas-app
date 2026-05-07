@@ -5,17 +5,17 @@
     "status": "auto_linked",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-api",
-      "name": "acme/antatlas-api",
-      "url": "https://github.com/acme/antatlas-api"
+      "id": "repo-payments-core",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
     },
     "signals": [
       {
         "type": "repo_url",
         "source": "doc-body",
-        "value": "github.com/acme/antatlas-api",
+        "value": "github.com/acme/payments-core",
         "weight": 1.0,
-        "evidenceText": "See [github.com/acme/antatlas-api](https://github.com/acme/antatlas-api) for the worker source.",
+        "evidenceText": "See [github.com/acme/payments-core](https://github.com/acme/payments-core) for the worker source.",
         "evidenceLocation": "doc body, paragraph 2"
       },
       {
@@ -35,9 +35,9 @@
     "status": "confirmed",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-api",
-      "name": "acme/antatlas-api",
-      "url": "https://github.com/acme/antatlas-api"
+      "id": "repo-payments-core",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
     },
     "signals": [
       {
@@ -65,17 +65,17 @@
     "status": "auto_linked",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-api",
-      "name": "acme/antatlas-api",
-      "url": "https://github.com/acme/antatlas-api"
+      "id": "repo-payments-core",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
     },
     "signals": [
       {
         "type": "repo_url",
         "source": "doc-body",
-        "value": "github.com/acme/antatlas-api",
+        "value": "github.com/acme/payments-core",
         "weight": 1.0,
-        "evidenceText": "OAuth client lives in [antatlas-api](https://github.com/acme/antatlas-api).",
+        "evidenceText": "OAuth client lives in [payments-core](https://github.com/acme/payments-core).",
         "evidenceLocation": "doc body, paragraph 1"
       },
       {
@@ -95,9 +95,9 @@
     "status": "needs_review",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-api",
-      "name": "acme/antatlas-api",
-      "url": "https://github.com/acme/antatlas-api"
+      "id": "repo-payments-core",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
     },
     "signals": [
       {
@@ -111,9 +111,9 @@
       {
         "type": "llm_semantic_support",
         "source": "llm",
-        "value": "antatlas-api",
+        "value": "payments-core",
         "weight": 0.4,
-        "evidenceText": "LLM inferred the service graph is built by antatlas-api worker.",
+        "evidenceText": "LLM inferred the service graph is built by payments-core worker.",
         "evidenceLocation": "claude reasoning"
       }
     ],
@@ -125,17 +125,17 @@
     "status": "auto_linked",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-api",
-      "name": "acme/antatlas-api",
-      "url": "https://github.com/acme/antatlas-api"
+      "id": "repo-payments-core",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
     },
     "signals": [
       {
         "type": "repo_url",
         "source": "doc-body",
-        "value": "github.com/acme/antatlas-api",
+        "value": "github.com/acme/payments-core",
         "weight": 1.0,
-        "evidenceText": "Webhook handler is in [antatlas-api](https://github.com/acme/antatlas-api).",
+        "evidenceText": "Webhook handler is in [payments-core](https://github.com/acme/payments-core).",
         "evidenceLocation": "doc body, paragraph 1"
       },
       {
@@ -155,17 +155,17 @@
     "status": "auto_linked",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-app",
-      "name": "acme/antatlas-app",
-      "url": "https://github.com/acme/antatlas-app"
+      "id": "repo-web-dashboard",
+      "name": "acme/web-dashboard",
+      "url": "https://github.com/acme/web-dashboard"
     },
     "signals": [
       {
         "type": "repo_url",
         "source": "doc-body",
-        "value": "github.com/acme/antatlas-app",
+        "value": "github.com/acme/web-dashboard",
         "weight": 1.0,
-        "evidenceText": "Frontend dashboard at [antatlas-app](https://github.com/acme/antatlas-app).",
+        "evidenceText": "Frontend dashboard at [web-dashboard](https://github.com/acme/web-dashboard).",
         "evidenceLocation": "doc body, paragraph 1"
       },
       {
@@ -185,9 +185,9 @@
     "status": "confirmed",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-app",
-      "name": "acme/antatlas-app",
-      "url": "https://github.com/acme/antatlas-app"
+      "id": "repo-web-dashboard",
+      "name": "acme/web-dashboard",
+      "url": "https://github.com/acme/web-dashboard"
     },
     "signals": [
       {
@@ -215,9 +215,9 @@
     "status": "auto_linked",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-api",
-      "name": "acme/antatlas-api",
-      "url": "https://github.com/acme/antatlas-api"
+      "id": "repo-payments-core",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
     },
     "signals": [
       {
@@ -245,9 +245,9 @@
     "status": "needs_review",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-api",
-      "name": "acme/antatlas-api",
-      "url": "https://github.com/acme/antatlas-api"
+      "id": "repo-payments-core",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
     },
     "signals": [
       {
@@ -261,7 +261,7 @@
       {
         "type": "llm_semantic_support",
         "source": "llm",
-        "value": "antatlas-api",
+        "value": "payments-core",
         "weight": 0.4,
         "evidenceText": "LLM inferred the parser lives in worker package.",
         "evidenceLocation": "claude reasoning"
@@ -275,17 +275,17 @@
     "status": "auto_linked",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-navigator",
-      "name": "acme/antatlas-navigator",
-      "url": "https://github.com/acme/antatlas-navigator"
+      "id": "repo-marketing-site",
+      "name": "acme/marketing-site",
+      "url": "https://github.com/acme/marketing-site"
     },
     "signals": [
       {
         "type": "repo_url",
         "source": "doc-body",
-        "value": "github.com/acme/antatlas-navigator",
+        "value": "github.com/acme/marketing-site",
         "weight": 1.0,
-        "evidenceText": "Navigator landing at [antatlas-navigator](https://github.com/acme/antatlas-navigator).",
+        "evidenceText": "Navigator landing at [marketing-site](https://github.com/acme/marketing-site).",
         "evidenceLocation": "doc body, paragraph 1"
       }
     ],
@@ -297,17 +297,17 @@
     "status": "auto_linked",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-app",
-      "name": "acme/antatlas-app",
-      "url": "https://github.com/acme/antatlas-app"
+      "id": "repo-web-dashboard",
+      "name": "acme/web-dashboard",
+      "url": "https://github.com/acme/web-dashboard"
     },
     "signals": [
       {
         "type": "repo_url",
         "source": "doc-body",
-        "value": "github.com/acme/antatlas-app",
+        "value": "github.com/acme/web-dashboard",
         "weight": 1.0,
-        "evidenceText": "Auth wired in [antatlas-app](https://github.com/acme/antatlas-app).",
+        "evidenceText": "Auth wired in [web-dashboard](https://github.com/acme/web-dashboard).",
         "evidenceLocation": "doc body, paragraph 1"
       }
     ],
@@ -319,9 +319,9 @@
     "status": "confirmed",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-api",
-      "name": "acme/antatlas-api",
-      "url": "https://github.com/acme/antatlas-api"
+      "id": "repo-payments-core",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
     },
     "signals": [
       {
@@ -349,9 +349,9 @@
     "status": "auto_linked",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-api",
-      "name": "acme/antatlas-api",
-      "url": "https://github.com/acme/antatlas-api"
+      "id": "repo-payments-core",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
     },
     "signals": [
       {
@@ -379,9 +379,9 @@
     "status": "deferred",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-api",
-      "name": "acme/antatlas-api",
-      "url": "https://github.com/acme/antatlas-api"
+      "id": "repo-payments-core",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
     },
     "signals": [
       {
@@ -401,17 +401,17 @@
     "status": "auto_linked",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-app",
-      "name": "acme/antatlas-app",
-      "url": "https://github.com/acme/antatlas-app"
+      "id": "repo-web-dashboard",
+      "name": "acme/web-dashboard",
+      "url": "https://github.com/acme/web-dashboard"
     },
     "signals": [
       {
         "type": "repo_url",
         "source": "doc-body",
-        "value": "github.com/acme/antatlas-app",
+        "value": "github.com/acme/web-dashboard",
         "weight": 1.0,
-        "evidenceText": "Frontend at [antatlas-app](https://github.com/acme/antatlas-app).",
+        "evidenceText": "Frontend at [web-dashboard](https://github.com/acme/web-dashboard).",
         "evidenceLocation": "doc body, paragraph 1"
       }
     ],
@@ -423,9 +423,9 @@
     "status": "auto_linked",
     "target": {
       "kind": "repo",
-      "id": "repo-antatlas-api",
-      "name": "acme/antatlas-api",
-      "url": "https://github.com/acme/antatlas-api"
+      "id": "repo-payments-core",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
     },
     "signals": [
       {

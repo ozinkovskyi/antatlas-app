@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
+import { isDemoMode } from "@/lib/demoMode";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -24,6 +25,9 @@ const queryClient = new QueryClient();
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   // Match the local RootRedirect pattern: signed-out users land on the
   // app's own /auth/login page rather than Clerk's hosted sign-in.
+  // Demo session bypass happens before the Clerk check so the demo flow works
+  // even with no Clerk publishable key configured.
+  if (isDemoMode()) return <>{children}</>;
   const { isLoaded, isSignedIn } = useAuth();
   if (!isLoaded) return null;
   if (!isSignedIn) return <Navigate to="/auth/login" replace />;
@@ -31,6 +35,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 }
 
 function RootRedirect() {
+  if (isDemoMode()) return <Navigate to="/dashboard" replace />;
   const { isLoaded, isSignedIn } = useAuth();
   if (!isLoaded) return null;
   return <Navigate to={isSignedIn ? "/dashboard" : "/auth/login"} replace />;

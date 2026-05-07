@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
+import { isMock } from "@/lib/demoMode";
 
 export interface DocService {
   serviceNodeId: string;
@@ -56,9 +57,11 @@ export function useDocCoverage() {
 export function useDocGenerations(options?: { refetchInterval?: number | false }) {
   const api = useApi();
   return useQuery({
-    queryKey: ["docs", "generations"],
-    queryFn: () =>
-      api.get<{ generations: DocGeneration[] }>("/api/v1/docs/generations").then((r) => r.generations),
+    queryKey: ["docs", "generations", isMock()],
+    queryFn: () => {
+      if (isMock()) return [] as DocGeneration[];
+      return api.get<{ generations: DocGeneration[] }>("/api/v1/docs/generations").then((r) => r.generations);
+    },
     refetchInterval: options?.refetchInterval,
   });
 }
@@ -66,9 +69,18 @@ export function useDocGenerations(options?: { refetchInterval?: number | false }
 export function useConfluenceSpaces() {
   const api = useApi();
   return useQuery({
-    queryKey: ["confluence", "spaces"],
-    queryFn: () =>
-      api.get<{ spaces: ConfluenceSpace[] }>("/api/v1/confluence/spaces").then((r) => r.spaces),
+    queryKey: ["confluence", "spaces", isMock()],
+    queryFn: () => {
+      if (isMock()) {
+        return [
+          { id: "space-mock-001", confluenceSpaceId: "PLAT", key: "PLAT", name: "Platform Runbooks", type: "global" },
+          { id: "space-mock-002", confluenceSpaceId: "DATA", key: "DATA", name: "Data Pipeline Wiki", type: "global" },
+          { id: "space-mock-003", confluenceSpaceId: "MOBILE", key: "MOBILE", name: "Mobile Engineering", type: "global" },
+          { id: "space-mock-004", confluenceSpaceId: "ENGDOC", key: "ENGDOC", name: "Engineering Docs", type: "global" },
+        ] as ConfluenceSpace[];
+      }
+      return api.get<{ spaces: ConfluenceSpace[] }>("/api/v1/confluence/spaces").then((r) => r.spaces);
+    },
   });
 }
 

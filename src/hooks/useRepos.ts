@@ -1,5 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
+import reposFixtures from "@/data/reposFixtures.json";
+import { isMock } from "@/lib/demoMode";
 
 export interface Repo {
   id: string;
@@ -15,8 +17,11 @@ export interface Repo {
 export function useRepos(options?: { refetchInterval?: number | false }) {
   const api = useApi();
   return useQuery({
-    queryKey: ["repos"],
-    queryFn: () => api.get<{ repos: Repo[] }>("/api/v1/repos").then((r) => r.repos),
+    queryKey: ["repos", isMock()],
+    queryFn: () => {
+      if (isMock()) return reposFixtures as Repo[];
+      return api.get<{ repos: Repo[] }>("/api/v1/repos").then((r) => r.repos);
+    },
     refetchInterval: options?.refetchInterval,
   });
 }

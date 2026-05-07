@@ -4,37 +4,44 @@
     "status": "red",
     "pageTitle": "GitHub Ingestion Pipeline",
     "space": "Engineering Docs",
-    "repo": "antatlas-api",
+    "repo": "payments-core",
     "staleDays": 94,
     "lastCodeChange": "2026-01-01T10:22:00Z",
     "lastDocUpdate": "2025-09-29T14:00:00Z",
     "confluenceUrl": "https://acme.atlassian.net/wiki/spaces/ENGDOC/pages/101",
     "matchId": "match-mock-001",
-    "matchStatus": "auto_linked",
+    "matchStatus": "confirmed",
     "commits": [
       {
         "sha": "a1b2c3d",
         "message": "feat: add syncJobId tracking to ingest pipeline",
         "author": "Alex Kim",
         "date": "2026-01-01T10:22:00Z",
-        "filesChanged": ["packages/worker/src/jobs/ingestRepos.ts", "packages/shared/src/constants.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/a1b2c3d"
+        "filesChanged": [
+          "packages/worker/src/jobs/ingestRepos.ts",
+          "packages/shared/src/constants.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/a1b2c3d"
       },
       {
         "sha": "e4f5a6b",
         "message": "fix: handle empty repo list gracefully in ingestion",
         "author": "Jordan Lee",
         "date": "2025-12-28T09:15:00Z",
-        "filesChanged": ["packages/worker/src/jobs/ingestRepos.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/e4f5a6b"
+        "filesChanged": [
+          "packages/worker/src/jobs/ingestRepos.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/e4f5a6b"
       },
       {
         "sha": "c7d8e9f",
         "message": "refactor: batch file upserts from 50 to 100",
         "author": "Alex Kim",
         "date": "2025-12-20T16:40:00Z",
-        "filesChanged": ["packages/worker/src/jobs/ingestRepos.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/c7d8e9f"
+        "filesChanged": [
+          "packages/worker/src/jobs/ingestRepos.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/c7d8e9f"
       }
     ]
   },
@@ -43,7 +50,7 @@
     "status": "red",
     "pageTitle": "Freshness Score Computation",
     "space": "Engineering Docs",
-    "repo": "antatlas-api",
+    "repo": "payments-core",
     "staleDays": 67,
     "lastCodeChange": "2026-01-10T08:30:00Z",
     "lastDocUpdate": "2025-11-04T11:00:00Z",
@@ -56,16 +63,21 @@
         "message": "feat: generate LLM change summary for stale pages",
         "author": "Sam Rivera",
         "date": "2026-01-10T08:30:00Z",
-        "filesChanged": ["packages/worker/src/jobs/computeFreshness.ts", "packages/worker/src/integrations/claude.client.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/f0a1b2c"
+        "filesChanged": [
+          "packages/worker/src/jobs/computeFreshness.ts",
+          "packages/worker/src/integrations/claude.client.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/f0a1b2c"
       },
       {
         "sha": "d3e4f5a",
         "message": "fix: correctly compute staleDays when docLastUpdatedAt is null",
         "author": "Jordan Lee",
         "date": "2026-01-05T13:00:00Z",
-        "filesChanged": ["packages/shared/src/utils/dates.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/d3e4f5a"
+        "filesChanged": [
+          "packages/shared/src/utils/dates.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/d3e4f5a"
       }
     ]
   },
@@ -74,29 +86,33 @@
     "status": "red",
     "pageTitle": "Confluence OAuth Flow",
     "space": "Platform",
-    "repo": "antatlas-api",
+    "repo": "payments-core",
     "staleDays": 112,
     "lastCodeChange": "2025-12-15T14:55:00Z",
     "lastDocUpdate": "2025-08-25T09:00:00Z",
     "confluenceUrl": "https://acme.atlassian.net/wiki/spaces/PLATFORM/pages/201",
     "matchId": "match-mock-003",
-    "matchStatus": "auto_linked",
+    "matchStatus": "confirmed",
     "commits": [
       {
         "sha": "b6c7d8e",
         "message": "feat: store Confluence state token in Redis with 10-min TTL",
         "author": "Alex Kim",
         "date": "2025-12-15T14:55:00Z",
-        "filesChanged": ["packages/api/src/routes/confluence.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/b6c7d8e"
+        "filesChanged": [
+          "packages/api/src/routes/confluence.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/b6c7d8e"
       },
       {
         "sha": "9f0a1b2",
         "message": "fix: refresh expired Confluence access tokens transparently",
         "author": "Sam Rivera",
         "date": "2025-12-10T11:20:00Z",
-        "filesChanged": ["packages/worker/src/integrations/confluence.client.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/9f0a1b2"
+        "filesChanged": [
+          "packages/worker/src/integrations/confluence.client.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/9f0a1b2"
       }
     ]
   },
@@ -105,7 +121,7 @@
     "status": "red",
     "pageTitle": "Architecture Service Graph",
     "space": "Platform",
-    "repo": "antatlas-api",
+    "repo": "payments-core",
     "staleDays": 45,
     "lastCodeChange": "2026-01-20T16:00:00Z",
     "lastDocUpdate": "2025-12-06T10:00:00Z",
@@ -118,8 +134,10 @@
         "message": "feat: aggregate file dependencies into service-level edges",
         "author": "Jordan Lee",
         "date": "2026-01-20T16:00:00Z",
-        "filesChanged": ["packages/worker/src/jobs/buildArchitecture.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/c3d4e5f"
+        "filesChanged": [
+          "packages/worker/src/jobs/buildArchitecture.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/c3d4e5f"
       }
     ]
   },
@@ -128,29 +146,34 @@
     "status": "red",
     "pageTitle": "Webhook Processing & PR Impact",
     "space": "Engineering Docs",
-    "repo": "antatlas-api",
+    "repo": "payments-core",
     "staleDays": 38,
     "lastCodeChange": "2026-01-18T09:10:00Z",
     "lastDocUpdate": "2025-12-11T12:30:00Z",
     "confluenceUrl": "https://acme.atlassian.net/wiki/spaces/ENGDOC/pages/103",
     "matchId": "match-mock-005",
-    "matchStatus": "auto_linked",
+    "matchStatus": "confirmed",
     "commits": [
       {
         "sha": "6a7b8c9",
         "message": "feat: compute blast radius across service edges on PR merge",
         "author": "Alex Kim",
         "date": "2026-01-18T09:10:00Z",
-        "filesChanged": ["packages/worker/src/jobs/processWebhook.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/6a7b8c9"
+        "filesChanged": [
+          "packages/worker/src/jobs/processWebhook.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/6a7b8c9"
       },
       {
         "sha": "d0e1f2a",
         "message": "fix: handle missing repo in webhook payload gracefully",
         "author": "Sam Rivera",
         "date": "2026-01-15T14:00:00Z",
-        "filesChanged": ["packages/api/src/routes/github.ts", "packages/worker/src/jobs/processWebhook.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/d0e1f2a"
+        "filesChanged": [
+          "packages/api/src/routes/github.ts",
+          "packages/worker/src/jobs/processWebhook.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/d0e1f2a"
       }
     ]
   },
@@ -159,29 +182,34 @@
     "status": "yellow",
     "pageTitle": "Dashboard Freshness Table",
     "space": "Product",
-    "repo": "antatlas-app",
+    "repo": "web-dashboard",
     "staleDays": 22,
     "lastCodeChange": "2026-01-25T11:00:00Z",
     "lastDocUpdate": "2026-01-03T15:30:00Z",
     "confluenceUrl": "https://acme.atlassian.net/wiki/spaces/PRODUCT/pages/301",
     "matchId": "match-mock-006",
-    "matchStatus": "auto_linked",
+    "matchStatus": "confirmed",
     "commits": [
       {
         "sha": "3b4c5d6",
         "message": "feat: add search and collapsible repo list to settings",
         "author": "Jordan Lee",
         "date": "2026-01-25T11:00:00Z",
-        "filesChanged": ["src/pages/SettingsPage.tsx"],
-        "url": "https://github.com/acme/antatlas-app/commit/3b4c5d6"
+        "filesChanged": [
+          "src/pages/SettingsPage.tsx"
+        ],
+        "url": "https://github.com/acme/web-dashboard/commit/3b4c5d6"
       },
       {
         "sha": "e7f8a9b",
         "message": "fix: pre-seed notified jobs to prevent toast on page load",
         "author": "Alex Kim",
         "date": "2026-01-22T10:00:00Z",
-        "filesChanged": ["src/pages/SettingsPage.tsx", "src/hooks/useSyncStatus.ts"],
-        "url": "https://github.com/acme/antatlas-app/commit/e7f8a9b"
+        "filesChanged": [
+          "src/pages/SettingsPage.tsx",
+          "src/hooks/useSyncStatus.ts"
+        ],
+        "url": "https://github.com/acme/web-dashboard/commit/e7f8a9b"
       }
     ]
   },
@@ -190,7 +218,7 @@
     "status": "yellow",
     "pageTitle": "User Onboarding Flow",
     "space": "Product",
-    "repo": "antatlas-app",
+    "repo": "web-dashboard",
     "staleDays": 18,
     "lastCodeChange": "2026-01-28T14:00:00Z",
     "lastDocUpdate": "2026-01-10T09:00:00Z",
@@ -203,8 +231,10 @@
         "message": "feat: replace simulated step 3 progress with real sync job polling",
         "author": "Sam Rivera",
         "date": "2026-01-28T14:00:00Z",
-        "filesChanged": ["src/pages/OnboardingPage.tsx"],
-        "url": "https://github.com/acme/antatlas-app/commit/c0d1e2f"
+        "filesChanged": [
+          "src/pages/OnboardingPage.tsx"
+        ],
+        "url": "https://github.com/acme/web-dashboard/commit/c0d1e2f"
       }
     ]
   },
@@ -213,21 +243,24 @@
     "status": "yellow",
     "pageTitle": "Slack Alert Integration",
     "space": "Platform",
-    "repo": "antatlas-api",
+    "repo": "payments-core",
     "staleDays": 27,
     "lastCodeChange": "2026-01-12T13:00:00Z",
     "lastDocUpdate": "2025-12-16T11:00:00Z",
     "confluenceUrl": "https://acme.atlassian.net/wiki/spaces/PLATFORM/pages/203",
     "matchId": "match-mock-008",
-    "matchStatus": "auto_linked",
+    "matchStatus": "confirmed",
     "commits": [
       {
         "sha": "3f4a5b6",
         "message": "feat: send Slack alert on freshness score downgrade",
         "author": "Jordan Lee",
         "date": "2026-01-12T13:00:00Z",
-        "filesChanged": ["packages/worker/src/jobs/sendSlackAlert.ts", "packages/worker/src/integrations/slack.client.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/3f4a5b6"
+        "filesChanged": [
+          "packages/worker/src/jobs/sendSlackAlert.ts",
+          "packages/worker/src/integrations/slack.client.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/3f4a5b6"
       }
     ]
   },
@@ -236,7 +269,7 @@
     "status": "yellow",
     "pageTitle": "Dependency Extraction — TypeScript",
     "space": "Engineering Docs",
-    "repo": "antatlas-api",
+    "repo": "payments-core",
     "staleDays": 14,
     "lastCodeChange": "2026-01-30T09:45:00Z",
     "lastDocUpdate": "2026-01-16T14:00:00Z",
@@ -249,8 +282,10 @@
         "message": "fix: resolve barrel-export index paths in TS import parsing",
         "author": "Alex Kim",
         "date": "2026-01-30T09:45:00Z",
-        "filesChanged": ["packages/worker/src/parsers/typescript.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/7c8d9e0"
+        "filesChanged": [
+          "packages/worker/src/parsers/typescript.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/7c8d9e0"
       }
     ]
   },
@@ -259,7 +294,7 @@
     "status": "yellow",
     "pageTitle": "Navigator Pilot Signup",
     "space": "Product",
-    "repo": "antatlas-navigator",
+    "repo": "marketing-site",
     "staleDays": 20,
     "lastCodeChange": "2026-01-27T15:30:00Z",
     "lastDocUpdate": "2026-01-07T10:00:00Z",
@@ -272,8 +307,10 @@
         "message": "feat: fire Mixpanel event on pilot signup",
         "author": "Sam Rivera",
         "date": "2026-01-27T15:30:00Z",
-        "filesChanged": ["src/worker.ts"],
-        "url": "https://github.com/acme/antatlas-navigator/commit/1a2b3c4"
+        "filesChanged": [
+          "src/worker.ts"
+        ],
+        "url": "https://github.com/acme/marketing-site/commit/1a2b3c4"
       }
     ]
   },
@@ -282,21 +319,23 @@
     "status": "green",
     "pageTitle": "Auth with Clerk — Frontend Guide",
     "space": "Engineering Docs",
-    "repo": "antatlas-app",
+    "repo": "web-dashboard",
     "staleDays": 3,
     "lastCodeChange": "2026-01-31T10:00:00Z",
     "lastDocUpdate": "2026-01-28T09:00:00Z",
     "confluenceUrl": "https://acme.atlassian.net/wiki/spaces/ENGDOC/pages/105",
     "matchId": "match-mock-011",
-    "matchStatus": "auto_linked",
+    "matchStatus": "confirmed",
     "commits": [
       {
         "sha": "5d6e7f8",
         "message": "docs: update Clerk plugin registration order in README",
         "author": "Jordan Lee",
         "date": "2026-01-31T10:00:00Z",
-        "filesChanged": ["packages/api/src/plugins/auth.ts"],
-        "url": "https://github.com/acme/antatlas-app/commit/5d6e7f8"
+        "filesChanged": [
+          "packages/api/src/plugins/auth.ts"
+        ],
+        "url": "https://github.com/acme/web-dashboard/commit/5d6e7f8"
       }
     ]
   },
@@ -305,7 +344,7 @@
     "status": "green",
     "pageTitle": "Encryption & Token Security",
     "space": "Platform",
-    "repo": "antatlas-api",
+    "repo": "payments-core",
     "staleDays": 1,
     "lastCodeChange": "2026-02-01T08:00:00Z",
     "lastDocUpdate": "2026-01-31T14:00:00Z",
@@ -318,8 +357,10 @@
         "message": "chore: rotate encryption key and update secret references",
         "author": "Alex Kim",
         "date": "2026-02-01T08:00:00Z",
-        "filesChanged": ["packages/shared/src/utils/crypto.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/9a0b1c2"
+        "filesChanged": [
+          "packages/shared/src/utils/crypto.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/9a0b1c2"
       }
     ]
   },
@@ -328,21 +369,23 @@
     "status": "green",
     "pageTitle": "BullMQ Queue Architecture",
     "space": "Engineering Docs",
-    "repo": "antatlas-api",
+    "repo": "payments-core",
     "staleDays": 5,
     "lastCodeChange": "2026-01-29T12:00:00Z",
     "lastDocUpdate": "2026-01-24T10:00:00Z",
     "confluenceUrl": "https://acme.atlassian.net/wiki/spaces/ENGDOC/pages/106",
     "matchId": "match-mock-013",
-    "matchStatus": "auto_linked",
+    "matchStatus": "confirmed",
     "commits": [
       {
         "sha": "d3e4f5b",
         "message": "feat: add architecture-build queue with concurrency 1",
         "author": "Sam Rivera",
         "date": "2026-01-29T12:00:00Z",
-        "filesChanged": ["packages/worker/src/index.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/d3e4f5b"
+        "filesChanged": [
+          "packages/worker/src/index.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/d3e4f5b"
       }
     ]
   },
@@ -351,7 +394,7 @@
     "status": "green",
     "pageTitle": "CORS & Error Handling",
     "space": "Engineering Docs",
-    "repo": "antatlas-api",
+    "repo": "payments-core",
     "staleDays": 6,
     "lastCodeChange": "2026-01-28T16:30:00Z",
     "lastDocUpdate": "2026-01-22T11:00:00Z",
@@ -364,8 +407,10 @@
         "message": "fix: add manual onSend CORS hook for Clerk 401 bypass",
         "author": "Jordan Lee",
         "date": "2026-01-28T16:30:00Z",
-        "filesChanged": ["packages/api/src/plugins/cors.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/6c7d8e9"
+        "filesChanged": [
+          "packages/api/src/plugins/cors.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/6c7d8e9"
       }
     ]
   },
@@ -374,21 +419,24 @@
     "status": "green",
     "pageTitle": "React Query Data Fetching Patterns",
     "space": "Engineering Docs",
-    "repo": "antatlas-app",
+    "repo": "web-dashboard",
     "staleDays": 2,
     "lastCodeChange": "2026-02-01T11:00:00Z",
     "lastDocUpdate": "2026-01-30T09:00:00Z",
     "confluenceUrl": "https://acme.atlassian.net/wiki/spaces/ENGDOC/pages/108",
     "matchId": "match-mock-015",
-    "matchStatus": "auto_linked",
+    "matchStatus": "confirmed",
     "commits": [
       {
         "sha": "f0a1b2d",
         "message": "feat: add useMe hook for org name in top bar",
         "author": "Alex Kim",
         "date": "2026-02-01T11:00:00Z",
-        "filesChanged": ["src/hooks/useMe.ts", "src/components/dashboard/TopBar.tsx"],
-        "url": "https://github.com/acme/antatlas-app/commit/f0a1b2d"
+        "filesChanged": [
+          "src/hooks/useMe.ts",
+          "src/components/dashboard/TopBar.tsx"
+        ],
+        "url": "https://github.com/acme/web-dashboard/commit/f0a1b2d"
       }
     ]
   },
@@ -397,21 +445,77 @@
     "status": "green",
     "pageTitle": "Nightly Sync Scheduler",
     "space": "Platform",
-    "repo": "antatlas-api",
+    "repo": "payments-core",
     "staleDays": 4,
     "lastCodeChange": "2026-01-30T17:00:00Z",
     "lastDocUpdate": "2026-01-26T13:00:00Z",
     "confluenceUrl": "https://acme.atlassian.net/wiki/spaces/PLATFORM/pages/205",
     "matchId": "match-mock-016",
-    "matchStatus": "auto_linked",
+    "matchStatus": "confirmed",
     "commits": [
       {
         "sha": "3b4c5e6",
         "message": "feat: schedule NIGHTLY_FULL_SYNC at 2 AM UTC via BullMQ scheduler",
         "author": "Sam Rivera",
         "date": "2026-01-30T17:00:00Z",
-        "filesChanged": ["packages/worker/src/scheduler.ts"],
-        "url": "https://github.com/acme/antatlas-api/commit/3b4c5e6"
+        "filesChanged": [
+          "packages/worker/src/scheduler.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/3b4c5e6"
+      }
+    ]
+  },
+  {
+    "id": "mock-017",
+    "status": "draft",
+    "pageTitle": "Webhook Replay Strategy (AI draft)",
+    "space": "Engineering Docs",
+    "repo": "payments-core",
+    "staleDays": 0,
+    "lastCodeChange": "2026-05-05T14:22:00Z",
+    "lastDocUpdate": "2026-05-06T09:12:00Z",
+    "confluenceUrl": "https://acme.atlassian.net/wiki/spaces/ENGDOC/pages/501",
+    "matchId": null,
+    "matchStatus": null,
+    "isAiGenerated": true,
+    "commits": [
+      {
+        "sha": "d7e8f9a",
+        "message": "feat: idempotent webhook replay with dedupe window",
+        "author": "Alex Kim",
+        "date": "2026-05-05T14:22:00Z",
+        "filesChanged": [
+          "packages/api/src/routes/webhooks.ts",
+          "packages/api/src/services/replay.ts"
+        ],
+        "url": "https://github.com/acme/payments-core/commit/d7e8f9a"
+      }
+    ]
+  },
+  {
+    "id": "mock-018",
+    "status": "draft",
+    "pageTitle": "Notification Channel Routing (AI draft)",
+    "space": "Platform",
+    "repo": "notification-worker",
+    "staleDays": 0,
+    "lastCodeChange": "2026-05-04T11:08:00Z",
+    "lastDocUpdate": "2026-05-06T10:34:00Z",
+    "confluenceUrl": "https://acme.atlassian.net/wiki/spaces/PLAT/pages/502",
+    "matchId": null,
+    "matchStatus": null,
+    "isAiGenerated": true,
+    "commits": [
+      {
+        "sha": "b1c2d3e",
+        "message": "feat: per-tenant routing rules for slack/email/pagerduty",
+        "author": "Sam Rivera",
+        "date": "2026-05-04T11:08:00Z",
+        "filesChanged": [
+          "src/router/channels.py",
+          "src/router/rules.py"
+        ],
+        "url": "https://github.com/acme/notification-worker/commit/b1c2d3e"
       }
     ]
   }

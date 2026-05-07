@@ -4,6 +4,7 @@ import { useUser, useClerk } from "@clerk/clerk-react";
 import { TriumphIncMark } from "@/components/brand/TriumphIncMark";
 import ThemeToggle from "@/components/ThemeToggle";
 import { useMe } from "@/hooks/useMe";
+import { isDemoMode, endDemoSession } from "@/lib/demoMode";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,11 +20,18 @@ export default function TopBar() {
   const { signOut } = useClerk();
   const { data: me } = useMe();
 
-  const initials = user
-    ? (user.firstName?.[0] ?? "") + (user.lastName?.[0] ?? user.primaryEmailAddress?.emailAddress[0] ?? "")
-    : "??";
+  const initials = isDemoMode()
+    ? "TA"
+    : user
+      ? (user.firstName?.[0] ?? "") + (user.lastName?.[0] ?? user.primaryEmailAddress?.emailAddress[0] ?? "")
+      : "??";
 
   const handleLogout = async () => {
+    if (isDemoMode()) {
+      endDemoSession();
+      navigate("/auth/login", { replace: true });
+      return;
+    }
     await signOut();
     navigate("/auth/login", { replace: true });
   };

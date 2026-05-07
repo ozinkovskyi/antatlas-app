@@ -2,6 +2,11 @@ import type { FreshnessItem } from "./types";
 
 /** Commit author → owning team (org-facing names for filters and triage). */
 export const COMMIT_AUTHOR_TEAM: Record<string, string> = {
+  // Live mock fixtures (freshnessFixtures.json + proposalsFixtures.json)
+  "Alex Kim": "Payments Platform",
+  "Jordan Lee": "Developer Experience",
+  "Sam Rivera": "Web Engineering",
+  // Legacy mockData.ts authors (file currently unused; kept for safety)
   "sarah.chen": "Platform Engineering",
   "james.wu": "Runtime & Reliability",
   "alex.rivera": "Data Platform",

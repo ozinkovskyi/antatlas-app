@@ -1,0 +1,10 @@
+{
+  "startedAt": "2026-05-06T03:00:00Z",
+  "finishedAt": "2026-05-06T03:00:42Z",
+  "durationMs": 42118,
+  "repoChangeEventDeleted": 1284,
+  "trailEventDeleted": 0,
+  "sourceFetchAuditDeleted": 312,
+  "matchDecisionLogDeleted": 0,
+  "errorMessage": null
+}

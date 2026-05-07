@@ -1,0 +1,48 @@
+{
+  "defaults": {
+    "categoryWeights": {
+      "api": 1.0,
+      "schema": 1.0,
+      "doc": 0.4,
+      "other": 0.6,
+      "config": 0.5,
+      "infra": 0.7,
+      "test": 0.2
+    },
+    "relevanceThreshold": 0.5,
+    "driftingMaxDays": 30,
+    "noLLMMode": false,
+    "retainRepoChangeEventDays": 365,
+    "retainTrailEventDays": 365,
+    "retainSourceFetchAuditDays": 90,
+    "retainMatchDecisionLogDays": null
+  },
+  "overrides": {
+    "categoryWeights": null,
+    "relevanceThreshold": null,
+    "driftingMaxDays": null,
+    "noLLMMode": false,
+    "retainRepoChangeEventDays": null,
+    "retainTrailEventDays": null,
+    "retainSourceFetchAuditDays": null,
+    "retainMatchDecisionLogDays": null
+  },
+  "resolved": {
+    "categoryWeights": {
+      "api": 1.0,
+      "schema": 1.0,
+      "doc": 0.4,
+      "other": 0.6,
+      "config": 0.5,
+      "infra": 0.7,
+      "test": 0.2
+    },
+    "relevanceThreshold": 0.5,
+    "driftingMaxDays": 30,
+    "noLLMMode": false,
+    "retainRepoChangeEventDays": 365,
+    "retainTrailEventDays": 365,
+    "retainSourceFetchAuditDays": 90,
+    "retainMatchDecisionLogDays": null
+  }
+}

@@ -1,0 +1,349 @@
+[
+  {
+    "matchId": "match-mock-004",
+    "status": "needs_review",
+    "score": 0.62,
+    "decidedAt": "2026-04-28T10:14:00Z",
+    "updatedAt": "2026-04-28T10:14:00Z",
+    "docSource": {
+      "id": "doc-mock-004",
+      "title": "Architecture Service Graph",
+      "url": "https://acme.atlassian.net/wiki/spaces/ENGDOC/pages/104",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-001",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
+    },
+    "signalCount": 3,
+    "topSignalType": "file_path",
+    "lastDecisionReason": null
+  },
+  {
+    "matchId": "match-mock-009",
+    "status": "needs_review",
+    "score": 0.71,
+    "decidedAt": "2026-04-30T08:22:00Z",
+    "updatedAt": "2026-04-30T08:22:00Z",
+    "docSource": {
+      "id": "doc-mock-009",
+      "title": "Dependency Extraction — TypeScript",
+      "url": "https://acme.atlassian.net/wiki/spaces/ENGDOC/pages/109",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-001",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
+    },
+    "signalCount": 4,
+    "topSignalType": "package_name",
+    "lastDecisionReason": null
+  },
+  {
+    "matchId": "match-mock-101",
+    "status": "needs_review",
+    "score": 0.55,
+    "decidedAt": "2026-05-01T11:05:00Z",
+    "updatedAt": "2026-05-01T11:05:00Z",
+    "docSource": {
+      "id": "doc-mock-101",
+      "title": "Webhook Retry Policy",
+      "url": "https://acme.atlassian.net/wiki/spaces/PLAT/pages/201",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-002",
+      "name": "acme/billing-service",
+      "url": "https://github.com/acme/billing-service"
+    },
+    "signalCount": 2,
+    "topSignalType": "llm_semantic_support",
+    "lastDecisionReason": null
+  },
+  {
+    "matchId": "match-mock-102",
+    "status": "needs_review",
+    "score": 0.48,
+    "decidedAt": "2026-05-02T15:30:00Z",
+    "updatedAt": "2026-05-02T15:30:00Z",
+    "docSource": {
+      "id": "doc-mock-102",
+      "title": "Notification Throttling Rules",
+      "url": "https://acme.atlassian.net/wiki/spaces/PLAT/pages/202",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-003",
+      "name": "acme/notification-worker",
+      "url": "https://github.com/acme/notification-worker"
+    },
+    "signalCount": 2,
+    "topSignalType": "llm_semantic_support",
+    "lastDecisionReason": null
+  },
+  {
+    "matchId": "match-mock-103",
+    "status": "needs_review",
+    "score": 0.66,
+    "decidedAt": "2026-05-03T09:45:00Z",
+    "updatedAt": "2026-05-03T09:45:00Z",
+    "docSource": {
+      "id": "doc-mock-103",
+      "title": "Idempotency Key Strategy",
+      "url": "https://acme.atlassian.net/wiki/spaces/PLAT/pages/203",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-001",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
+    },
+    "signalCount": 3,
+    "topSignalType": "repo_url",
+    "lastDecisionReason": null
+  },
+  {
+    "matchId": "match-mock-104",
+    "status": "needs_review",
+    "score": 0.59,
+    "decidedAt": "2026-05-04T13:18:00Z",
+    "updatedAt": "2026-05-04T13:18:00Z",
+    "docSource": {
+      "id": "doc-mock-104",
+      "title": "Error Budget Policy",
+      "url": "https://acme.atlassian.net/wiki/spaces/PLAT/pages/204",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-001",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
+    },
+    "signalCount": 2,
+    "topSignalType": "service_name",
+    "lastDecisionReason": null
+  },
+  {
+    "matchId": "match-mock-001",
+    "status": "auto_linked",
+    "score": 0.82,
+    "decidedAt": "2026-05-05T10:00:00Z",
+    "updatedAt": "2026-05-05T10:00:00Z",
+    "docSource": {
+      "id": "doc-mock-001",
+      "title": "GitHub Ingestion Pipeline",
+      "url": "https://acme.atlassian.net/wiki/spaces/ENGDOC/pages/101",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-001",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
+    },
+    "signalCount": 5,
+    "topSignalType": "repo_url",
+    "lastDecisionReason": null
+  },
+  {
+    "matchId": "match-mock-006",
+    "status": "auto_linked",
+    "score": 0.78,
+    "decidedAt": "2026-05-05T11:30:00Z",
+    "updatedAt": "2026-05-05T11:30:00Z",
+    "docSource": {
+      "id": "doc-mock-006",
+      "title": "Dashboard Freshness Table",
+      "url": "https://acme.atlassian.net/wiki/spaces/ENGDOC/pages/106",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-002",
+      "name": "acme/web-dashboard",
+      "url": "https://github.com/acme/web-dashboard"
+    },
+    "signalCount": 4,
+    "topSignalType": "file_path",
+    "lastDecisionReason": null
+  },
+  {
+    "matchId": "match-mock-105",
+    "status": "unmapped",
+    "score": null,
+    "decidedAt": "2026-05-04T16:00:00Z",
+    "updatedAt": "2026-05-04T16:00:00Z",
+    "docSource": {
+      "id": "doc-mock-105",
+      "title": "Legacy Cron Migration Notes",
+      "url": "https://acme.atlassian.net/wiki/spaces/PLAT/pages/205",
+      "provider": "confluence"
+    },
+    "target": null,
+    "signalCount": 0,
+    "topSignalType": null,
+    "lastDecisionReason": null
+  },
+  {
+    "matchId": "match-mock-002",
+    "status": "confirmed",
+    "score": 0.91,
+    "decidedAt": "2026-04-22T14:08:00Z",
+    "updatedAt": "2026-04-22T14:08:00Z",
+    "docSource": {
+      "id": "doc-mock-002",
+      "title": "Freshness Score Computation",
+      "url": "https://acme.atlassian.net/wiki/spaces/ENGDOC/pages/102",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-001",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
+    },
+    "signalCount": 6,
+    "topSignalType": "repo_url",
+    "lastDecisionReason": null
+  },
+  {
+    "matchId": "match-mock-007",
+    "status": "confirmed",
+    "score": 0.88,
+    "decidedAt": "2026-04-25T09:12:00Z",
+    "updatedAt": "2026-04-25T09:12:00Z",
+    "docSource": {
+      "id": "doc-mock-007",
+      "title": "User Onboarding Flow",
+      "url": "https://acme.atlassian.net/wiki/spaces/ENGDOC/pages/107",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-002",
+      "name": "acme/web-dashboard",
+      "url": "https://github.com/acme/web-dashboard"
+    },
+    "signalCount": 5,
+    "topSignalType": "file_path",
+    "lastDecisionReason": null
+  },
+  {
+    "matchId": "match-mock-012",
+    "status": "confirmed",
+    "score": 0.94,
+    "decidedAt": "2026-04-18T16:30:00Z",
+    "updatedAt": "2026-04-18T16:30:00Z",
+    "docSource": {
+      "id": "doc-mock-012",
+      "title": "Encryption & Token Security",
+      "url": "https://acme.atlassian.net/wiki/spaces/ENGDOC/pages/112",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-001",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
+    },
+    "signalCount": 7,
+    "topSignalType": "service_name",
+    "lastDecisionReason": null
+  },
+  {
+    "matchId": "match-mock-013",
+    "status": "confirmed",
+    "score": 0.86,
+    "decidedAt": "2026-04-20T11:45:00Z",
+    "updatedAt": "2026-04-20T11:45:00Z",
+    "docSource": {
+      "id": "doc-mock-013",
+      "title": "BullMQ Queue Architecture",
+      "url": "https://acme.atlassian.net/wiki/spaces/ENGDOC/pages/113",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-001",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
+    },
+    "signalCount": 4,
+    "topSignalType": "package_name",
+    "lastDecisionReason": null
+  },
+  {
+    "matchId": "match-mock-106",
+    "status": "rejected",
+    "score": 0.42,
+    "decidedAt": "2026-04-12T13:50:00Z",
+    "updatedAt": "2026-04-12T13:50:00Z",
+    "docSource": {
+      "id": "doc-mock-106",
+      "title": "Old Incident Response (deprecated)",
+      "url": "https://acme.atlassian.net/wiki/spaces/PLAT/pages/206",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-001",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
+    },
+    "signalCount": 1,
+    "topSignalType": "llm_semantic_support",
+    "lastDecisionReason": "Document was archived in 2025; no longer reflects current runbook."
+  },
+  {
+    "matchId": "match-mock-107",
+    "status": "rejected",
+    "score": 0.38,
+    "decidedAt": "2026-04-15T10:20:00Z",
+    "updatedAt": "2026-04-15T10:20:00Z",
+    "docSource": {
+      "id": "doc-mock-107",
+      "title": "Marketing Campaign Tracking",
+      "url": "https://acme.atlassian.net/wiki/spaces/MKT/pages/301",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-003",
+      "name": "acme/marketing-site",
+      "url": "https://github.com/acme/marketing-site"
+    },
+    "signalCount": 1,
+    "topSignalType": "llm_semantic_support",
+    "lastDecisionReason": "Doc belongs to growth team; not engineering ownership."
+  },
+  {
+    "matchId": "match-mock-108",
+    "status": "deferred",
+    "score": 0.65,
+    "decidedAt": "2026-04-29T14:00:00Z",
+    "updatedAt": "2026-04-29T14:00:00Z",
+    "docSource": {
+      "id": "doc-mock-108",
+      "title": "Spec Drift Detection (RFC)",
+      "url": "https://acme.atlassian.net/wiki/spaces/PLAT/pages/207",
+      "provider": "confluence"
+    },
+    "target": {
+      "kind": "repo",
+      "id": "repo-mock-001",
+      "name": "acme/payments-core",
+      "url": "https://github.com/acme/payments-core"
+    },
+    "signalCount": 3,
+    "topSignalType": "spec_endpoint",
+    "lastDecisionReason": "Snoozed until spec migration sprint completes."
+  }
+]

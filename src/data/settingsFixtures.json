@@ -1,0 +1,41 @@
+{
+  "github": {
+    "connected": true,
+    "accountLogin": "acme",
+    "accountType": "Organization",
+    "createdAt": "2026-04-12T10:24:00Z",
+    "installationId": 48217930
+  },
+  "confluence": {
+    "connected": true,
+    "siteUrl": "https://acme.atlassian.net",
+    "lastSyncedAt": "2026-05-06T08:14:48Z"
+  },
+  "slack": {
+    "connected": true,
+    "channelName": "#engineering-docs"
+  },
+  "champions": [
+    {
+      "id": "champ-mock-001",
+      "clerkUserId": "user_mock_001",
+      "displayName": "Alex Kim",
+      "email": "alex.kim@acme.example",
+      "serviceName": "Payments Platform"
+    },
+    {
+      "id": "champ-mock-002",
+      "clerkUserId": "user_mock_002",
+      "displayName": "Jordan Lee",
+      "email": "jordan.lee@acme.example",
+      "serviceName": "Developer Experience"
+    },
+    {
+      "id": "champ-mock-003",
+      "clerkUserId": "user_mock_003",
+      "displayName": "Sam Rivera",
+      "email": "sam.rivera@acme.example",
+      "serviceName": "Web Engineering"
+    }
+  ]
+}

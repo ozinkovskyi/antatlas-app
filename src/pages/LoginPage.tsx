@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSignIn } from "@clerk/clerk-react";
 import { useApi } from "@/hooks/useApi";
+import { isDemoCredentials, startDemoSession } from "@/lib/demoMode";
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -32,6 +33,18 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Demo-account bypass. Skip Clerk entirely and start a localStorage-backed
+    // session that all hooks + the API client recognise as "mock mode". Lands
+    // on /onboarding so the user walks the GitHub + Confluence flows visually
+    // (every step is a click that flips a flag in the demo session).
+    if (isDemoCredentials(email, password)) {
+      setLoading(true);
+      startDemoSession();
+      navigate("/onboarding", { replace: true });
+      return;
+    }
+
     if (!isLoaded || !signIn) return;
     setLoading(true);
     setError("");

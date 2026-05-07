@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import SummaryBar from "../components/dashboard/SummaryBar";
 
 vi.mock("@/hooks/useFreshness", () => ({
-  isMockFreshness: false,
+  isMockFreshness: () => false,
 }));
 
 function renderBar(props: Partial<React.ComponentProps<typeof SummaryBar>> = {}) {

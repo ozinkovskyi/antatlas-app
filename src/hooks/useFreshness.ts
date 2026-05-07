@@ -2,8 +2,9 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
 import type { FreshnessItem, MatchStatus } from "@/data/types";
 import fixtures from "@/data/freshnessFixtures.json";
+import coverageGapsFixtures from "@/data/coverageGapsFixtures.json";
 
-const USE_MOCK = import.meta.env.VITE_USE_MOCK_FRESHNESS === "true";
+import { isMock } from "@/lib/demoMode";
 
 export interface ApiFreshnessItem {
   id: string;
@@ -109,9 +110,9 @@ export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
 export function useFreshnessPages(score?: string) {
   const api = useApi();
   return useQuery({
-    queryKey: ["freshness", "pages", score, USE_MOCK],
+    queryKey: ["freshness", "pages", score, isMock()],
     queryFn: async () => {
-      if (USE_MOCK) {
+      if (isMock()) {
         const all = fixtures as FreshnessItem[];
         if (!score) return all;
         const scoreMap: Record<string, FreshnessItem["status"]> = {
@@ -131,9 +132,9 @@ export function useFreshnessPages(score?: string) {
 export function useFreshnessSummary() {
   const api = useApi();
   return useQuery({
-    queryKey: ["freshness", "summary", USE_MOCK],
+    queryKey: ["freshness", "summary", isMock()],
     queryFn: async () => {
-      if (USE_MOCK) {
+      if (isMock()) {
         const all = fixtures as FreshnessItem[];
         return {
           fresh: all.filter((i) => i.status === "green").length,
@@ -150,17 +151,33 @@ export function useFreshnessSummary() {
 export function useUndocumentedServices() {
   const api = useApi();
   return useQuery({
-    queryKey: ["freshness", "undocumented"],
-    queryFn: () =>
-      api.get<{ services: UndocumentedService[] }>("/api/v1/freshness/undocumented").then((r) => r.services),
-    enabled: !USE_MOCK,
+    queryKey: ["freshness", "undocumented", isMock()],
+    queryFn: () => {
+      if (isMock()) return coverageGapsFixtures as UndocumentedService[];
+      return api
+        .get<{ services: UndocumentedService[] }>("/api/v1/freshness/undocumented")
+        .then((r) => r.services);
+    },
   });
 }
+
+// Mock-mode refresh state. Click → records the click time so the polled
+// confluence status hook below can flip through ingesting → linking →
+// computing → done over ~3s. The freshness queries are also invalidated so
+// the table appears to "refresh" once the cycle completes.
+let mockRefreshClickedAt: number | null = null;
+let mockLastFinishedAt = "2026-05-06T07:58:14Z";
 
 export function useRefreshFreshness() {
   const api = useApi();
   return useMutation({
-    mutationFn: () => api.post<{ status: string }>("/api/v1/freshness/refresh", {}),
+    mutationFn: async () => {
+      if (isMock()) {
+        mockRefreshClickedAt = Date.now();
+        return { status: "ok" };
+      }
+      return api.post<{ status: string }>("/api/v1/freshness/refresh", {});
+    },
   });
 }
 
@@ -206,13 +223,58 @@ export interface ConfluenceStatus {
   syncError?: string | null;
 }
 
+function buildMockConfluenceStatus(): ConfluenceStatus {
+  const base = {
+    connected: true,
+    siteUrl: "https://acme.atlassian.net",
+    syncError: null as string | null,
+  };
+  if (mockRefreshClickedAt == null) {
+    return {
+      ...base,
+      lastSyncedAt: mockLastFinishedAt,
+      syncStage: "idle",
+      syncStartedAt: null,
+      syncFinishedAt: mockLastFinishedAt,
+    };
+  }
+  const elapsedMs = Date.now() - mockRefreshClickedAt;
+  const startedAtIso = new Date(mockRefreshClickedAt).toISOString();
+
+  if (elapsedMs < 900) {
+    return { ...base, lastSyncedAt: mockLastFinishedAt, syncStage: "ingesting", syncStartedAt: startedAtIso, syncFinishedAt: mockLastFinishedAt };
+  }
+  if (elapsedMs < 1800) {
+    return { ...base, lastSyncedAt: mockLastFinishedAt, syncStage: "linking", syncStartedAt: startedAtIso, syncFinishedAt: mockLastFinishedAt };
+  }
+  if (elapsedMs < 2700) {
+    return { ...base, lastSyncedAt: mockLastFinishedAt, syncStage: "computing", syncStartedAt: startedAtIso, syncFinishedAt: mockLastFinishedAt };
+  }
+  // Refresh complete — bump finishedAt so the optimistic guard sees a NEW
+  // timestamp and clears. Persist for subsequent polls until the next click.
+  const newFinishedAt = new Date(mockRefreshClickedAt + 2700).toISOString();
+  mockLastFinishedAt = newFinishedAt;
+  return {
+    ...base,
+    lastSyncedAt: newFinishedAt,
+    syncStage: "done",
+    syncStartedAt: startedAtIso,
+    syncFinishedAt: newFinishedAt,
+  };
+}
+
 export function useConfluenceLastSync(polling: boolean, intervalMs: number = 3000) {
   const api = useApi();
   return useQuery({
-    queryKey: ["confluence", "status"],
-    queryFn: () => api.get<ConfluenceStatus>("/api/v1/confluence/status"),
+    queryKey: ["confluence", "status", isMock()],
+    queryFn: () => {
+      if (isMock()) return buildMockConfluenceStatus();
+      return api.get<ConfluenceStatus>("/api/v1/confluence/status");
+    },
     refetchInterval: polling ? intervalMs : false,
   });
 }
 
-export const isMockFreshness = USE_MOCK;
+// Re-export so consumers (SummaryBar's "demo data" badge) react to demo
+// sessions started at runtime — not just the build-time env var.
+export { isMock as isMockFreshness } from "@/lib/demoMode";

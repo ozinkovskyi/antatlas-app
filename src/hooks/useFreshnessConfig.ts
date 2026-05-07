@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
+import { isMock } from "@/lib/demoMode";
+import freshnessConfigFixtures from "@/data/freshnessConfigFixtures.json";
+import retentionLastRunFixtures from "@/data/retentionLastRunFixtures.json";
 
 // P3.A.1 — typed access to the per-org freshness config endpoint.
 //
@@ -53,8 +56,11 @@ export interface FreshnessConfigUpdate {
 export function useFreshnessConfig() {
   const api = useApi();
   return useQuery({
-    queryKey: ["freshness-config"],
-    queryFn: () => api.get<FreshnessConfigResponse>("/api/v1/settings/freshness-config"),
+    queryKey: ["freshness-config", isMock()],
+    queryFn: () => {
+      if (isMock()) return freshnessConfigFixtures as FreshnessConfigResponse;
+      return api.get<FreshnessConfigResponse>("/api/v1/settings/freshness-config");
+    },
   });
 }
 
@@ -62,8 +68,14 @@ export function useUpdateFreshnessConfig() {
   const api = useApi();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: FreshnessConfigUpdate) =>
-      api.put<{ resolved: FreshnessConfigShape }>("/api/v1/settings/freshness-config", body),
+    mutationFn: async (body: FreshnessConfigUpdate) => {
+      if (isMock()) {
+        // Echo back the resolved shape from the fixture — the panel's optimistic
+        // UI doesn't actually persist anywhere in mock mode.
+        return { resolved: (freshnessConfigFixtures as FreshnessConfigResponse).resolved };
+      }
+      return api.put<{ resolved: FreshnessConfigShape }>("/api/v1/settings/freshness-config", body);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["freshness-config"] });
     },
@@ -89,8 +101,11 @@ export interface RetentionLastRun {
 export function useLastRetentionSweep() {
   const api = useApi();
   return useQuery<RetentionLastRun | null>({
-    queryKey: ["retention-last-run"],
-    queryFn: () => api.get<RetentionLastRun | null>("/api/v1/settings/retention/last-run"),
+    queryKey: ["retention-last-run", isMock()],
+    queryFn: () => {
+      if (isMock()) return retentionLastRunFixtures as RetentionLastRun;
+      return api.get<RetentionLastRun | null>("/api/v1/settings/retention/last-run");
+    },
     staleTime: 60_000,
   });
 }

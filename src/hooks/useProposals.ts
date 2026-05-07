@@ -3,7 +3,7 @@ import { useApi } from "./useApi";
 import type { DocProposalStatus, DocUpdateProposal } from "@/data/types";
 import proposalsFixtures from "@/data/proposalsFixtures.json";
 
-const USE_MOCK = import.meta.env.VITE_USE_MOCK_FRESHNESS === "true";
+import { isMock } from "@/lib/demoMode";
 const proposalsByMatchId = proposalsFixtures as Record<string, DocUpdateProposal[]>;
 
 interface ListResponse {
@@ -14,9 +14,9 @@ export function useProposals(params: { matchId?: string | null; status?: DocProp
   const api = useApi();
   const { matchId, status = "open" } = params;
   return useQuery({
-    queryKey: ["proposals", { matchId: matchId ?? null, status }, USE_MOCK],
+    queryKey: ["proposals", { matchId: matchId ?? null, status }, isMock()],
     queryFn: async () => {
-      if (USE_MOCK) {
+      if (isMock()) {
         const all = matchId ? (proposalsByMatchId[matchId] ?? []) : [];
         return all.filter((p) => p.status === status);
       }

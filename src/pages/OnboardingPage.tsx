@@ -4,6 +4,11 @@ import { Github, ExternalLink, Check, Loader2 } from "lucide-react";
 import { useApi } from "@/hooks/useApi";
 import { useSyncStatus } from "@/hooks/useSyncStatus";
 import { useRepos } from "@/hooks/useRepos";
+import {
+  isDemoMode,
+  setDemoGithubConnected,
+  setDemoConfluenceConnected,
+} from "@/lib/demoMode";
 
 export default function OnboardingPage() {
   const navigate = useNavigate();
@@ -78,6 +83,17 @@ export default function OnboardingPage() {
 
   const handleInstallGitHub = useCallback(async () => {
     setGithubLoading(true);
+    // Demo flow stays in-place (no full-page redirect to GitHub OAuth) so the
+    // user can walk every step visually instead of bouncing to a real install
+    // page. The brief delay simulates the real OAuth round-trip.
+    if (isDemoMode()) {
+      setDemoGithubConnected();
+      setTimeout(() => {
+        setGithubConnected(true);
+        setGithubLoading(false);
+      }, 1200);
+      return;
+    }
     try {
       const { url } = await api.get<{ url: string }>("/api/v1/github/install-url");
       window.location.href = url;
@@ -88,6 +104,14 @@ export default function OnboardingPage() {
 
   const handleConnectConfluence = useCallback(async () => {
     setConfluenceLoading(true);
+    if (isDemoMode()) {
+      setDemoConfluenceConnected();
+      setTimeout(() => {
+        setConfluenceConnected(true);
+        setConfluenceLoading(false);
+      }, 900);
+      return;
+    }
     try {
       const { url } = await api.get<{ url: string }>("/api/v1/confluence/auth-url");
       window.location.href = url;

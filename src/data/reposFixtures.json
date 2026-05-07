@@ -1,0 +1,52 @@
+[
+  {
+    "id": "repo-mock-001",
+    "name": "payments-core",
+    "fullName": "acme/payments-core",
+    "defaultBranch": "main",
+    "language": "TypeScript",
+    "fileCount": 412,
+    "lastSyncedAt": "2026-05-06T08:14:22Z",
+    "updatedAt": "2026-05-06T08:14:22Z"
+  },
+  {
+    "id": "repo-mock-002",
+    "name": "web-dashboard",
+    "fullName": "acme/web-dashboard",
+    "defaultBranch": "main",
+    "language": "TypeScript",
+    "fileCount": 287,
+    "lastSyncedAt": "2026-05-06T08:13:48Z",
+    "updatedAt": "2026-05-06T08:13:48Z"
+  },
+  {
+    "id": "repo-mock-003",
+    "name": "billing-service",
+    "fullName": "acme/billing-service",
+    "defaultBranch": "main",
+    "language": "Go",
+    "fileCount": 134,
+    "lastSyncedAt": "2026-05-06T08:11:05Z",
+    "updatedAt": "2026-05-06T08:11:05Z"
+  },
+  {
+    "id": "repo-mock-004",
+    "name": "notification-worker",
+    "fullName": "acme/notification-worker",
+    "defaultBranch": "main",
+    "language": "Python",
+    "fileCount": 78,
+    "lastSyncedAt": "2026-05-06T08:09:31Z",
+    "updatedAt": "2026-05-06T08:09:31Z"
+  },
+  {
+    "id": "repo-mock-005",
+    "name": "marketing-site",
+    "fullName": "acme/marketing-site",
+    "defaultBranch": "main",
+    "language": "TypeScript",
+    "fileCount": 92,
+    "lastSyncedAt": "2026-05-06T07:58:14Z",
+    "updatedAt": "2026-05-06T07:58:14Z"
+  }
+]
