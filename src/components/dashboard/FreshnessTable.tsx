@@ -463,9 +463,9 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
         size: 150,
       }),
       columnHelper.accessor("lastDocUpdate", {
-        header: "Doc updated",
+        header: () => <span className="whitespace-nowrap">Doc updated</span>,
         cell: (info) => <span className="text-xs text-muted-foreground tabular-nums">{formatRelative(info.getValue())}</span>,
-        size: 100,
+        size: 120,
       }),
       columnHelper.display({
         id: "actions",
