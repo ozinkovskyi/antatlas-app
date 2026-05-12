@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
+
 import FreshnessTable from "../components/dashboard/FreshnessTable";
 import { TooltipProvider } from "../components/ui/tooltip";
 import type { FreshnessItem } from "../data/types";
@@ -23,6 +24,10 @@ function makeItem(over: Partial<FreshnessItem> = {}): FreshnessItem {
     isAiGenerated: over.isAiGenerated,
     matchId: over.matchId ?? null,
     matchStatus: over.matchStatus ?? null,
+    transitionedAt: over.transitionedAt,
+    matchConfidence: over.matchConfidence,
+    triggerSummary: over.triggerSummary,
+    topEvidence: over.topEvidence,
   };
 }
 
@@ -165,5 +170,53 @@ describe("FreshnessTable — RowActions cell (after 95786be)", () => {
     expect(within(tbody).queryByRole("link")).not.toBeInTheDocument();
     // Generate-doc button is also absent (the no_doc branch is the only other path).
     expect(within(tbody).queryByRole("button", { name: /generate doc/i })).not.toBeInTheDocument();
+  });
+});
+
+// S4.3 — "stale since" subtitle (sourced from DocFreshnessStateTransition).
+describe("FreshnessTable — stale-since subtitle (S4.3)", () => {
+  it("renders 'Stale since …' for red rows when transitionedAt is set", () => {
+    const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
+    renderTable({ data: [makeItem({ status: "red", transitionedAt: fiveDaysAgo })] });
+    const subtitle = screen.getByTestId("stale-since");
+    expect(subtitle).toHaveTextContent(/^Stale since /);
+  });
+
+  it("renders 'Drifting since …' for yellow rows when transitionedAt is set", () => {
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    renderTable({ data: [makeItem({ status: "yellow", transitionedAt: twoDaysAgo })] });
+    expect(screen.getByTestId("stale-since")).toHaveTextContent(/^Drifting since /);
+  });
+
+  it("renders nothing for fresh rows (no meaningful 'since' to report)", () => {
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    renderTable({ data: [makeItem({ status: "green", transitionedAt: twoDaysAgo })] });
+    expect(screen.queryByTestId("stale-since")).not.toBeInTheDocument();
+  });
+
+  it("renders nothing when transitionedAt is null (fallback — won't lie)", () => {
+    renderTable({ data: [makeItem({ status: "red", transitionedAt: null })] });
+    expect(screen.queryByTestId("stale-since")).not.toBeInTheDocument();
+  });
+});
+
+// S4.5 — trigger one-liner under page title.
+describe("FreshnessTable — trigger one-liner (S4.5)", () => {
+  it("renders triggerSummary verbatim under the page title when present", () => {
+    renderTable({
+      data: [makeItem({ pageTitle: "Widgets API", triggerSummary: "endpoint_removed at GET /widgets (+2 more)" })],
+    });
+    const sub = screen.getByTestId("trigger-summary");
+    expect(sub).toHaveTextContent("endpoint_removed at GET /widgets (+2 more)");
+  });
+
+  it("renders no subtitle when triggerSummary is null", () => {
+    renderTable({ data: [makeItem({ triggerSummary: null })] });
+    expect(screen.queryByTestId("trigger-summary")).not.toBeInTheDocument();
+  });
+
+  it("renders no subtitle when triggerSummary is the empty string (defensive)", () => {
+    renderTable({ data: [makeItem({ triggerSummary: "" })] });
+    expect(screen.queryByTestId("trigger-summary")).not.toBeInTheDocument();
   });
 });

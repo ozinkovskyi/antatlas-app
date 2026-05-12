@@ -4,12 +4,18 @@ import { AntAtlasWordmark } from "@/components/brand/AntAtlasLogoMark";
 import { useSettings } from "@/hooks/useSettings";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
+const SHOW_PLACEHOLDER_NAV = import.meta.env.VITE_SHOW_PLACEHOLDER_NAV === "true";
+
 const navItems = [
   { to: "/dashboard", label: "Freshness", icon: Activity },
   { to: "/dashboard/coverage-gaps", label: "Coverage gaps", icon: BookOpen },
   { to: "/dashboard/review", label: "Review queue", icon: Inbox },
-  { to: "/dashboard/architecture", label: "Architecture", icon: Map, beta: true },
-  { to: "/dashboard/trails", label: "Feature trails", icon: GitBranch, beta: true },
+  ...(SHOW_PLACEHOLDER_NAV
+    ? [
+        { to: "/dashboard/architecture", label: "Architecture", icon: Map, beta: true },
+        { to: "/dashboard/trails", label: "Feature trails", icon: GitBranch, beta: true },
+      ]
+    : []),
   { to: "/dashboard/limitations", label: "Limitations", icon: Info },
   { to: "/dashboard/settings", label: "Settings", icon: Settings },
 ];

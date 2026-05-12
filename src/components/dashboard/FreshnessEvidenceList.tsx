@@ -1,9 +1,11 @@
-import { ExternalLink, GitCommit, AlertTriangle } from "lucide-react";
+import { ExternalLink, GitCommit, AlertTriangle, Check } from "lucide-react";
 import type {
   FreshnessEvidenceEvent,
   FreshnessEvidenceSignal,
   SpecChangeType,
 } from "@/hooks/useFreshnessDetail";
+import type { MatchStatus } from "@/data/types";
+import { useApproveMatch } from "@/hooks/useMatchEvidence";
 
 // P1.4d — bullet-list rendering of the freshness decision's evidence.
 //
@@ -13,6 +15,16 @@ import type {
 //
 // Used under each freshness state on the page-detail view to make
 // "this is stale because…" auditable at a glance.
+//
+// S5.1 — breaking signal rows carry a text "BREAKING" pill (a11y: don't
+// rely on color alone).
+// S5.2 — a yellow caveat banner appears above the list when the evidence
+// applies to an auto-linked match below the LOW_CONFIDENCE_THRESHOLD.
+// S5.3 — the empty-state copy now branches on match status so the reviewer
+// knows whether to confirm a low-confidence link first or just acknowledge
+// "no evidence yet".
+
+const LOW_CONFIDENCE_THRESHOLD = 0.7;
 
 const BREAKING: ReadonlySet<SpecChangeType> = new Set([
   "endpoint_removed",
@@ -58,19 +70,140 @@ interface Props {
   events: FreshnessEvidenceEvent[];
   signals: FreshnessEvidenceSignal[];
   truncated?: { events: boolean; signals: boolean };
+  // S5.2/S5.3 — match metadata so we can render the caveat banner and the
+  // contextualized empty state. Optional for backwards compatibility: when
+  // omitted the component renders without the banner and uses the original
+  // generic empty state.
+  matchId?: string | null;
+  matchStatus?: MatchStatus | null;
+  matchConfidence?: number | null;
 }
 
-export function FreshnessEvidenceList({ events, signals, truncated }: Props) {
-  if (events.length === 0 && signals.length === 0) {
+// S5.2 — caveat banner. Rendered above the evidence list when the match is
+// auto-linked but the confidence is below LOW_CONFIDENCE_THRESHOLD, so the
+// reviewer knows the evidence is anchored to a guess they haven't ratified.
+function MatchConfidenceCaveatBanner({
+  matchId,
+  matchConfidence,
+}: {
+  matchId: string;
+  matchConfidence: number;
+}) {
+  const approve = useApproveMatch();
+  const confidence01 = matchConfidence / 100;
+  return (
+    <div
+      data-testid="match-confidence-caveat"
+      className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-2.5 text-sm"
+    >
+      <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warning-foreground" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm text-warning-foreground">
+          This evidence applies to an auto-linked match (confidence{" "}
+          {confidence01.toFixed(2)}). Confirm the link to remove this caveat.
+        </p>
+        <button
+          type="button"
+          onClick={() => approve.mutate({ matchId, reason: "approved from evidence banner" })}
+          disabled={approve.isPending}
+          className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning-foreground hover:bg-warning/20 transition-colors disabled:opacity-50"
+          data-testid="match-confidence-caveat-confirm"
+        >
+          <Check className="h-3 w-3" />
+          Confirm link
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// S5.3 — empty-state copy is context-sensitive on matchStatus. An unknown /
+// missing match (the engine never found an anchor) is a different problem
+// than a confirmed link with no upstream changes yet, and the copy should
+// guide the reviewer to the right next action.
+function EmptyState({
+  matchId,
+  matchStatus,
+}: {
+  matchId?: string | null;
+  matchStatus?: MatchStatus | null;
+}) {
+  const approve = useApproveMatch();
+  if (matchStatus === "unmapped" || matchStatus === "needs_review" || (matchId && !matchStatus)) {
     return (
-      <p className="text-sm text-muted-foreground italic">
-        No supporting evidence recorded for this state.
-      </p>
+      <div
+        data-testid="evidence-empty-unmapped"
+        className="flex items-start gap-2 rounded-md border border-muted-foreground/15 bg-muted/30 p-2.5 text-sm"
+      >
+        <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+        <p className="text-sm text-muted-foreground">
+          Match confidence too low — confirm the link first to see evidence.
+        </p>
+      </div>
     );
+  }
+  if (matchStatus === "auto_linked" && matchId) {
+    return (
+      <div
+        data-testid="evidence-empty-auto"
+        className="flex flex-col gap-2 rounded-md border border-muted-foreground/15 bg-muted/30 p-2.5 text-sm"
+      >
+        <p className="text-sm text-muted-foreground">
+          No drift recorded yet on this auto-linked match. Confirm the link
+          when you've reviewed it.
+        </p>
+        <button
+          type="button"
+          onClick={() => approve.mutate({ matchId, reason: "approved from empty evidence state" })}
+          disabled={approve.isPending}
+          className="self-start inline-flex items-center gap-1 rounded-md border border-accent/30 bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent hover:bg-accent/20 transition-colors disabled:opacity-50"
+          data-testid="evidence-empty-auto-confirm"
+        >
+          <Check className="h-3 w-3" />
+          Confirm link
+        </button>
+      </div>
+    );
+  }
+  return (
+    <p
+      data-testid="evidence-empty-default"
+      className="text-sm text-muted-foreground italic"
+    >
+      No supporting evidence recorded for this state.
+    </p>
+  );
+}
+
+export function FreshnessEvidenceList({
+  events,
+  signals,
+  truncated,
+  matchId,
+  matchStatus,
+  matchConfidence,
+}: Props) {
+  // S5.2 — banner is shown only when an evidence row IS being rendered.
+  // The empty state has its own context-sensitive guidance (see EmptyState).
+  const showCaveatBanner =
+    matchStatus === "auto_linked" &&
+    matchId !== null &&
+    matchId !== undefined &&
+    typeof matchConfidence === "number" &&
+    matchConfidence / 100 < LOW_CONFIDENCE_THRESHOLD;
+
+  if (events.length === 0 && signals.length === 0) {
+    return <EmptyState matchId={matchId} matchStatus={matchStatus} />;
   }
 
   return (
     <div className="space-y-3">
+      {showCaveatBanner && (
+        <MatchConfidenceCaveatBanner
+          matchId={matchId as string}
+          matchConfidence={matchConfidence as number}
+        />
+      )}
       {signals.length > 0 && (
         <ul className="space-y-2">
           {signals.map((s) => (
@@ -87,6 +220,14 @@ export function FreshnessEvidenceList({ events, signals, truncated }: Props) {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-medium">{CHANGE_LABEL[s.changeType]}</span>
+                  {BREAKING.has(s.changeType) && (
+                    <span
+                      data-testid="breaking-pill"
+                      className="inline-flex items-center rounded border border-destructive/60 bg-destructive/10 px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wider text-destructive"
+                    >
+                      Breaking
+                    </span>
+                  )}
                   <code className="rounded bg-surface-subtle px-1 text-xs">{s.pointer}</code>
                 </div>
                 <div className="mt-0.5 text-xs text-muted-foreground">

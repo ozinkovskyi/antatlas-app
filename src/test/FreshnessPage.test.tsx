@@ -182,6 +182,72 @@ describe("FreshnessPage (post-Option D)", () => {
     expect(undocLink.textContent).toMatch(/2\s*coverage gaps/i);
   });
 
+  // Sprint item 2 — new-spaces pill: when a refresh discovers a Confluence
+  // space whose pages have no trusted matches yet, the user shouldn't have
+  // to guess where it went. The pill answers "you added a space, click here
+  // to see it on Coverage gaps".
+  it("renders the 'N new spaces' pill when undocumented services include structural-flavoured spaces", () => {
+    mockUseUndocumentedServices.mockReturnValue({
+      data: [
+        // A repo coverage gap — should NOT count toward newSpaceCount.
+        { kind: "repo", id: "r-1", name: "billing", fullName: "acme/billing", language: "Go", serviceNodeId: "n-1" },
+        // A space with pending triage — NOT structural, shouldn't count.
+        {
+          kind: "space",
+          id: "sp-1",
+          name: "Engineering",
+          fullName: "ENG · Engineering",
+          language: null,
+          serviceNodeId: null,
+          spaceKey: "ENG",
+          siteUrl: "https://acme.atlassian.net",
+          flavor: "triage_backlog",
+          pendingMatchCount: 3,
+        },
+        // Two brand-new spaces with no matches yet — these are the ones
+        // the pill counts.
+        {
+          kind: "space",
+          id: "sp-2",
+          name: "Platform",
+          fullName: "PLAT · Platform",
+          language: null,
+          serviceNodeId: null,
+          spaceKey: "PLAT",
+          siteUrl: "https://acme.atlassian.net",
+          flavor: "structural",
+          pendingMatchCount: 0,
+        },
+        {
+          kind: "space",
+          id: "sp-3",
+          name: "Design",
+          fullName: "DSGN · Design",
+          language: null,
+          serviceNodeId: null,
+          spaceKey: "DSGN",
+          siteUrl: "https://acme.atlassian.net",
+          flavor: "structural",
+          pendingMatchCount: 0,
+        },
+      ],
+    });
+    renderPage();
+    const newSpacesLink = screen.getByTestId("new-spaces-link");
+    expect(newSpacesLink.getAttribute("href")).toBe("/dashboard/coverage-gaps?flavor=structural");
+    expect(newSpacesLink.textContent).toMatch(/2\s*new spaces/i);
+  });
+
+  it("does NOT render the 'new spaces' pill when there are no structural-flavoured space gaps", () => {
+    mockUseUndocumentedServices.mockReturnValue({
+      data: [
+        { kind: "repo", id: "r-1", name: "billing", fullName: "acme/billing", language: "Go", serviceNodeId: "n-1" },
+      ],
+    });
+    renderPage();
+    expect(screen.queryByTestId("new-spaces-link")).not.toBeInTheDocument();
+  });
+
   it("clicking a status filter pill on SummaryBar narrows FreshnessTable to that status", () => {
     mockUseFreshnessPages.mockReturnValue({
       data: [

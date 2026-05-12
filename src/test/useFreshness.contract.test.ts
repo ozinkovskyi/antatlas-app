@@ -1,9 +1,12 @@
 import { describe, it, expect, expectTypeOf } from "vitest";
 import {
   toFreshnessItem,
+  isPipelineActiveStage,
+  computeConfluenceRefetchInterval,
   type ApiFreshnessItem,
   type CoverageGapKind,
   type UndocumentedService,
+  type ConfluenceStatus,
 } from "@/hooks/useFreshness";
 
 const baseApiItem: ApiFreshnessItem = {
@@ -24,6 +27,11 @@ const baseApiItem: ApiFreshnessItem = {
   computedAt: "2024-06-02T00:00:00.000Z",
   isAiGenerated: false,
   isDraft: false,
+  // S4.1 fields — dashboard-row surfacing.
+  transitionedAt: null,
+  matchConfidence: null,
+  triggerSummary: null,
+  topEvidence: { events: [], signals: [] },
 };
 
 describe("useFreshness contract: toFreshnessItem", () => {
@@ -90,6 +98,63 @@ describe("useFreshness contract: toFreshnessItem", () => {
     expect(ui.lastDocUpdate).toBe("");
     expect(ui.lastCodeChange).toBe("");
   });
+
+  // S4.2 — new dashboard-row fields. The mapper passes them through unchanged
+  // (no derivation on the frontend); the row component reads them directly.
+  describe("S4.2 — dashboard surface fields", () => {
+    it("propagates transitionedAt verbatim (drives the 'stale since' badge)", () => {
+      const ts = "2026-05-10T12:00:00.000Z";
+      expect(toFreshnessItem({ ...baseApiItem, transitionedAt: ts }).transitionedAt).toBe(ts);
+    });
+
+    it("transitionedAt is null when no transition has happened yet", () => {
+      expect(toFreshnessItem({ ...baseApiItem, transitionedAt: null }).transitionedAt).toBeNull();
+    });
+
+    it("propagates matchConfidence (0-100 scale) for the chip", () => {
+      expect(toFreshnessItem({ ...baseApiItem, matchConfidence: 62 }).matchConfidence).toBe(62);
+      expect(toFreshnessItem({ ...baseApiItem, matchConfidence: 95 }).matchConfidence).toBe(95);
+    });
+
+    it("matchConfidence is null when no match attached", () => {
+      expect(toFreshnessItem({ ...baseApiItem, matchConfidence: null }).matchConfidence).toBeNull();
+    });
+
+    it("propagates triggerSummary verbatim (server is the single source of wording)", () => {
+      const summary = "endpoint_removed at GET /widgets (+2 more)";
+      expect(toFreshnessItem({ ...baseApiItem, triggerSummary: summary }).triggerSummary).toBe(summary);
+    });
+
+    it("triggerSummary is null when there is no evidence", () => {
+      expect(toFreshnessItem({ ...baseApiItem, triggerSummary: null }).triggerSummary).toBeNull();
+    });
+
+    it("propagates topEvidence wholesale (events + signals arrays for hover preview)", () => {
+      const topEvidence = {
+        events: [
+          {
+            id: "evt-1",
+            commitSha: "abc",
+            commitHeadline: "feat: add /items",
+            authorLogin: "alice",
+            authoredAt: "2026-05-09T00:00:00.000Z",
+            repoName: "widgets",
+          },
+        ],
+        signals: [{ id: "sig-1", changeType: "endpoint_removed", pointer: "GET /widgets" }],
+      };
+      const ui = toFreshnessItem({ ...baseApiItem, topEvidence });
+      expect(ui.topEvidence).toEqual(topEvidence);
+    });
+
+    it("topEvidence falls back to empty arrays when the API omits the field (defensive)", () => {
+      // Older API responses or test fixtures may not include topEvidence;
+      // the mapper supplies a safe empty shape so the UI doesn't crash on
+      // `.events.map(...)` etc.
+      const ui = toFreshnessItem({ ...baseApiItem, topEvidence: undefined as never });
+      expect(ui.topEvidence).toEqual({ events: [], signals: [] });
+    });
+  });
 });
 
 // P3 — coverage-gaps roadmap (Phase 1). Pinning the type contract so a
@@ -144,5 +209,50 @@ describe("CoverageGapKind discriminator (P3 roadmap)", () => {
     // breaks every repo-row consumer.
     expectTypeOf<UndocumentedService>().toHaveProperty("spaceKey").toEqualTypeOf<string | null | undefined>();
     expectTypeOf<UndocumentedService>().toHaveProperty("siteUrl").toEqualTypeOf<string | null | undefined>();
+  });
+});
+
+// Sprint item 5 — poll-interval predicate.
+describe("isPipelineActiveStage", () => {
+  it("returns true for every stage where a downstream BullMQ job is in flight", () => {
+    expect(isPipelineActiveStage("ingesting")).toBe(true);
+    expect(isPipelineActiveStage("linking")).toBe(true);
+    expect(isPipelineActiveStage("computing")).toBe(true);
+  });
+
+  it("returns false for idle / done / undefined / null (no in-flight work)", () => {
+    expect(isPipelineActiveStage("idle")).toBe(false);
+    expect(isPipelineActiveStage("done")).toBe(false);
+    expect(isPipelineActiveStage(undefined)).toBe(false);
+    expect(isPipelineActiveStage(null)).toBe(false);
+  });
+});
+
+// Sprint item 5 — the closure that TanStack Query receives as refetchInterval.
+// The bug being guarded: prior to the fix, the interval was fixed at the hook
+// call site and dropped to 5s the moment `syncStage` became "linking", even
+// though the LLM matcher + freshness compute were still running. Now the
+// interval is recomputed each tick from the latest query data.
+describe("computeConfluenceRefetchInterval", () => {
+  function makeQuery(status: Partial<ConfluenceStatus> | undefined) {
+    return { state: { data: status as ConfluenceStatus | undefined } };
+  }
+
+  it("returns 1000ms when the backend reports syncStage='linking' (regression: was returning 5000ms)", () => {
+    expect(computeConfluenceRefetchInterval(5000, makeQuery({ syncStage: "linking" }))).toBe(1000);
+  });
+
+  it("returns 1000ms for every pipeline-active stage, regardless of caller idleIntervalMs", () => {
+    expect(computeConfluenceRefetchInterval(5000, makeQuery({ syncStage: "ingesting" }))).toBe(1000);
+    expect(computeConfluenceRefetchInterval(5000, makeQuery({ syncStage: "linking" }))).toBe(1000);
+    expect(computeConfluenceRefetchInterval(5000, makeQuery({ syncStage: "computing" }))).toBe(1000);
+    expect(computeConfluenceRefetchInterval(60_000, makeQuery({ syncStage: "computing" }))).toBe(1000);
+  });
+
+  it("falls back to caller's idleIntervalMs when the stage is idle / done / missing", () => {
+    expect(computeConfluenceRefetchInterval(5000, makeQuery({ syncStage: "idle" }))).toBe(5000);
+    expect(computeConfluenceRefetchInterval(5000, makeQuery({ syncStage: "done" }))).toBe(5000);
+    expect(computeConfluenceRefetchInterval(5000, makeQuery(undefined))).toBe(5000);
+    expect(computeConfluenceRefetchInterval(5000, makeQuery({}))).toBe(5000);
   });
 });

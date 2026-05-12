@@ -238,6 +238,9 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
                     events={freshnessDetail.evidence.events}
                     signals={freshnessDetail.evidence.signals}
                     truncated={freshnessDetail.evidence.truncated}
+                    matchId={item.matchId}
+                    matchStatus={item.matchStatus}
+                    matchConfidence={item.matchConfidence}
                   />
                 ) : (
                   <p className="text-sm text-muted-foreground italic">No evidence available.</p>

@@ -1,0 +1,51 @@
+# CODEOWNERS — antatlas-app (React 18 + Vite SPA)
+#
+# Lines are evaluated top → bottom; the LAST matching pattern wins.
+# Documented per-repo because each AntAtlas repo uses a different test-dir
+# convention — this one is `src/test/` (Vitest + Testing Library).
+#
+# Format reference: https://docs.github.com/en/repositories/managing-your-repositories-settings-and-features/customizing-your-repository/about-code-owners
+
+# Default owner — every file unless overridden below.
+*                                       @ozinkovskyi
+
+# ─── App shell + entry points ──────────────────────────────────────────
+#
+# Changes to the root entry, App router, or layout chrome touch every
+# page below — keep them gated.
+/src/main.tsx                           @ozinkovskyi
+/src/App.tsx                            @ozinkovskyi
+/src/App.css                            @ozinkovskyi
+/src/index.css                          @ozinkovskyi
+/src/layouts/                           @ozinkovskyi
+
+# ─── Pages + components ────────────────────────────────────────────────
+/src/pages/                             @ozinkovskyi
+/src/components/                        @ozinkovskyi
+# Architecture-map canvas is the most complex single feature — call it
+# out explicitly so it shows up in the PR sidebar.
+/src/components/canvas/colony/          @ozinkovskyi
+
+# ─── Hooks + libs (data layer + helpers) ───────────────────────────────
+/src/hooks/                             @ozinkovskyi
+/src/lib/                               @ozinkovskyi
+/src/data/                              @ozinkovskyi
+
+# ─── Tests — `src/test/` convention (vitest, NOT `__tests__/`) ─────────
+#
+# Different convention from antatlas-api on purpose: each repo's CODEOWNERS
+# pattern matches its own actual layout, so a glob that worked for one
+# repo wouldn't apply here. Tests can be reassigned independently of
+# production code in the future.
+/src/test/                              @ozinkovskyi
+
+# ─── Infra / build / config ────────────────────────────────────────────
+/.github/                               @ozinkovskyi
+/.github/workflows/                     @ozinkovskyi
+/vite.config*                           @ozinkovskyi
+/vitest.config*                         @ozinkovskyi
+/tsconfig*.json                         @ozinkovskyi
+/tailwind.config*                       @ozinkovskyi
+/postcss.config*                        @ozinkovskyi
+/package.json                           @ozinkovskyi
+/.env.example                           @ozinkovskyi

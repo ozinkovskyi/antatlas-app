@@ -132,12 +132,34 @@ export default function FreshnessPage() {
     if (prev !== syncStage) {
       // Any stage transition is worth invalidating freshness queries (linking adds refs, computing updates scores)
       qc.invalidateQueries({ queryKey: ["freshness"] });
-      // On completion, surface error if any
+      // On completion, surface error if any. Three branches in priority order:
+      //   1. top-level failure → destructive toast
+      //   2. otherwise-successful run with structured warnings → destructive
+      //      toast that names the first failure + count of the rest. Without
+      //      this, partial failures (one space's listPages 503'd) were silenced
+      //      and the table appeared correct while missing data.
+      //   3. clean success → existing happy-path toast
       if (syncStage === "done" && (prev === "ingesting" || prev === "linking" || prev === "computing")) {
         if (confluenceStatus?.syncError) {
           toast({
             title: "Refresh failed",
             description: confluenceStatus.syncError,
+            variant: "destructive",
+          });
+        } else if (confluenceStatus?.syncErrorSummary?.length) {
+          const warnings = confluenceStatus.syncErrorSummary;
+          const first = warnings[0];
+          const firstLabel =
+            first.kind === "space_list_pages"
+              ? `space ${first.spaceKey}`
+              : `page in ${first.spaceKey}`;
+          const rest = warnings.length - 1;
+          toast({
+            title: "Refresh completed with warnings",
+            description:
+              rest > 0
+                ? `${warnings.length} items skipped: ${firstLabel} +${rest} more`
+                : `Skipped ${firstLabel}: ${first.message}`,
             variant: "destructive",
           });
         } else {
@@ -146,7 +168,7 @@ export default function FreshnessPage() {
       }
       prevStageRef.current = syncStage;
     }
-  }, [syncStage, qc, toast, confluenceStatus?.syncError]);
+  }, [syncStage, qc, toast, confluenceStatus?.syncError, confluenceStatus?.syncErrorSummary]);
 
   // Derivation order:
   //   1. Backend MatchStatus (source of truth for any item with a DocCodeMatch row)
@@ -184,6 +206,14 @@ export default function FreshnessPage() {
   // finished" filtering for its own table; this page only needs the
   // raw count to render the pill.
   const undocumentedCount = (undocumentedServices ?? []).length;
+  // Sprint item 2 — count of newly-arrived Confluence spaces with no trusted
+  // matches yet (`flavor: "structural"`). Drives a separate pill so a user
+  // who just clicked Refresh and added a space in Confluence sees a clear
+  // signal — without this pill, the new space silently doesn't appear in the
+  // main freshness table (trust gate hides pages with no DocCodeMatch).
+  const newSpaceCount = (undocumentedServices ?? []).filter(
+    (s) => s.kind === "space" && s.flavor === "structural",
+  ).length;
   const totalSpaces = useMemo(() => new Set(docData.map((d) => d.space)).size, [docData]);
 
   const filtered = useMemo(() => {
@@ -263,6 +293,7 @@ export default function FreshnessPage() {
         totalSpaces={totalSpaces}
         needsReviewCount={needsReviewCount}
         undocumentedCount={undocumentedCount}
+        newSpaceCount={newSpaceCount}
       />
 
       <FreshnessTable

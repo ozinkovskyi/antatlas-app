@@ -321,6 +321,13 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
         header: "Priority",
         cell: (info) => {
           const status = info.getValue();
+          const item = info.row.original;
+
+          // S4.3 — "stale since" subtitle sourced from the append-only
+          // DocFreshnessStateTransition log via item.transitionedAt. Only
+          // shown for non-fresh rows (a fresh row doesn't have a meaningful
+          // "since" to report). Falls back to nothing when null.
+          const staleSinceLabel = renderStaleSince(item, status);
 
           if (status === "no_doc") {
             return (
@@ -340,7 +347,7 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
             );
           }
 
-          const { level } = computePriority(info.row.original);
+          const { level } = computePriority(item);
 
           if (status === "green") {
             return (
@@ -353,10 +360,20 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
 
           const config = PRIORITY_CONFIG[level];
           return (
-            <span className="inline-flex items-center gap-1.5">
-              <span className={`h-2 w-2 rounded-full ${STATUS_DOT_STYLE[status]}`} />
-              <span className={`text-xs font-medium ${config.className}`}>{config.label}</span>
-            </span>
+            <div className="flex flex-col gap-0.5">
+              <span className="inline-flex items-center gap-1.5">
+                <span className={`h-2 w-2 rounded-full ${STATUS_DOT_STYLE[status]}`} />
+                <span className={`text-xs font-medium ${config.className}`}>{config.label}</span>
+              </span>
+              {staleSinceLabel && (
+                <span
+                  className="text-2xs text-muted-foreground/80 pl-3.5"
+                  data-testid="stale-since"
+                >
+                  {staleSinceLabel}
+                </span>
+              )}
+            </div>
           );
         },
         sortingFn: (a, b) =>
@@ -365,11 +382,28 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
       }),
       columnHelper.accessor("pageTitle", {
         header: "Page",
-        cell: (info) => (
-          <span className="font-medium text-foreground truncate block max-w-[280px]" title={info.getValue()}>
-            {info.getValue()}
-          </span>
-        ),
+        cell: (info) => {
+          // S4.5 — trigger one-liner under the page title. Sourced from the
+          // server's `triggerSummary` field; rendered verbatim. Null = no
+          // evidence yet, so we show nothing instead of a placeholder.
+          const item = info.row.original;
+          return (
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <span className="font-medium text-foreground truncate block max-w-[280px]" title={info.getValue()}>
+                {info.getValue()}
+              </span>
+              {item.triggerSummary && (
+                <span
+                  className="text-2xs text-muted-foreground truncate block max-w-[280px]"
+                  title={item.triggerSummary}
+                  data-testid="trigger-summary"
+                >
+                  {item.triggerSummary}
+                </span>
+              )}
+            </div>
+          );
+        },
         size: 280,
       }),
       columnHelper.accessor("space", {
@@ -846,3 +880,18 @@ function formatRelative(dateStr: string): string {
   if (diffDays < 30) return `${Math.floor(diffDays / 7)}w ago`;
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
+
+// S4.3 — "stale since" subtitle. Returns null for fresh/no-doc/draft rows
+// (those don't have a meaningful "since"), or when no transition has been
+// recorded yet (fallback path — we'd rather show nothing than lie). The text
+// is short on purpose: column is narrow.
+function renderStaleSince(
+  item: FreshnessItem,
+  status: FreshnessItem["status"],
+): string | null {
+  if (!item.transitionedAt) return null;
+  if (status === "green" || status === "no_doc" || status === "draft") return null;
+  const verb = status === "red" ? "Stale since" : "Drifting since";
+  return `${verb} ${formatRelative(item.transitionedAt).toLowerCase()}`;
+}
+

@@ -7,6 +7,28 @@ export interface CommitDetail {
   url: string;
 }
 
+// S4.1 — top-3 evidence sample sent on each dashboard list row so the row
+// can render a hover preview without a second fetch.
+export interface FreshnessTopEvent {
+  id: string;
+  commitSha: string;
+  commitHeadline: string | null;
+  authorLogin: string | null;
+  authoredAt: string;
+  repoName: string;
+}
+
+export interface FreshnessTopSignal {
+  id: string;
+  changeType: string;
+  pointer: string;
+}
+
+export interface FreshnessTopEvidence {
+  events: FreshnessTopEvent[];
+  signals: FreshnessTopSignal[];
+}
+
 export interface FreshnessItem {
   id: string;
   status: "red" | "yellow" | "green" | "no_doc" | "draft";
@@ -24,6 +46,20 @@ export interface FreshnessItem {
   // Backend MatchStatus is the source of truth for review state — see lib/reviewState.ts.
   // Null when the page has no DocCodeMatch row yet (newly ingested, not linked).
   matchStatus?: MatchStatus | null;
+  // S4.2 — sourced from DocFreshnessStateTransition.transitionedAt (latest row).
+  // ISO 8601 string; null when there are no transitions yet. The dashboard
+  // renders "stale since" off this, NOT off lastCodeChange (which is upstream
+  // metadata and lies after a re-compute that didn't change state).
+  transitionedAt?: string | null;
+  // S4.2 — DocCodeMatch.score on a 0-100 scale (or null when no match yet).
+  // The chip on the dashboard row renders "auto-link 0.62 ⚠" by dividing /100.
+  matchConfidence?: number | null;
+  // S4.2 — server-built one-liner ("3 commits in widgets (2d ago)") or null
+  // when there's no evidence. Frontend renders verbatim.
+  triggerSummary?: string | null;
+  // S4.2 — top-3 events + top-3 signals for the row's hover preview (no
+  // second fetch needed).
+  topEvidence?: FreshnessTopEvidence;
 }
 
 export type OnboardingStep = 1 | 2 | 3;

@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
-import type { FreshnessItem, MatchStatus } from "@/data/types";
+import type { FreshnessItem, FreshnessTopEvidence, MatchStatus } from "@/data/types";
 import fixtures from "@/data/freshnessFixtures.json";
 import coverageGapsFixtures from "@/data/coverageGapsFixtures.json";
 
@@ -24,6 +24,11 @@ export interface ApiFreshnessItem {
   computedAt: string;
   isAiGenerated: boolean;
   isDraft: boolean;
+  // S4.1 surface (also see FreshnessItem in data/types.ts for field docs).
+  transitionedAt: string | null;
+  matchConfidence: number | null;
+  triggerSummary: string | null;
+  topEvidence: FreshnessTopEvidence;
 }
 
 // P3 — coverage gap discriminator. Phase 1 plumbs a single literal
@@ -104,6 +109,11 @@ export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
     isAiGenerated: item.isAiGenerated,
     matchId: item.matchId ?? null,
     matchStatus: item.matchStatus ?? null,
+    // S4.2 — pass through the new dashboard-row fields.
+    transitionedAt: item.transitionedAt ?? null,
+    matchConfidence: item.matchConfidence ?? null,
+    triggerSummary: item.triggerSummary ?? null,
+    topEvidence: item.topEvidence ?? { events: [], signals: [] },
   };
 }
 
@@ -213,6 +223,13 @@ export function useUndismissCoverageGap() {
 
 export type SyncStage = "idle" | "ingesting" | "linking" | "computing" | "done";
 
+// Sprint item 1 — structured warnings the worker accumulates when individual
+// spaces / pages fail mid-sync but the overall run completes. The `kind`
+// discriminator lets the toast render category-specific copy.
+export type SyncPartialError =
+  | { kind: "space_list_pages"; spaceKey: string; spaceId: string; message: string }
+  | { kind: "page_content_fetch"; pageId: string; spaceKey: string; message: string };
+
 export interface ConfluenceStatus {
   connected: boolean;
   siteUrl?: string;
@@ -221,6 +238,7 @@ export interface ConfluenceStatus {
   syncStartedAt?: string | null;
   syncFinishedAt?: string | null;
   syncError?: string | null;
+  syncErrorSummary?: SyncPartialError[] | null;
 }
 
 function buildMockConfluenceStatus(): ConfluenceStatus {
@@ -260,18 +278,51 @@ function buildMockConfluenceStatus(): ConfluenceStatus {
     syncStage: "done",
     syncStartedAt: startedAtIso,
     syncFinishedAt: newFinishedAt,
+    // Mock-mode demonstrates the partial-warnings code path on every cycle's
+    // `done` tick. Real backend NULL-clears this on a clean run, so this is
+    // intentional sample data for demo / screenshot purposes only.
+    syncErrorSummary: [
+      { kind: "space_list_pages", spaceId: "demo-1", spaceKey: "DEMO", message: "Demo: rate limited (429)" },
+    ],
   };
+}
+
+// Sprint item 5 — predicate exported for unit-test coverage. Single source of
+// truth for "is the worker pipeline mid-flight". A stage in this set means a
+// downstream BullMQ job is still doing work the user is watching for; the UI
+// should poll fast (1s) regardless of optimistic state.
+export function isPipelineActiveStage(stage: SyncStage | undefined | null): boolean {
+  return stage === "ingesting" || stage === "linking" || stage === "computing";
+}
+
+// Refetch-interval factory used as TanStack Query's `refetchInterval`. Factored
+// out so it's directly unit-testable without a full QueryClient harness.
+// Returns 1000 (fast poll) while any pipeline stage is active; otherwise the
+// caller-provided idleIntervalMs. Shape matches TanStack's function-form
+// refetchInterval: receives a `query`-like object with `.state.data`.
+export function computeConfluenceRefetchInterval(
+  idleIntervalMs: number,
+  query: { state: { data: ConfluenceStatus | undefined } },
+): number {
+  return isPipelineActiveStage(query.state.data?.syncStage) ? 1000 : idleIntervalMs;
 }
 
 export function useConfluenceLastSync(polling: boolean, intervalMs: number = 3000) {
   const api = useApi();
-  return useQuery({
+  return useQuery<ConfluenceStatus>({
     queryKey: ["confluence", "status", isMock()],
     queryFn: () => {
       if (isMock()) return buildMockConfluenceStatus();
       return api.get<ConfluenceStatus>("/api/v1/confluence/status");
     },
-    refetchInterval: polling ? intervalMs : false,
+    // Fast-poll (1s) while the backend pipeline is mid-flight. The caller-
+    // provided intervalMs (FreshnessPage uses 5s for idle, 1s for optimistic)
+    // only matters when NO active stage is reported. Previously the interval
+    // dropped to 5s the moment the worker entered `linking`, even though
+    // scoring could still be running — the table looked stale.
+    refetchInterval: polling
+      ? (query) => computeConfluenceRefetchInterval(intervalMs, query)
+      : false,
   });
 }
 

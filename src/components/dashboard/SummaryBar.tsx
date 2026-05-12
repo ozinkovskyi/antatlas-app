@@ -10,6 +10,13 @@ interface SummaryBarProps {
   totalSpaces: number;
   needsReviewCount: number;
   undocumentedCount?: number;
+  // Sprint item 2 — count of "structural" coverage-gap spaces, i.e. spaces
+  // surfaced by the refresh that don't yet have any trusted matches. Drives
+  // the "N new space(s)" pill so the user understands why a freshly-added
+  // Confluence space doesn't appear in the main table (trust gate hides
+  // unmatched pages); the pill deeplinks to the Coverage gaps surface
+  // pre-filtered to the structural flavour.
+  newSpaceCount?: number;
 }
 
 const statuses = [
@@ -19,7 +26,7 @@ const statuses = [
   { key: "draft" as const, label: "Draft", dotClass: "bg-accent", activeRing: "ring-accent/20" },
 ];
 
-export default function SummaryBar({ counts, activeFilter, onFilter, totalPages, totalSpaces, needsReviewCount, undocumentedCount = 0 }: SummaryBarProps) {
+export default function SummaryBar({ counts, activeFilter, onFilter, totalPages, totalSpaces, needsReviewCount, undocumentedCount = 0, newSpaceCount = 0 }: SummaryBarProps) {
   const total = counts.green + counts.yellow + counts.red;
   const healthScore = useMemo(() => {
     if (total === 0) return 100;
@@ -93,6 +100,18 @@ export default function SummaryBar({ counts, activeFilter, onFilter, totalPages,
                 className="hover:text-foreground transition-colors"
               >
                 <strong className="text-foreground font-medium">{undocumentedCount}</strong> coverage {undocumentedCount === 1 ? "gap" : "gaps"}
+              </Link>
+            </>
+          )}
+          {newSpaceCount > 0 && (
+            <>
+              <span className="text-border">·</span>
+              <Link
+                to="/dashboard/coverage-gaps?flavor=structural"
+                data-testid="new-spaces-link"
+                className="hover:text-foreground transition-colors"
+              >
+                <strong className="text-foreground font-medium">{newSpaceCount}</strong> new {newSpaceCount === 1 ? "space" : "spaces"}
               </Link>
             </>
           )}
