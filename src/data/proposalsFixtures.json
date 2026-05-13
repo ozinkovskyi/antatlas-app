@@ -13,8 +13,19 @@
         { "sha": "c7d8e9f", "message": "refactor: batch file upserts from 50 to 100", "author": "Alex Kim", "date": "2025-12-20", "repoName": "payments-core" }
       ],
       "dismissedReason": null,
+      "dismissedCategory": null,
+      "draftBodyHash": "sha256-mock-001",
+      "draftedAt": "2026-01-02T08:05:00Z",
+      "draftSignalIds": ["sig-mock-001"],
+      "draftEventIds": ["evt-mock-001", "evt-mock-002"],
+      "draftModel": "claude-sonnet-4-6",
+      "draftError": null,
+      "applyingAt": null,
+      "appliedAt": null,
+      "confluenceDraftLink": null,
+      "applyError": null,
       "createdAt": "2026-01-02T08:00:00Z",
-      "updatedAt": "2026-01-02T08:00:00Z"
+      "updatedAt": "2026-01-02T08:05:00Z"
     }
   ],
   "match-mock-002": [
@@ -30,6 +41,17 @@
         { "sha": "f0a1b2c", "message": "feat: generate LLM change summary for stale pages", "author": "Sam Rivera", "date": "2026-01-10", "repoName": "payments-core" }
       ],
       "dismissedReason": null,
+      "dismissedCategory": null,
+      "draftBodyHash": null,
+      "draftedAt": null,
+      "draftSignalIds": [],
+      "draftEventIds": [],
+      "draftModel": null,
+      "draftError": "no-consent",
+      "applyingAt": null,
+      "appliedAt": null,
+      "confluenceDraftLink": null,
+      "applyError": null,
       "createdAt": "2026-01-11T09:00:00Z",
       "updatedAt": "2026-01-11T09:00:00Z"
     }
@@ -48,8 +70,19 @@
         { "sha": "d0e1f2a", "message": "fix: handle missing repo in webhook payload gracefully", "author": "Sam Rivera", "date": "2026-01-15", "repoName": "payments-core" }
       ],
       "dismissedReason": null,
+      "dismissedCategory": null,
+      "draftBodyHash": "sha256-mock-005",
+      "draftedAt": "2026-01-19T10:05:00Z",
+      "draftSignalIds": ["sig-mock-005a", "sig-mock-005b"],
+      "draftEventIds": ["evt-mock-005a", "evt-mock-005b"],
+      "draftModel": "claude-sonnet-4-6",
+      "draftError": null,
+      "applyingAt": null,
+      "appliedAt": null,
+      "confluenceDraftLink": null,
+      "applyError": null,
       "createdAt": "2026-01-19T10:00:00Z",
-      "updatedAt": "2026-01-19T10:00:00Z"
+      "updatedAt": "2026-01-19T10:05:00Z"
     }
   ],
   "match-mock-006": [
@@ -65,6 +98,17 @@
         { "sha": "3b4c5d6", "message": "feat: add search and collapsible repo list to settings", "author": "Jordan Lee", "date": "2026-01-25", "repoName": "web-dashboard" }
       ],
       "dismissedReason": null,
+      "dismissedCategory": null,
+      "draftBodyHash": null,
+      "draftedAt": null,
+      "draftSignalIds": [],
+      "draftEventIds": [],
+      "draftModel": null,
+      "draftError": "macro-bearing",
+      "applyingAt": null,
+      "appliedAt": null,
+      "confluenceDraftLink": null,
+      "applyError": null,
       "createdAt": "2026-01-26T08:00:00Z",
       "updatedAt": "2026-01-26T08:00:00Z"
     }
@@ -82,8 +126,19 @@
         { "sha": "3f4a5b6", "message": "feat: send Slack alert on freshness score downgrade", "author": "Jordan Lee", "date": "2026-01-12", "repoName": "payments-core" }
       ],
       "dismissedReason": null,
+      "dismissedCategory": null,
+      "draftBodyHash": "sha256-mock-008",
+      "draftedAt": "2026-01-13T07:05:00Z",
+      "draftSignalIds": ["sig-mock-008"],
+      "draftEventIds": ["evt-mock-008"],
+      "draftModel": "claude-sonnet-4-6",
+      "draftError": null,
+      "applyingAt": null,
+      "appliedAt": null,
+      "confluenceDraftLink": null,
+      "applyError": null,
       "createdAt": "2026-01-13T07:00:00Z",
-      "updatedAt": "2026-01-13T07:00:00Z"
+      "updatedAt": "2026-01-13T07:05:00Z"
     }
   ]
 }

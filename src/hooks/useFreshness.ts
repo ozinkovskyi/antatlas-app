@@ -105,7 +105,20 @@ export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
     lastCodeChange: item.codeLastChangedAt ?? "",
     lastDocUpdate: item.docLastUpdatedAt ?? "",
     confluenceUrl,
-    commits: [],
+    // Impact-2 — derive commits from topEvidence.events so the Impact
+    // column has real types + file count. filesChanged is backend-capped
+    // at 20 paths per event; fileCount on Impact is the de-duped union
+    // across events (see summarizeImpact in lib/freshness.ts).
+    commits: (item.topEvidence?.events ?? []).map((e) => ({
+      sha: e.commitSha,
+      message: e.commitHeadline ?? "",
+      author: e.authorLogin ?? "",
+      date: e.authoredAt,
+      filesChanged: e.filesChanged ?? [],
+      url: e.repoFullName && e.commitSha
+        ? `https://github.com/${e.repoFullName}/commit/${e.commitSha}`
+        : "",
+    })),
     isAiGenerated: item.isAiGenerated,
     matchId: item.matchId ?? null,
     matchStatus: item.matchStatus ?? null,

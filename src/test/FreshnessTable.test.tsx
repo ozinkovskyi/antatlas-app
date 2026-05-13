@@ -220,3 +220,137 @@ describe("FreshnessTable — trigger one-liner (S4.5)", () => {
     expect(screen.queryByTestId("trigger-summary")).not.toBeInTheDocument();
   });
 });
+
+// Impact-2 — the Impact column derives from `item.commits[]`. Before
+// Impact-2 this array was always `[]` (hardcoded in useFreshness), so
+// the column rendered an em-dash for every live row. These tests pin
+// the rendered output once commits are populated from topEvidence.
+describe("FreshnessTable — Impact column rendering (Impact-2)", () => {
+  it("renders an em-dash when commits is empty (pre-Impact-2 behavior / no events)", () => {
+    renderTable({ data: [makeItem({ commits: [] })] });
+    // The Impact cell shows "—" when no commits exist. This is also what
+    // backwards-compat callers (older API payloads without filesChanged)
+    // will see, so it's the safety floor.
+    const cells = screen.getAllByText("—");
+    expect(cells.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("renders commit type + file count when commits[] has a `feat:`-prefixed commit", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            {
+              sha: "abc1234",
+              message: "feat: add /api/test/ping endpoint",
+              author: "alice",
+              date: "2026-05-13T14:59:13Z",
+              filesChanged: ["routes/index.js", "routes/testRouter.js"],
+              url: "https://github.com/acme/api/commit/abc1234",
+            },
+          ],
+        }),
+      ],
+    });
+    expect(screen.getByText("feat")).toBeInTheDocument();
+    expect(screen.getByText(/2 files/)).toBeInTheDocument();
+  });
+
+  it("classifies a non-conventional commit message as 'other'", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            {
+              sha: "d75e409",
+              message: "add /api/test/ping no-auth health endpoint for workflow testing",
+              author: "alice",
+              date: "2026-05-13T14:59:13Z",
+              filesChanged: ["routes/index.js", "routes/testRouter.js"],
+              url: "",
+            },
+          ],
+        }),
+      ],
+    });
+    // The cc_api commit doesn't start with feat:/fix:/etc → parseCommitType
+    // returns "other", weight 1, file count 2. This is the exact scenario
+    // from the cc_api workflow demo.
+    expect(screen.getByText("other")).toBeInTheDocument();
+    expect(screen.getByText(/2 files/)).toBeInTheDocument();
+  });
+
+  it("dedupes filesChanged across multiple commits in the same row", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            {
+              sha: "a",
+              message: "feat: x",
+              author: "alice",
+              date: "2026-05-13T14:59:13Z",
+              filesChanged: ["routes/index.js", "routes/testRouter.js"],
+              url: "",
+            },
+            {
+              sha: "b",
+              message: "fix: y",
+              author: "bob",
+              date: "2026-05-13T14:30:00Z",
+              filesChanged: ["routes/index.js"], // duplicate
+              url: "",
+            },
+          ],
+        }),
+      ],
+    });
+    // Set-union dedupe → 2 unique files, not 3.
+    expect(screen.getByText(/2 files/)).toBeInTheDocument();
+  });
+
+  it("singular 'file' when exactly one unique path", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            {
+              sha: "a",
+              message: "feat: x",
+              author: "alice",
+              date: "2026-05-13T14:59:13Z",
+              filesChanged: ["routes/index.js"],
+              url: "",
+            },
+          ],
+        }),
+      ],
+    });
+    expect(screen.getByText(/1 file/)).toBeInTheDocument();
+    expect(screen.queryByText(/1 files/)).not.toBeInTheDocument();
+  });
+
+  it("shows '0 files' when commits exist but filesChanged is empty (event-only fallback)", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            {
+              sha: "a",
+              message: "feat: x",
+              author: "alice",
+              date: "2026-05-13T14:59:13Z",
+              filesChanged: [],
+              url: "",
+            },
+          ],
+        }),
+      ],
+    });
+    // This catches the back-compat case where the backend returns an
+    // event without filesChanged (older deployments). The Impact column
+    // still renders the type, just with 0 files.
+    expect(screen.getByText("feat")).toBeInTheDocument();
+    expect(screen.getByText(/0 files/)).toBeInTheDocument();
+  });
+});

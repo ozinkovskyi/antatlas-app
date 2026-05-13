@@ -1,6 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { MemoryRouter } from "react-router-dom";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import type { FreshnessItem, MatchEvidence } from "../data/types";
+
+// E3 — ProposalRow uses Tooltip + Link, so wrap every render in providers
+// to satisfy Radix + react-router context.
+const render = (ui: ReactElement) =>
+  rtlRender(
+    <MemoryRouter>
+      <TooltipProvider>{ui}</TooltipProvider>
+    </MemoryRouter>,
+  );
 
 // Mock the match evidence hooks so DetailPanel can render without an Auth provider
 // or a QueryClient. The contract under test is: DetailPanel mounts MatchEvidencePanel
@@ -21,9 +33,20 @@ vi.mock("../hooks/useMatchEvidence", () => ({
 
 const mockUseProposals = vi.fn();
 const mockDismissMutate = vi.fn();
+const mockApproveProposalMutate = vi.fn();
+const mockUseProposalDetail = vi.fn();
 vi.mock("../hooks/useProposals", () => ({
   useProposals: (params: { matchId?: string | null; status?: string }) => mockUseProposals(params),
   useDismissProposal: () => ({ mutate: mockDismissMutate, isPending: false }),
+  useApproveProposal: () => ({ mutate: mockApproveProposalMutate, isPending: false }),
+  useProposalDetail: (id: string | null) => mockUseProposalDetail(id),
+}));
+
+// E3 — ProposalRow uses useLlmFeatures to gate the Approve button on consent.
+const mockUseLlmFeatures = vi.fn();
+vi.mock("@/hooks/useLlmFeatures", () => ({
+  useLlmFeatures: () => mockUseLlmFeatures(),
+  useUpdateLlmFeatures: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 // P1.4d — DetailPanel now also fetches event-driven freshness evidence.
@@ -88,6 +111,9 @@ beforeEach(() => {
   mockUseProposals.mockReturnValue({ data: [], isLoading: false });
   // P1.4d — default to "no evidence yet" for tests that don't care about it
   mockUseFreshnessDetail.mockReturnValue({ data: undefined, isLoading: false });
+  // E3 — defaults: consent OFF (matches production default), detail not loaded.
+  mockUseLlmFeatures.mockReturnValue({ data: { docBodyToLLM: false, drafterTokenBudgetPerHour: 10000 }, isLoading: false });
+  mockUseProposalDetail.mockReturnValue({ data: undefined, isLoading: false });
 });
 
 describe("DetailPanel — match evidence wiring (T2)", () => {
@@ -156,8 +182,21 @@ describe("DetailPanel — proposals (T7)", () => {
       { sha: "abc1234567", message: "rename endpoint", author: "alice", date: "2026-04-20", repoName: "api" },
     ],
     dismissedReason: null,
+    // E3 — F3 fields required by ProposalRow. This fixture represents a
+    // proposal where the drafter has already produced a draft body.
+    dismissedCategory: null,
+    draftBodyHash: "sha256-abc",
+    draftedAt: "2026-04-20T00:05:00Z",
+    draftSignalIds: ["sig-1"],
+    draftEventIds: ["evt-1"],
+    draftModel: "claude-sonnet-4-6",
+    draftError: null,
+    applyingAt: null,
+    appliedAt: null,
+    confluenceDraftLink: null,
+    applyError: null,
     createdAt: "2026-04-20T00:00:00Z",
-    updatedAt: "2026-04-20T00:00:00Z",
+    updatedAt: "2026-04-20T00:05:00Z",
   };
 
   it("hides proposals section when there are none", () => {
@@ -178,15 +217,18 @@ describe("DetailPanel — proposals (T7)", () => {
     expect(screen.getByTestId("proposal-commit")).toHaveTextContent("abc1234");
   });
 
-  it("dismiss button calls useDismissProposal with the proposal id", () => {
+  it("reject dropdown calls useDismissProposal with the proposal id + structured category", () => {
     mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
     mockUseProposals.mockReturnValue({ data: [driftingProposal], isLoading: false });
     render(<DetailPanel item={baseItem} onClose={() => {}} />);
 
-    fireEvent.click(screen.getByTestId("proposal-dismiss"));
+    // Open the reject dropdown, then click "wrong-scope".
+    fireEvent.click(screen.getByTestId("proposal-reject"));
+    fireEvent.click(screen.getByTestId("proposal-reject-wrong-scope"));
     expect(mockDismissMutate).toHaveBeenCalledWith({
       id: "prop-1",
       reason: expect.any(String),
+      category: "wrong-scope",
     });
   });
 

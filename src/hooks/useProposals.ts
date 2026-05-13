@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
-import type { DocProposalStatus, DocUpdateProposal } from "@/data/types";
+import type {
+  DismissCategory,
+  DocProposalStatus,
+  DocUpdateProposal,
+  DocUpdateProposalDetail,
+} from "@/data/types";
 import proposalsFixtures from "@/data/proposalsFixtures.json";
 
 import { isMock } from "@/lib/demoMode";
@@ -29,19 +34,130 @@ export function useProposals(params: { matchId?: string | null; status?: DocProp
   });
 }
 
+// F3 (E1) — detail view used by the diff renderer. Lazy-fetches a single
+// proposal with `draftBody` + `currentBody` (Confluence body, fetched
+// ephemerally on the backend; never persisted by the API route).
+//
+// `enabled` is gated externally — the typical caller `useProposalDetail(id)`
+// receives an explicit truthy `id` from the UI when the diff panel opens.
+export function useProposalDetail(id: string | null) {
+  const api = useApi();
+  return useQuery<DocUpdateProposalDetail | null>({
+    queryKey: ["proposal-detail", id, isMock()],
+    enabled: !!id,
+    queryFn: async () => {
+      if (!id) return null;
+      if (isMock()) return buildMockDetail(id);
+      return api.get<DocUpdateProposalDetail>(`/api/v1/proposals/${id}`);
+    },
+  });
+}
+
+// Mock detail envelope assembled from the list fixture. The mock supplies
+// placeholder XHTML for currentBody + draftBody so the diff component has
+// something to render in demo mode — these are deliberately NOT realistic
+// customer content (per E1 trust verify).
+function buildMockDetail(id: string): DocUpdateProposalDetail {
+  const all = Object.values(proposalsByMatchId).flat() as DocUpdateProposal[];
+  const proposal = all.find((p) => p.id === id) ?? null;
+  if (!proposal) {
+    return {
+      proposal: {} as DocUpdateProposal,
+      draftBody: null,
+      currentBody: null,
+      currentBodyError: "mock-not-found",
+    };
+  }
+  return {
+    proposal,
+    draftBody:
+      proposal.draftError === null
+        ? "<h2>Mock drafted body</h2><p>Replace this with the real Claude output.</p>"
+        : null,
+    currentBody: "<h2>Mock current body</h2><p>This is a placeholder, not real content.</p>",
+    currentBodyError: null,
+  };
+}
+
 interface DismissInput {
   id: string;
   reason: string;
+  category?: DismissCategory;
 }
 
 export function useDismissProposal() {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, reason }: DismissInput) =>
-      api.post<DocUpdateProposal>(`/api/v1/proposals/${id}/dismiss`, { reason }),
+    mutationFn: ({ id, reason, category }: DismissInput) =>
+      api.post<DocUpdateProposal>(`/api/v1/proposals/${id}/dismiss`, { reason, category }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["proposals"] });
+    },
+  });
+}
+
+interface ApproveInput {
+  id: string;
+}
+
+interface ApproveResponse {
+  applying: true;
+  writebackEnabled: boolean;
+}
+
+// F3 (E1) — approve a proposal. Optimistic flip to `status='applying'` so
+// the row's spinner appears instantly; rollback on error. List + detail
+// caches are both touched so the user sees consistent state regardless of
+// which view they're on.
+export function useApproveProposal() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: ApproveInput) =>
+      api.post<ApproveResponse>(`/api/v1/proposals/${id}/approve`, {}),
+    onMutate: async ({ id }) => {
+      await qc.cancelQueries({ queryKey: ["proposals"] });
+      await qc.cancelQueries({ queryKey: ["proposal-detail", id] });
+
+      // Snapshot for rollback.
+      const listSnapshots = qc.getQueriesData<DocUpdateProposal[]>({ queryKey: ["proposals"] });
+      const detailSnapshot = qc.getQueryData<DocUpdateProposalDetail>([
+        "proposal-detail",
+        id,
+        isMock(),
+      ]);
+
+      // Optimistic update on every cached list that contains this proposal.
+      qc.setQueriesData<DocUpdateProposal[]>({ queryKey: ["proposals"] }, (rows) =>
+        rows?.map((p) =>
+          p.id === id ? { ...p, status: "applying", applyingAt: new Date().toISOString() } : p,
+        ),
+      );
+      // Optimistic update on the detail view if it's cached.
+      if (detailSnapshot?.proposal) {
+        qc.setQueryData<DocUpdateProposalDetail>(["proposal-detail", id, isMock()], {
+          ...detailSnapshot,
+          proposal: {
+            ...detailSnapshot.proposal,
+            status: "applying",
+            applyingAt: new Date().toISOString(),
+          },
+        });
+      }
+
+      return { listSnapshots, detailSnapshot };
+    },
+    onError: (_err, { id }, context) => {
+      // Rollback both list + detail caches on failure.
+      context?.listSnapshots?.forEach(([key, value]) => qc.setQueryData(key, value));
+      if (context?.detailSnapshot) {
+        qc.setQueryData(["proposal-detail", id, isMock()], context.detailSnapshot);
+      }
+    },
+    onSettled: (_data, _err, { id }) => {
+      qc.invalidateQueries({ queryKey: ["proposals"] });
+      qc.invalidateQueries({ queryKey: ["proposal-detail", id] });
     },
   });
 }

@@ -9,6 +9,10 @@ export interface CommitDetail {
 
 // S4.1 — top-3 evidence sample sent on each dashboard list row so the row
 // can render a hover preview without a second fetch.
+//
+// Impact-1 — `filesChanged` + `repoFullName` added so the dashboard Impact
+// column can derive `{types, fileCount}` without a second fetch. Backend
+// caps filesChanged at 20 paths per event.
 export interface FreshnessTopEvent {
   id: string;
   commitSha: string;
@@ -16,6 +20,8 @@ export interface FreshnessTopEvent {
   authorLogin: string | null;
   authoredAt: string;
   repoName: string;
+  repoFullName?: string;
+  filesChanged?: string[];
 }
 
 export interface FreshnessTopSignal {
@@ -152,7 +158,43 @@ export interface MatchEvidence {
 
 // ── Doc update proposals ──────────────────────────────────────────────
 
-export type DocProposalStatus = "open" | "dismissed" | "applied";
+// F3 (E1) — extended to mirror the Prisma DocProposalStatus enum. `applying`
+// covers the window between Approve click and Confluence write-back resolve;
+// `superseded` is set by the drafter when a new breaking signal invalidates
+// the in-flight proposal.
+export type DocProposalStatus = "open" | "dismissed" | "applied" | "applying" | "superseded";
+
+// Structured reject categories emitted by E3's dropdown. Kept here so the
+// list is the single source of truth for both `useDismissProposal` callers
+// and any G1 eval-rubric parsing.
+export const DISMISS_CATEGORIES = [
+  "wrong-scope",
+  "low-confidence",
+  "out-of-date",
+  "other",
+] as const;
+export type DismissCategory = (typeof DISMISS_CATEGORIES)[number];
+
+// F3 drafter-abstain reasons, surfaced on the proposal row to explain why
+// no draft body was generated. These mirror the values the worker writes
+// to `draftError` in B1. UI maps each to copy + an inline action hint.
+export type DraftErrorReason =
+  | "no-consent"
+  | "low-confidence"
+  | "evergreen"
+  | "macro-bearing"
+  | "oversized"
+  | "budget-exhausted"
+  | "invalid-output";
+
+// F3 apply errors emitted by F1's write-back + B4's stuck reaper. Maps to
+// "Retry" UX vs "Why?" UX on the row.
+export type ApplyErrorReason =
+  | "target-deleted"
+  | "version-conflict"
+  | "auth-failed"
+  | "rate-limited"
+  | "stuck-applying-reaped";
 
 export interface ProposalCommit {
   sha: string;
@@ -177,6 +219,32 @@ export interface DocUpdateProposal {
   changeSummary: string | null;
   relatedCommits: ProposalCommit[] | null;
   dismissedReason: string | null;
+  // F3 (E1) — structured reject category (parallel to free-text dismissedReason).
+  // Backend stores this directly; list view renders it on rejected rows.
+  dismissedCategory: DismissCategory | null;
+  // F3 — draft metadata (set by B1's drafter; null until then). `draftBody`
+  // is NOT on the list response (~50KB × N rows); fetch via useProposalDetail.
+  draftBodyHash: string | null;
+  draftedAt: string | null;
+  draftSignalIds: string[];
+  draftEventIds: string[];
+  draftModel: string | null;
+  draftError: DraftErrorReason | null;
+  // F3 — apply state (set by approve + F1's write-back).
+  applyingAt: string | null;
+  appliedAt: string | null;
+  confluenceDraftLink: string | null;
+  applyError: ApplyErrorReason | null;
   createdAt: string;
   updatedAt: string;
+}
+
+// F3 (E1) — detail-view envelope returned by GET /api/v1/proposals/:id.
+// `currentBody` is fetched ephemerally from Confluence at request time and
+// never persisted; null + sentinel error string when fetch fails.
+export interface DocUpdateProposalDetail {
+  proposal: DocUpdateProposal;
+  draftBody: string | null;
+  currentBody: string | null;
+  currentBodyError: string | null;
 }

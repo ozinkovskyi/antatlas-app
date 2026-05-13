@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { X, ExternalLink, GitCommit, User, Clock, Pencil, FolderOpen, BookOpen, ChevronDown, ChevronRight, Loader2, AlertCircle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import type { FreshnessItem, CommitDetail, MatchTarget, DocUpdateProposal } from "@/data/types";
+import type { FreshnessItem, CommitDetail, MatchTarget, MatchStatus } from "@/data/types";
+import { ProposalRow } from "@/components/dashboard/ProposalRow";
 import {
   parseCommitType,
   commitTypeColor,
@@ -288,7 +289,13 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
             {item.matchId && <MatchEvidenceSection matchId={item.matchId} />}
 
             {/* Suggested updates — open DocUpdateProposals for this match */}
-            {item.matchId && <ProposalsSection matchId={item.matchId} />}
+            {item.matchId && (
+              <ProposalsSection
+                matchId={item.matchId}
+                matchStatus={item.matchStatus}
+                matchConfidence={item.matchConfidence}
+              />
+            )}
 
             {/* Grouped changes */}
             {groups.length > 0 && (
@@ -429,7 +436,19 @@ function MatchEvidenceSection({ matchId }: { matchId: string }) {
 
 // ── Proposals section ────────────────────────────────────────────────
 
-function ProposalsSection({ matchId }: { matchId: string }) {
+// E3 — ProposalsSection now passes matchStatus + matchConfidence to each row
+// so ProposalRow can gate its Approve button on whether the underlying
+// match is freshness-eligible. ProposalRow itself moved to its own file
+// under components/dashboard/ProposalRow.tsx for isolated testability.
+function ProposalsSection({
+  matchId,
+  matchStatus,
+  matchConfidence,
+}: {
+  matchId: string;
+  matchStatus?: MatchStatus | null;
+  matchConfidence?: number | null;
+}) {
   const { data: proposals, isLoading } = useProposals({ matchId, status: "open" });
   const dismiss = useDismissProposal();
 
@@ -446,88 +465,12 @@ function ProposalsSection({ matchId }: { matchId: string }) {
           <ProposalRow
             key={p.id}
             proposal={p}
-            onDismiss={(reason) => dismiss.mutate({ id: p.id, reason })}
+            matchStatus={matchStatus ?? undefined}
+            matchConfidence={matchConfidence ?? undefined}
+            onDismiss={({ reason, category }) => dismiss.mutate({ id: p.id, reason, category })}
             pending={dismiss.isPending}
           />
         ))}
-      </div>
-    </div>
-  );
-}
-
-function ProposalRow({
-  proposal,
-  onDismiss,
-  pending,
-}: {
-  proposal: DocUpdateProposal;
-  onDismiss: (reason: string) => void;
-  pending: boolean;
-}) {
-  const tone =
-    proposal.triggeringState === "stale"
-      ? "border-destructive/15 bg-destructive/5"
-      : "border-warning/15 bg-warning/5";
-  const stateLabel = proposal.triggeringState === "stale" ? "Stale" : "Drifting";
-  const commits = proposal.relatedCommits ?? [];
-
-  return (
-    <div
-      data-testid="proposal-row"
-      data-proposal-id={proposal.id}
-      data-triggering-state={proposal.triggeringState}
-      className={`rounded-lg border ${tone} px-3 py-2 space-y-2`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-2xs font-semibold uppercase tracking-wider">{stateLabel}</span>
-        <span className="text-2xs text-muted-foreground">{formatRelative(proposal.createdAt)}</span>
-      </div>
-      {proposal.changeSummary && (
-        <p className="text-2xs text-text-secondary leading-relaxed">{proposal.changeSummary}</p>
-      )}
-      {commits.length > 0 && (
-        <ul className="space-y-1">
-          {commits.slice(0, 3).map((c) => (
-            <li
-              key={c.sha}
-              data-testid="proposal-commit"
-              data-unreachable={c.unreachable ? "true" : undefined}
-              className={`text-2xs font-mono text-muted-foreground truncate ${
-                c.unreachable ? "opacity-60" : ""
-              }`}
-              title={c.unreachable ? "This commit was force-pushed away and may not resolve on the remote" : undefined}
-            >
-              <span className={`text-foreground ${c.unreachable ? "line-through" : ""}`}>
-                {c.sha.slice(0, 7)}
-              </span>{" "}
-              {c.message}
-              {c.unreachable && (
-                <span
-                  data-testid="proposal-commit-unreachable-badge"
-                  className="ml-1 inline-block rounded bg-warning/10 px-1 py-0.5 text-[10px] font-sans normal-case tracking-normal text-warning-foreground"
-                >
-                  unreachable
-                </span>
-              )}
-            </li>
-          ))}
-          {commits.length > 3 && (
-            <li className="text-2xs text-muted-foreground italic">
-              +{commits.length - 3} more
-            </li>
-          )}
-        </ul>
-      )}
-      <div className="flex justify-end pt-1">
-        <button
-          type="button"
-          data-testid="proposal-dismiss"
-          disabled={pending}
-          onClick={() => onDismiss("dismissed from freshness panel")}
-          className="text-2xs text-muted-foreground hover:text-foreground disabled:opacity-40"
-        >
-          Dismiss
-        </button>
       </div>
     </div>
   );

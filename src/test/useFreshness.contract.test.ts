@@ -155,6 +155,105 @@ describe("useFreshness contract: toFreshnessItem", () => {
       expect(ui.topEvidence).toEqual({ events: [], signals: [] });
     });
   });
+
+  // Impact-2 — Impact column derives from `commits[]`. The mapper now
+  // populates it from topEvidence.events so the column shows real types
+  // + file count on the live dashboard (was always empty before).
+  describe("Impact-2 — commits derived from topEvidence.events", () => {
+    it("maps a single event into a CommitDetail with all fields populated", () => {
+      const topEvidence = {
+        events: [
+          {
+            id: "evt-1",
+            commitSha: "a1b2c3d",
+            commitHeadline: "feat: rename /widgets → /items",
+            authorLogin: "alice",
+            authoredAt: "2026-05-09T00:00:00.000Z",
+            repoName: "api",
+            repoFullName: "acme/api",
+            filesChanged: ["src/api/items.ts", "src/api/widgets.ts"],
+          },
+        ],
+        signals: [],
+      };
+      const ui = toFreshnessItem({ ...baseApiItem, topEvidence });
+      expect(ui.commits).toHaveLength(1);
+      expect(ui.commits[0]).toEqual({
+        sha: "a1b2c3d",
+        message: "feat: rename /widgets → /items",
+        author: "alice",
+        date: "2026-05-09T00:00:00.000Z",
+        filesChanged: ["src/api/items.ts", "src/api/widgets.ts"],
+        url: "https://github.com/acme/api/commit/a1b2c3d",
+      });
+    });
+
+    it("commits is empty when topEvidence.events is empty", () => {
+      expect(toFreshnessItem(baseApiItem).commits).toEqual([]);
+    });
+
+    it("falls back to empty string for missing commitHeadline / authorLogin", () => {
+      const topEvidence = {
+        events: [
+          {
+            id: "evt-1",
+            commitSha: "abc",
+            commitHeadline: null,
+            authorLogin: null,
+            authoredAt: "2026-05-09T00:00:00.000Z",
+            repoName: "api",
+            repoFullName: "acme/api",
+            filesChanged: [],
+          },
+        ],
+        signals: [],
+      };
+      const ui = toFreshnessItem({ ...baseApiItem, topEvidence });
+      expect(ui.commits[0]!.message).toBe("");
+      expect(ui.commits[0]!.author).toBe("");
+    });
+
+    it("falls back to empty filesChanged array when the API omits the field (old payloads)", () => {
+      const topEvidence = {
+        events: [
+          {
+            id: "evt-1",
+            commitSha: "abc",
+            commitHeadline: "feat: x",
+            authorLogin: "a",
+            authoredAt: "2026-05-09T00:00:00.000Z",
+            repoName: "api",
+            // repoFullName + filesChanged absent
+          },
+        ],
+        signals: [],
+      };
+      const ui = toFreshnessItem({ ...baseApiItem, topEvidence });
+      expect(ui.commits[0]!.filesChanged).toEqual([]);
+      // No repoFullName → no URL we can build → empty string.
+      expect(ui.commits[0]!.url).toBe("");
+    });
+
+    it("builds the GitHub commit URL when repoFullName + commitSha are present", () => {
+      const topEvidence = {
+        events: [
+          {
+            id: "evt-1",
+            commitSha: "deadbeef",
+            commitHeadline: "feat: y",
+            authorLogin: "b",
+            authoredAt: "2026-05-09T00:00:00.000Z",
+            repoName: "api",
+            repoFullName: "acme/api",
+            filesChanged: [],
+          },
+        ],
+        signals: [],
+      };
+      const ui = toFreshnessItem({ ...baseApiItem, topEvidence });
+      expect(ui.commits[0]!.url).toBe("https://github.com/acme/api/commit/deadbeef");
+    });
+  });
 });
 
 // P3 — coverage-gaps roadmap (Phase 1). Pinning the type contract so a

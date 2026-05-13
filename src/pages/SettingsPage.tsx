@@ -14,6 +14,7 @@ import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { FreshnessTuningPanel } from "@/components/settings/FreshnessTuningPanel";
 import { RetentionPanel } from "@/components/settings/RetentionPanel";
+import { ConfluenceAiDraftsSection } from "@/components/settings/ConfluenceAiDraftsSection";
 
 const densityOptions: { value: Density; label: string; description: string; lineCount: number; gap: string }[] = [
   { value: "compact",     label: "Compact",     description: "More rows visible",   lineCount: 5, gap: "gap-[3px]" },
@@ -604,6 +605,11 @@ function ConfluenceIntegrationRow({
           )}
         </div>
       </div>
+      {/* D1 — AI-drafted suggestions consent. docBodyToLLM is a SEPARATE
+          consent class from noLLMMode; the copy here must name "doc body"
+          + "Anthropic Claude" so users don't conflate the two. Default OFF
+          enforced by the backend; the toggle just reflects current state. */}
+      {connected && <ConfluenceAiDraftsSection />}
       {/* P3.A.3 — webhook setup runbook. Only shown when Confluence is
           connected. Auto-subscription (P3.B.1) ships separately; until
           then operators paste the URL below into Confluence admin. */}
