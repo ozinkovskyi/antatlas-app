@@ -6,6 +6,7 @@ import type {
 } from "@/hooks/useFreshnessDetail";
 import type { MatchStatus } from "@/data/types";
 import { useApproveMatch } from "@/hooks/useMatchEvidence";
+import { shortSha } from "@/lib/freshness";
 
 // P1.4d — bullet-list rendering of the freshness decision's evidence.
 //
@@ -46,10 +47,6 @@ const CHANGE_LABEL: Record<SpecChangeType, string> = {
   schema_field_type_changed: "Schema field type changed",
   auth_requirement_changed: "Auth requirement changed",
 };
-
-function shortSha(sha: string): string {
-  return sha.slice(0, 7);
-}
 
 function repoUrl(repoFullName: string, commitSha: string, prNumber: number | null) {
   const base = `https://github.com/${repoFullName}`;

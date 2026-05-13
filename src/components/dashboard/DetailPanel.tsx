@@ -9,6 +9,7 @@ import {
   computePriority,
   PRIORITY_CONFIG,
   TYPE_SIGNIFICANCE,
+  shortSha,
   type CommitType,
 } from "@/lib/freshness";
 import MatchEvidencePanel from "@/components/dashboard/MatchEvidencePanel";
@@ -341,10 +342,11 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
                               href={commit.url}
                               target="_blank"
                               rel="noopener noreferrer"
+                              title={commit.sha}
                               className="shrink-0 flex items-center gap-1 rounded bg-surface-subtle px-1.5 py-0.5 text-2xs font-mono text-muted-foreground hover:text-foreground transition-colors"
                             >
                               <GitCommit className="h-2.5 w-2.5" />
-                              {commit.sha}
+                              {shortSha(commit.sha)}
                             </a>
                           </div>
 

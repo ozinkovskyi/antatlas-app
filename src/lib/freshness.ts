@@ -74,6 +74,16 @@ export function commitTypeColor(type: CommitType): string {
   }
 }
 
+/**
+ * Standard git short-SHA — first 7 hex chars. Used in every commit-pill
+ * in the dashboard to keep the row compact. Centralized here so the
+ * truncation length stays consistent across surfaces (DetailPanel,
+ * FreshnessEvidenceList, ProposalRow).
+ */
+export function shortSha(sha: string): string {
+  return sha.slice(0, 7);
+}
+
 // ── Priority computation ────────────────────────────────────────────
 
 export type PriorityLevel = "critical" | "high" | "medium" | "low";
