@@ -227,25 +227,26 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
 
             {/* P1.4d — Evidence list (events + breaking spec signals). Each
                 row references a deterministic record in the engine's event
-                log so reviewers can audit "this is stale because…". */}
-            {item.status !== "no_doc" && (
+                log so reviewers can audit "this is stale because…". The
+                section hides entirely when there's no data (query error /
+                missing pageId); the legitimately-empty case is rendered
+                with contextualized copy by FreshnessEvidenceList itself. */}
+            {item.status !== "no_doc" && (evidenceLoading || freshnessDetail?.evidence) && (
               <section>
                 <h3 className="text-2xs font-semibold uppercase tracking-wider text-text-secondary mb-2">
                   Evidence
                 </h3>
                 {evidenceLoading ? (
                   <p className="text-sm text-muted-foreground italic">Loading evidence…</p>
-                ) : freshnessDetail?.evidence ? (
+                ) : (
                   <FreshnessEvidenceList
-                    events={freshnessDetail.evidence.events}
-                    signals={freshnessDetail.evidence.signals}
-                    truncated={freshnessDetail.evidence.truncated}
+                    events={freshnessDetail!.evidence.events}
+                    signals={freshnessDetail!.evidence.signals}
+                    truncated={freshnessDetail!.evidence.truncated}
                     matchId={item.matchId}
                     matchStatus={item.matchStatus}
                     matchConfidence={item.matchConfidence}
                   />
-                ) : (
-                  <p className="text-sm text-muted-foreground italic">No evidence available.</p>
                 )}
               </section>
             )}

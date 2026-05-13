@@ -12,6 +12,10 @@ import { isMock } from "@/lib/demoMode";
 export interface LlmFeaturesShape {
   docBodyToLLM: boolean;
   drafterTokenBudgetPerHour: number;
+  // K3 — per-org override for the drafter's max-body-bytes cap. Default
+  // 100K; bounded 10K–500K at the API. Defaults to the global constant
+  // when no row exists.
+  drafterMaxBodyBytes: number;
   // F2 — server-wide env flag (read-only). The Approve button gates on
   // this; the API route is still authoritative if the flag flips between
   // page-load and click (returns 503 in that case).
@@ -21,11 +25,13 @@ export interface LlmFeaturesShape {
 export interface LlmFeaturesUpdate {
   docBodyToLLM?: boolean;
   drafterTokenBudgetPerHour?: number;
+  drafterMaxBodyBytes?: number;
 }
 
 const DEFAULT_LLM_FEATURES: LlmFeaturesShape = {
   docBodyToLLM: false,
   drafterTokenBudgetPerHour: 10000,
+  drafterMaxBodyBytes: 100000,
   confluenceWritebackEnabled: false,
 };
 

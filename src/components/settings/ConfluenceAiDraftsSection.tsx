@@ -15,6 +15,12 @@ export function ConfluenceAiDraftsSection() {
 
   const docBodyToLLM = data?.docBodyToLLM ?? false;
   const budget = data?.drafterTokenBudgetPerHour ?? 10000;
+  const maxBodyBytes = data?.drafterMaxBodyBytes ?? 100000;
+  // K3 — convert bytes to KB for display. Operators set this via API
+  // today (PUT /api/v1/settings/llm-features); the card surfaces the
+  // current value read-only so the trust message stays accurate
+  // ("we'll send up to X KB of doc body, not more").
+  const maxBodyKB = Math.round(maxBodyBytes / 1000);
 
   const handleToggle = (next: boolean) => {
     updateMutation.mutate(
@@ -46,7 +52,10 @@ export function ConfluenceAiDraftsSection() {
           <div className="mt-2 text-muted-foreground">
             Hourly drafting budget:{" "}
             <span className="font-mono text-foreground">{budget.toLocaleString()}</span>{" "}
-            tokens
+            tokens · Max page size:{" "}
+            <span className="font-mono text-foreground" data-testid="drafter-max-body-kb">
+              {maxBodyKB} KB
+            </span>
           </div>
         </div>
         <div className="flex flex-shrink-0 items-center gap-2 pt-0.5">

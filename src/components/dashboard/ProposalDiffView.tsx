@@ -16,6 +16,10 @@ export interface ProposalDiffViewProps {
   draftBody: string | null;
   signalCount?: number;
   currentBodyError?: string | null;
+  // L1 — true when the drafter rewrote a macro-bearing page because the
+  // doc has `allowMacroStrip=true`. Rendered as a warning banner above
+  // the diff so the reviewer can sanity-check the implications.
+  draftStrippedMacros?: boolean;
 }
 
 export function ProposalDiffView({
@@ -23,6 +27,7 @@ export function ProposalDiffView({
   draftBody,
   signalCount,
   currentBodyError,
+  draftStrippedMacros = false,
 }: ProposalDiffViewProps) {
   const blocks: DiffBlock[] = useMemo(() => {
     if (!currentBody || !draftBody) return [];
@@ -63,6 +68,20 @@ export function ProposalDiffView({
 
   return (
     <div className="space-y-3">
+      {draftStrippedMacros && (
+        <div
+          data-testid="proposal-macro-strip-warning"
+          className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning-foreground"
+        >
+          <div className="font-medium">Drafter rewrote a macro-bearing page.</div>
+          <div className="mt-0.5 text-warning-foreground/80">
+            Publishing this draft will remove any Confluence macros
+            (info panels, JIRA includes, status pills, etc.) that were
+            on the source page. The diff below shows the rewritten body
+            without those macros. Sanity-check before approving.
+          </div>
+        </div>
+      )}
       <div className="overflow-hidden rounded-md border border-border">
         <div className="grid grid-cols-2 divide-x divide-border bg-muted/30 px-3 py-2 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
           <div>Before (current page)</div>

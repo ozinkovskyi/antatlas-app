@@ -420,4 +420,119 @@ describe("FreshnessTable — Impact column rendering (Impact-2)", () => {
     // the typing didn't reject the field at the boundary.
     expect(data[0]!.commits[0]!.url).toBe(url);
   });
+
+  // M1 — Impact column is now an accessor column (was display) with
+  // enableSorting: true. TanStack Table defaults numeric-accessor
+  // columns to DESCENDING on first click (biggest blast radius first),
+  // which is the natural triage UX: "show me what touched the most
+  // files first."
+  it("sorts rows DESCENDING by file count on first click (highest blast radius first) (M1)", () => {
+    const small = makeItem({
+      id: "small",
+      pageTitle: "Small page",
+      commits: [
+        { sha: "a", message: "feat: x", author: "a", date: "2026-05-13T00:00:00Z", filesChanged: ["one.ts"], url: "" },
+      ],
+    });
+    const large = makeItem({
+      id: "large",
+      pageTitle: "Large page",
+      commits: [
+        {
+          sha: "b",
+          message: "feat: y",
+          author: "b",
+          date: "2026-05-13T00:00:00Z",
+          filesChanged: ["a.ts", "b.ts", "c.ts", "d.ts"],
+          url: "",
+        },
+      ],
+    });
+    const medium = makeItem({
+      id: "medium",
+      pageTitle: "Medium page",
+      commits: [
+        {
+          sha: "c",
+          message: "feat: z",
+          author: "c",
+          date: "2026-05-13T00:00:00Z",
+          filesChanged: ["x.ts", "y.ts"],
+          url: "",
+        },
+      ],
+    });
+    renderTable({ data: [small, medium, large] });
+    fireEvent.click(screen.getByRole("columnheader", { name: /impact/i }));
+
+    const rows = screen.getAllByRole("row").slice(1);
+    const titles = rows.map((r) => within(r).queryByText(/page/i)?.textContent);
+    expect(titles[0]).toBe("Large page");
+    expect(titles[1]).toBe("Medium page");
+    expect(titles[2]).toBe("Small page");
+  });
+
+  it("toggles to ASCENDING on second click (M1)", () => {
+    const small = makeItem({
+      id: "small",
+      pageTitle: "Small page",
+      commits: [
+        { sha: "a", message: "feat: x", author: "a", date: "2026-05-13T00:00:00Z", filesChanged: ["one.ts"], url: "" },
+      ],
+    });
+    const large = makeItem({
+      id: "large",
+      pageTitle: "Large page",
+      commits: [
+        {
+          sha: "b",
+          message: "feat: y",
+          author: "b",
+          date: "2026-05-13T00:00:00Z",
+          filesChanged: ["a.ts", "b.ts", "c.ts", "d.ts"],
+          url: "",
+        },
+      ],
+    });
+    renderTable({ data: [large, small] });
+    const header = screen.getByRole("columnheader", { name: /impact/i });
+    fireEvent.click(header); // desc
+    fireEvent.click(header); // asc
+
+    const rows = screen.getAllByRole("row").slice(1);
+    const titles = rows.map((r) => within(r).queryByText(/page/i)?.textContent);
+    expect(titles[0]).toBe("Small page");
+    expect(titles[1]).toBe("Large page");
+  });
+
+  // M1 dedupe — accessor must use set-union, not array-sum, on
+  // filesChanged across commits. Otherwise "doubled-up" would sort
+  // higher than "two-unique" by counting duplicates.
+  it("Impact sort dedupes filesChanged across commits (set-union, not sum) (M1)", () => {
+    const doubledUp = makeItem({
+      id: "doubled-up",
+      pageTitle: "Doubled up page",
+      commits: [
+        { sha: "a", message: "feat: x", author: "a", date: "2026-05-13T00:00:00Z", filesChanged: ["x.ts"], url: "" },
+        { sha: "b", message: "fix: x", author: "b", date: "2026-05-12T00:00:00Z", filesChanged: ["x.ts"], url: "" },
+      ],
+    });
+    const twoUnique = makeItem({
+      id: "two-unique",
+      pageTitle: "Two unique page",
+      commits: [
+        { sha: "c", message: "feat: y", author: "c", date: "2026-05-13T00:00:00Z", filesChanged: ["y.ts", "z.ts"], url: "" },
+      ],
+    });
+    renderTable({ data: [doubledUp, twoUnique] });
+    fireEvent.click(screen.getByRole("columnheader", { name: /impact/i }));
+
+    // Descending order: two-unique (2 unique) first, doubled-up (1 unique) second.
+    // If the accessor used array-sum, doubled-up's `["x.ts","x.ts"]` would
+    // sum to 2 and tie with two-unique — order would depend on input order.
+    const rows = screen.getAllByRole("row").slice(1);
+    const titles = rows.map((r) => within(r).queryByText(/page/i)?.textContent);
+    expect(titles[0]).toBe("Two unique page");
+    expect(titles[1]).toBe("Doubled up page");
+  });
 });

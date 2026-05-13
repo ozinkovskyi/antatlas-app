@@ -212,6 +212,7 @@ export function ProposalRow({
               draftBody={detail.data.draftBody}
               currentBodyError={detail.data.currentBodyError}
               signalCount={proposal.draftSignalIds.length}
+              draftStrippedMacros={proposal.draftStrippedMacros}
             />
           )}
         </div>

@@ -235,6 +235,11 @@ export interface DocUpdateProposal {
   appliedAt: string | null;
   confluenceDraftLink: string | null;
   applyError: ApplyErrorReason | null;
+  // L1 (Post-F3 sprint) — true when the drafter rewrote a macro-bearing
+  // page because docSource.allowMacroStrip=true. The diff view renders a
+  // warning banner above the diff so the reviewer can sanity-check that
+  // dropping macros is acceptable.
+  draftStrippedMacros?: boolean;
   createdAt: string;
   updatedAt: string;
 }

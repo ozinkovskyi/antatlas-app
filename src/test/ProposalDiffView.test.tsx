@@ -122,4 +122,51 @@ describe("ProposalDiffView (E2)", () => {
       expect(el.getAttribute("onclick")).toBeNull();
     }
   });
+
+  // L1 — macro-strip warning banner. Renders only when the proposal has
+  // draftStrippedMacros=true. Hidden by default to keep the cleaner case
+  // (most pages don't trip this) free of UI noise.
+  it("does NOT render the macro-strip warning by default", () => {
+    render(<ProposalDiffView currentBody="<p>x</p>" draftBody="<p>x</p>" />);
+    expect(screen.queryByTestId("proposal-macro-strip-warning")).not.toBeInTheDocument();
+  });
+
+  it("L1 — renders the macro-strip warning banner when draftStrippedMacros=true", () => {
+    render(
+      <ProposalDiffView
+        currentBody="<p>before</p>"
+        draftBody="<p>after</p>"
+        draftStrippedMacros={true}
+      />,
+    );
+    const banner = screen.getByTestId("proposal-macro-strip-warning");
+    expect(banner).toBeInTheDocument();
+    // Copy explicitly names the consequence so reviewers can sanity-check.
+    expect(banner.textContent).toMatch(/remove.*macros/i);
+    expect(banner.textContent).toMatch(/sanity-check/i);
+  });
+
+  it("L1 — banner is hidden when draftStrippedMacros=false explicitly", () => {
+    render(
+      <ProposalDiffView
+        currentBody="<p>x</p>"
+        draftBody="<p>x</p>"
+        draftStrippedMacros={false}
+      />,
+    );
+    expect(screen.queryByTestId("proposal-macro-strip-warning")).not.toBeInTheDocument();
+  });
+
+  it("L1 — banner not shown on the no-draft branch (nothing to warn about)", () => {
+    render(
+      <ProposalDiffView
+        currentBody="<p>x</p>"
+        draftBody={null}
+        draftStrippedMacros={true}
+      />,
+    );
+    // No diff yet → the "No draft available" placeholder takes over;
+    // the warning would be misleading.
+    expect(screen.queryByTestId("proposal-macro-strip-warning")).not.toBeInTheDocument();
+  });
 });

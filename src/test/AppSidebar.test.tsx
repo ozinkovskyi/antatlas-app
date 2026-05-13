@@ -19,12 +19,13 @@ vi.mock("@/hooks/useSettings", () => ({
 
 import AppSidebar from "../components/dashboard/AppSidebar";
 
+// M2 — Architecture + Feature trails are gated by `VITE_SHOW_PLACEHOLDER_NAV`
+// which is unset in the test env (and prod), so they don't render. The
+// β-badge test that asserted on them was removed for the same reason.
 const NAV_EXPECTED = [
   { href: "/dashboard", label: "Freshness" },
   { href: "/dashboard/coverage-gaps", label: "Coverage gaps" },
   { href: "/dashboard/review", label: "Review queue" },
-  { href: "/dashboard/architecture", label: "Architecture", beta: true },
-  { href: "/dashboard/trails", label: "Feature trails", beta: true },
   { href: "/dashboard/limitations", label: "Limitations" },
   { href: "/dashboard/settings", label: "Settings" },
 ] as const;
@@ -82,18 +83,7 @@ describe("AppSidebar — nav structure", () => {
     expect(freshnessLink.className).not.toContain("border-accent");
   });
 
-  it("renders the β beta badge next to Architecture and Feature trails (and nothing else)", () => {
-    renderSidebar();
-    const archLink = screen.getByRole("link", { name: /Architecture/i });
-    const trailsLink = screen.getByRole("link", { name: /Feature trails/i });
-    expect(within(archLink).getByText("β")).toBeInTheDocument();
-    expect(within(trailsLink).getByText("β")).toBeInTheDocument();
-    // Other items don't carry beta — assert at least one we'd expect to be stable.
-    const settingsLink = screen.getByRole("link", { name: /Settings/i });
-    expect(within(settingsLink).queryByText("β")).not.toBeInTheDocument();
-  });
-
-  it("collapsed mode hides text labels (icons + title-attribute remain so the rail is still navigable)", () => {
+it("collapsed mode hides text labels (icons + title-attribute remain so the rail is still navigable)", () => {
     renderSidebar({ collapsed: true });
     const link = screen.getByRole("link", { name: /Freshness/i });
     // Label text inside the link is hidden when collapsed; only the

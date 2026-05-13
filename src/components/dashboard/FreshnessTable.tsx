@@ -461,14 +461,16 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
         },
         size: 60,
       }),
-      columnHelper.display({
-        id: "impact",
-        header: "Impact",
-        sortingFn: (a, b) => {
-          const aFiles = new Set(a.original.commits.flatMap((c) => c.filesChanged)).size;
-          const bFiles = new Set(b.original.commits.flatMap((c) => c.filesChanged)).size;
-          return aFiles - bFiles;
-        },
+      // M1 — converted from `display` to `accessor` so sorting actually
+      // works. TanStack Table ignores `enableSorting: true` on display
+      // columns; only accessor columns participate in sort. The accessor
+      // returns the deduped file count, which is also the sort key.
+      columnHelper.accessor(
+        (row) => new Set(row.commits.flatMap((c) => c.filesChanged)).size,
+        {
+          id: "impact",
+          header: "Impact",
+          enableSorting: true,
         cell: (info) => {
           const impact = summarizeImpact(info.row.original.commits);
           if (impact.types.length === 0) {
