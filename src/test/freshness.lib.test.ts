@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { shortSha, summarizeImpact, parseCommitType, computePriority } from "@/lib/freshness";
+import {
+  shortSha,
+  summarizeImpact,
+  parseCommitType,
+  computePriority,
+  commitTypePillClasses,
+  CHANGE_TYPE_LABEL,
+} from "@/lib/freshness";
+import type { CommitType } from "@/lib/freshness";
 import type { CommitDetail, FreshnessItem } from "@/data/types";
 
 // Focused unit tests for the pure helpers in `lib/freshness.ts`. The
@@ -32,6 +40,45 @@ describe("parseCommitType (used by Priority + Impact columns)", () => {
   it("classifies non-conventional messages as 'other' (the cc_api case)", () => {
     expect(parseCommitType("add /api/test/ping no-auth health endpoint")).toBe("other");
   });
+
+  // P1.2 — `build:` and `style:` are in the server's `CommitKind` vocabulary
+  // but NOT in the client's `CommitType` union. Until P1.1 lands and the
+  // client trusts the server's parsed kind, we map them to `"other"` so the
+  // type contract is honest (no `build` slipping through `return raw as CommitType`).
+  it("classifies 'build:' as 'other' (server has it; client union doesn't, P1.2)", () => {
+    expect(parseCommitType("build: bundler update")).toBe("other");
+  });
+
+  it("classifies 'style:' as 'other' (server has it; client union doesn't, P1.2)", () => {
+    expect(parseCommitType("style: formatting tweaks")).toBe("other");
+  });
+
+  // P1.1 — server-parsed commitKind wins when present. The server's
+  // parser (parseCommitKind, @antatlas/shared) is more lenient than the
+  // client's regex (it doesn't require trailing whitespace) and is the
+  // source of truth post-P2.8. When the row carries commitKind, the
+  // client trusts it and skips its own regex.
+  it("prefers serverKind when provided, ignoring the message regex", () => {
+    expect(parseCommitType("feat: misleading message", "fix")).toBe("fix");
+    expect(parseCommitType("totally unconventional", "feat")).toBe("feat");
+  });
+
+  it("maps server-only kinds (revert/build/style) to 'other' on the client", () => {
+    expect(parseCommitType("revert: undo a thing", "revert")).toBe("other");
+    expect(parseCommitType("build: bundler update", "build")).toBe("other");
+    expect(parseCommitType("style: formatting", "style")).toBe("other");
+  });
+
+  it("falls back to the regex when serverKind is null/undefined (legacy data path)", () => {
+    expect(parseCommitType("feat: add ping", null)).toBe("feat");
+    expect(parseCommitType("feat: add ping", undefined)).toBe("feat");
+    expect(parseCommitType("non-conventional", null)).toBe("other");
+  });
+
+  it("handles uppercase serverKind by lowercasing internally", () => {
+    expect(parseCommitType("anything", "FIX")).toBe("fix");
+    expect(parseCommitType("anything", "Feat")).toBe("feat");
+  });
 });
 
 describe("summarizeImpact (Impact column source of truth)", () => {
@@ -43,6 +90,10 @@ describe("summarizeImpact (Impact column source of truth)", () => {
       date: over.date ?? "2026-05-13T00:00:00Z",
       filesChanged: over.filesChanged ?? [],
       url: over.url ?? "",
+      // P1.1 — propagate server-provided kind. Optional in CommitDetail;
+      // omitted if the caller doesn't set it, so the regex-fallback path
+      // stays exercised by the older tests above.
+      ...(over.commitKind !== undefined ? { commitKind: over.commitKind } : {}),
     };
   }
 
@@ -79,6 +130,29 @@ describe("summarizeImpact (Impact column source of truth)", () => {
     const order = result.types.map((t) => t.type);
     expect(order.indexOf("feat")).toBeLessThan(order.indexOf("fix"));
     expect(order.indexOf("fix")).toBeLessThan(order.indexOf("chore"));
+  });
+
+  // P1.1 — when the API ships server-parsed commitKind, summarizeImpact
+  // MUST honor it instead of re-parsing the message. Pins the 1st of
+  // three call sites of parseCommitType so a refactor that forgets to
+  // thread commitKind through the helper is caught.
+  it("honors server-provided commitKind over the message regex (P1.1)", () => {
+    // Two commits whose messages would parse to {feat, fix} via regex,
+    // but the server tagged BOTH as fix. Expected: one entry {fix: 2}.
+    const result = summarizeImpact([
+      commit({ message: "feat: A", commitKind: "fix" }),
+      commit({ sha: "def5678", message: "fix: B", commitKind: "fix" }),
+    ]);
+    expect(result.types).toEqual([{ type: "fix", count: 2 }]);
+  });
+
+  it("maps server-only kinds (revert/build/style) to 'other' in the types output", () => {
+    // Server vocabulary the client union doesn't carry — must collapse
+    // to "other" rather than slip through the type-cast.
+    const result = summarizeImpact([
+      commit({ message: "anything", commitKind: "revert" }),
+    ]);
+    expect(result.types).toEqual([{ type: "other", count: 1 }]);
   });
 });
 
@@ -174,5 +248,156 @@ describe("computePriority (Priority column source of truth)", () => {
       url: "",
     };
     expect(computePriority(item({ staleDays: 40, commits: [c] })).level).toBe("critical");
+  });
+
+  // P1.1 — when the API ships server-parsed commitKind, computePriority
+  // MUST use it for weight lookup instead of re-parsing the message.
+  // This pins the 2nd of three call sites of parseCommitType.
+  it("uses server-provided commitKind for weight (P1.1) — fix at 2.5×, not 3×", () => {
+    // Message would regex-parse to feat (weight 3), but server says fix
+    // (weight 2.5). At staleDays=40, score must be 40 × 2.5 = 100, NOT
+    // 40 × 3 = 120. Lands in `high` (not `critical`).
+    const c: CommitDetail = {
+      sha: "a",
+      message: "feat: misleading message",
+      commitKind: "fix",
+      author: "a",
+      date: "2026-05-13T00:00:00Z",
+      filesChanged: [],
+      url: "",
+    };
+    expect(computePriority(item({ staleDays: 40, commits: [c] }))).toEqual({
+      level: "high",
+      score: 100,
+    });
+  });
+
+  it("collapses server-only kinds (build/style/revert) to 'other' weight (1.0)", () => {
+    // commitKind="build" maps to "other" on the client. CHANGE_TYPE_WEIGHT
+    // for "other" is 1.0 → at staleDays=20, score = 20.
+    const c: CommitDetail = {
+      sha: "a",
+      message: "anything",
+      commitKind: "build",
+      author: "a",
+      date: "2026-05-13T00:00:00Z",
+      filesChanged: [],
+      url: "",
+    };
+    expect(computePriority(item({ staleDays: 20, commits: [c] }))).toEqual({
+      level: "medium",
+      score: 20,
+    });
+  });
+
+  it("falls back to message regex when commitKind is null (legacy data path)", () => {
+    // No commitKind on the row → uses the regex → "feat: x" → weight 3.
+    // staleDays=4 keeps the score below the medium threshold (15) so
+    // this test pins both "fallback works" AND "level is correctly low".
+    const c: CommitDetail = {
+      sha: "a",
+      message: "feat: x",
+      commitKind: null,
+      author: "a",
+      date: "2026-05-13T00:00:00Z",
+      filesChanged: [],
+      url: "",
+    };
+    expect(computePriority(item({ staleDays: 4, commits: [c] }))).toEqual({
+      level: "low",
+      score: 12,
+    });
+  });
+});
+
+// Pinned-tier tests for the Impact-column pill helper. The component-level
+// tests in FreshnessTable.test.tsx exercise this through render output; the
+// tests below pin every CommitType variant directly so a refactor that
+// moves, say, `perf` from the neutral tier into quiet is caught at the
+// helper level, not via component re-rendering.
+describe("commitTypePillClasses (Impact-2 pill helper)", () => {
+  it("returns accent (primary) classes for 'feat'", () => {
+    const cls = commitTypePillClasses("feat");
+    expect(cls).toMatch(/border-accent\/40/);
+    expect(cls).toMatch(/bg-accent\/10/);
+    expect(cls).toMatch(/text-accent\b/);
+  });
+
+  it("returns warning classes for 'fix'", () => {
+    const cls = commitTypePillClasses("fix");
+    expect(cls).toMatch(/border-warning\/40/);
+    expect(cls).toMatch(/bg-warning\/10/);
+    expect(cls).toMatch(/text-warning-foreground/);
+  });
+
+  // Neutral tier: visible but not warning-loud. Used for code-shape
+  // changes (refactor) and perf-only changes that don't add or remove
+  // features. Both share styling intentionally.
+  it.each(["refactor", "perf"] as const)(
+    "returns neutral (surface-subtle) classes for '%s'",
+    (type) => {
+      const cls = commitTypePillClasses(type);
+      expect(cls).toMatch(/border-border\b/);
+      expect(cls).toMatch(/bg-surface-subtle/);
+      expect(cls).toMatch(/text-text-secondary/);
+    },
+  );
+
+  // Quiet tier: docs/chore/ci/test/other. The reviewer typically does NOT
+  // need to inspect the doc when only these types appear, so they sit
+  // visually below the threshold. All share the muted styling.
+  it.each(["docs", "chore", "ci", "test", "other"] as const)(
+    "returns quiet (muted) classes for '%s'",
+    (type) => {
+      const cls = commitTypePillClasses(type);
+      expect(cls).toMatch(/border-muted-foreground\/15/);
+      expect(cls).toMatch(/bg-muted\/30/);
+      expect(cls).toMatch(/text-muted-foreground/);
+    },
+  );
+
+  it("falls back to quiet (muted) on an unknown future type via the default branch", () => {
+    // The CommitType union is closed today, but the switch's `default:`
+    // branch is what protects us if someone adds a new variant to the
+    // union without updating this helper. Pin the fallback.
+    const cls = commitTypePillClasses("style" as unknown as CommitType);
+    expect(cls).toMatch(/bg-muted\/30/);
+    expect(cls).toMatch(/text-muted-foreground/);
+  });
+});
+
+// P1.3 — the exported CHANGE_TYPE_LABEL is the single source of truth
+// for human-readable pill tooltips + aria-labels. The Record<CommitType,
+// string> type already enforces presence at compile time, but a refactor
+// could ship empty strings or accidentally remove keys after a CommitType
+// widening. Pin every variant has a non-empty, non-whitespace label.
+describe("CHANGE_TYPE_LABEL (Impact-2 tooltip source)", () => {
+  // Mirror the runtime CommitType vocabulary. If the union widens, add
+  // the new variant here AND in CHANGE_TYPE_LABEL — this test catches
+  // the latter half if forgotten.
+  const ALL_TYPES: readonly CommitType[] = [
+    "feat",
+    "fix",
+    "refactor",
+    "perf",
+    "docs",
+    "chore",
+    "ci",
+    "test",
+    "other",
+  ];
+
+  it.each(ALL_TYPES)("has a non-empty label for '%s'", (type) => {
+    const label = CHANGE_TYPE_LABEL[type];
+    expect(typeof label).toBe("string");
+    expect(label.trim().length).toBeGreaterThan(0);
+  });
+
+  it("does not return undefined for any CommitType variant", () => {
+    // Defensive: catches a refactor that converts the Record to an
+    // object literal missing an entry without TS exhaustiveness.
+    for (const type of ALL_TYPES) {
+      expect(CHANGE_TYPE_LABEL[type]).toBeDefined();
+    }
   });
 });

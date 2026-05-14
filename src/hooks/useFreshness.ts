@@ -118,6 +118,9 @@ export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
       url: e.repoFullName && e.commitSha
         ? `https://github.com/${e.repoFullName}/commit/${e.commitSha}`
         : "",
+      // P1.1 — propagate server-parsed commit kind. Pill rendering uses
+      // this in preference to re-parsing the message.
+      commitKind: e.commitKind ?? null,
     })),
     isAiGenerated: item.isAiGenerated,
     matchId: item.matchId ?? null,

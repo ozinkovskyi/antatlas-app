@@ -28,7 +28,8 @@ import { useToast } from "@/hooks/use-toast";
 
 // ── Change type grouping ────────────────────────────────────────────
 
-interface CommitGroup {
+// Exported for unit tests (groupCommitsByType.test.ts).
+export interface CommitGroup {
   type: CommitType;
   heading: string;
   action: string;
@@ -81,10 +82,21 @@ const CALLOUT_STYLE: Record<string, { border: string; bg: string; text: string }
   low: { border: "border-border", bg: "bg-surface-subtle", text: "text-muted-foreground" },
 };
 
-function groupCommitsByType(commits: CommitDetail[]): CommitGroup[] {
+/**
+ * Group commits by parsed commit type, then sort by significance.
+ *
+ * Pure function. Exported for direct unit testing — the third of three
+ * call sites that consume `parseCommitType(message, commitKind)` after
+ * P1.1. The component below renders the grouped output as an accordion.
+ *
+ * Sort order: feat → fix → refactor → perf → test → other → chore → ci → docs
+ * (per TYPE_SIGNIFICANCE in lib/freshness.ts).
+ */
+export function groupCommitsByType(commits: CommitDetail[]): CommitGroup[] {
   const groups = new Map<CommitType, CommitDetail[]>();
   commits.forEach((c) => {
-    const type = parseCommitType(c.message);
+    // P1.1 — pass commitKind so the server-parsed value wins when present.
+    const type = parseCommitType(c.message, c.commitKind);
     const list = groups.get(type) ?? [];
     list.push(c);
     groups.set(type, list);

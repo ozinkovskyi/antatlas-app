@@ -536,3 +536,227 @@ describe("FreshnessTable — Impact column rendering (Impact-2)", () => {
     expect(titles[1]).toBe("Doubled up page");
   });
 });
+
+// Impact-2 follow-up — the column now renders commit types as colored
+// status pills (border + tinted bg + bold text) rather than inline
+// colored text. Pins the visual contract per commit type so a future
+// refactor can't silently downgrade the visual hierarchy.
+describe("FreshnessTable — Impact column commit-type pills", () => {
+  function commitWith(message: string): import("@/data/types").CommitDetail {
+    return {
+      sha: "abc1234",
+      message,
+      author: "alice",
+      date: "2026-05-13T14:59:13Z",
+      filesChanged: ["src/a.ts"],
+      url: "https://github.com/acme/api/commit/abc1234",
+    };
+  }
+
+  it("renders 'feat' commits as a pill with the accent (primary) color treatment", () => {
+    renderTable({
+      data: [makeItem({ commits: [commitWith("feat: add /ping endpoint")] })],
+    });
+    const pill = screen.getByTestId("impact-pill-feat");
+    expect(pill).toBeInTheDocument();
+    expect(pill.className).toMatch(/border-accent\/40/);
+    expect(pill.className).toMatch(/bg-accent\/10/);
+    expect(pill.className).toMatch(/text-accent/);
+  });
+
+  // P1.3 — pills carry a human-readable tooltip + aria-label sourced from
+  // CHANGE_TYPE_LABEL so a non-engineer reviewer reads "Bug fix" on hover
+  // instead of just "fix". Pinned across the three most-likely types.
+  it("renders each pill with a CHANGE_TYPE_LABEL tooltip (P1.3)", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            commitWith("feat: add ping"),
+            { ...commitWith("fix: bug B"), sha: "def5678", filesChanged: ["src/b.ts"] },
+          ],
+        }),
+      ],
+    });
+    expect(screen.getByTestId("impact-pill-feat")).toHaveAttribute("title", "New feature");
+    expect(screen.getByTestId("impact-pill-fix")).toHaveAttribute("title", "Bug fix");
+  });
+
+  it("uses 'Other change' tooltip for non-conventional messages (parses to 'other')", () => {
+    renderTable({
+      data: [makeItem({ commits: [commitWith("Update README and bump version")] })],
+    });
+    expect(screen.getByTestId("impact-pill-other")).toHaveAttribute("title", "Other change");
+  });
+
+  it("pluralises the aria-label when type appears more than once", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            commitWith("feat: A"),
+            { ...commitWith("feat: B"), sha: "def5678", filesChanged: ["src/b.ts"] },
+          ],
+        }),
+      ],
+    });
+    const pill = screen.getByTestId("impact-pill-feat");
+    expect(pill).toHaveAttribute("aria-label", "New feature, 2 commits");
+  });
+
+  // P1.1 — when the API provides `commitKind`, the pill rendering must
+  // reflect the server's parsed kind even when the local regex would
+  // disagree. Pins the "server wins" wiring end-to-end through the cell.
+  it("server-provided commitKind beats the message regex (P1.1)", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            // The message would parse to "feat" locally, but the server
+            // says "fix" — UI must render the fix pill.
+            { ...commitWith("feat: misleading message"), commitKind: "fix" },
+          ],
+        }),
+      ],
+    });
+    expect(screen.getByTestId("impact-pill-fix")).toBeInTheDocument();
+    expect(screen.queryByTestId("impact-pill-feat")).not.toBeInTheDocument();
+  });
+
+  it("renders 'fix' commits as a pill with the warning color treatment", () => {
+    renderTable({
+      data: [makeItem({ commits: [commitWith("fix: handle null orgId")] })],
+    });
+    const pill = screen.getByTestId("impact-pill-fix");
+    expect(pill).toBeInTheDocument();
+    expect(pill.className).toMatch(/border-warning\/40/);
+    expect(pill.className).toMatch(/bg-warning\/10/);
+    expect(pill.className).toMatch(/text-warning-foreground/);
+  });
+
+  it("renders 'refactor' commits with the neutral (surface-subtle) treatment", () => {
+    renderTable({
+      data: [makeItem({ commits: [commitWith("refactor: extract foo")] })],
+    });
+    const pill = screen.getByTestId("impact-pill-refactor");
+    expect(pill).toBeInTheDocument();
+    expect(pill.className).toMatch(/bg-surface-subtle/);
+    expect(pill.className).toMatch(/text-text-secondary/);
+  });
+
+  it("renders 'chore' commits as a quiet (muted) pill", () => {
+    renderTable({
+      data: [makeItem({ commits: [commitWith("chore: bump deps")] })],
+    });
+    const pill = screen.getByTestId("impact-pill-chore");
+    expect(pill).toBeInTheDocument();
+    expect(pill.className).toMatch(/bg-muted\/30/);
+    expect(pill.className).toMatch(/text-muted-foreground/);
+  });
+
+  it("appends ×N count suffix inside the pill when a type appears more than once", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            commitWith("feat: add A"),
+            { ...commitWith("feat: add B"), sha: "def5678", filesChanged: ["src/b.ts"] },
+          ],
+        }),
+      ],
+    });
+    const pill = screen.getByTestId("impact-pill-feat");
+    expect(pill).toHaveTextContent(/feat/);
+    expect(pill).toHaveTextContent(/×2/);
+  });
+
+  it("renders '+N' overflow indicator when more than 2 distinct types are present", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            commitWith("feat: add A"),
+            { ...commitWith("fix: bug B"), sha: "def5678" },
+            { ...commitWith("refactor: extract C"), sha: "ghi9999" },
+            { ...commitWith("chore: bump D"), sha: "jkl0000" },
+          ],
+        }),
+      ],
+    });
+    // First two pills (feat + fix) rendered; refactor + chore overflow.
+    expect(screen.getByTestId("impact-pill-feat")).toBeInTheDocument();
+    expect(screen.getByTestId("impact-pill-fix")).toBeInTheDocument();
+    expect(screen.queryByTestId("impact-pill-refactor")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("impact-pill-chore")).not.toBeInTheDocument();
+    expect(screen.getByText("+2")).toBeInTheDocument();
+  });
+
+  // P1.4 — the +N indicator carries a tooltip listing the hidden types,
+  // so a reviewer hovering "+2" sees which kinds were truncated.
+  // Types are listed in significance order (the same order summarizeImpact
+  // produces): feat=0, fix=1, refactor=2, perf=3, test=4, other=5, chore=6.
+  it("'+N' tooltip lists hidden types in significance order (P1.4)", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            commitWith("feat: add A"),
+            { ...commitWith("fix: bug B"), sha: "def5678" },
+            { ...commitWith("refactor: extract C"), sha: "ghi9999" },
+            { ...commitWith("chore: bump D"), sha: "jkl0000" },
+          ],
+        }),
+      ],
+    });
+    expect(screen.getByTestId("impact-overflow")).toHaveAttribute(
+      "title",
+      "refactor, chore",
+    );
+  });
+
+  // Boundary case: exactly 2 distinct types — both pills render, NO `+N`
+  // overflow indicator. Prevents an off-by-one regression in the
+  // overflow logic (extra = types.length - 2).
+  it("renders both pills and NO overflow indicator when exactly 2 distinct types are present", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            commitWith("feat: add A"),
+            { ...commitWith("fix: bug B"), sha: "def5678" },
+          ],
+        }),
+      ],
+    });
+    expect(screen.getByTestId("impact-pill-feat")).toBeInTheDocument();
+    expect(screen.getByTestId("impact-pill-fix")).toBeInTheDocument();
+    // No `+N` indicator. Match a strict pattern so the file-count text
+    // (e.g. "2 files") doesn't accidentally satisfy a /\+/ regex.
+    expect(screen.queryByText(/^\+\d+$/)).not.toBeInTheDocument();
+  });
+
+  // Non-conventional commit messages parse to type='other'. The cell
+  // MUST still render a pill (with the quiet treatment) — falling back
+  // to no-pill would hide the change-type contract for legacy commits.
+  it("renders a quiet pill for non-conventional commit messages (parses to 'other')", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [commitWith("Update README and bump version")],
+        }),
+      ],
+    });
+    const pill = screen.getByTestId("impact-pill-other");
+    expect(pill).toBeInTheDocument();
+    expect(pill.className).toMatch(/bg-muted\/30/);
+    expect(pill.className).toMatch(/text-muted-foreground/);
+  });
+
+  // Empty-commits case: NO pills rendered, em-dash placeholder shown.
+  // The existing "renders an em-dash" test pins the em-dash; this one
+  // pins the negative (no pill data-testids leaked).
+  it("renders NO pills when commits is empty (just the em-dash placeholder)", () => {
+    renderTable({ data: [makeItem({ commits: [] })] });
+    expect(screen.queryByTestId(/^impact-pill-/)).not.toBeInTheDocument();
+  });
+});

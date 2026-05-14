@@ -5,6 +5,12 @@ export interface CommitDetail {
   date: string;
   filesChanged: string[];
   url: string;
+  // P1.1 — server-parsed conventional-commit kind (e.g., "feat", "fix",
+  // "refactor", ...). When present, the client trusts this over its own
+  // regex re-parse of `message`. Optional + nullable so mock fixtures and
+  // legacy rows (pre-P2.8 backfill) continue to fall through to the
+  // client's regex fallback.
+  commitKind?: string | null;
 }
 
 // S4.1 — top-3 evidence sample sent on each dashboard list row so the row
@@ -17,6 +23,10 @@ export interface FreshnessTopEvent {
   id: string;
   commitSha: string;
   commitHeadline: string | null;
+  // P1.1 — server-parsed kind for this commit (one of the conventional-
+  // commit prefixes, or null when the message didn't match). The client
+  // prefers this over re-parsing the headline.
+  commitKind?: string | null;
   authorLogin: string | null;
   authoredAt: string;
   repoName: string;

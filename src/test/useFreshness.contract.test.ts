@@ -185,11 +185,57 @@ describe("useFreshness contract: toFreshnessItem", () => {
         date: "2026-05-09T00:00:00.000Z",
         filesChanged: ["src/api/items.ts", "src/api/widgets.ts"],
         url: "https://github.com/acme/api/commit/a1b2c3d",
+        // P1.1 — commitKind defaults to null when the API row omits it.
+        commitKind: null,
       });
     });
 
     it("commits is empty when topEvidence.events is empty", () => {
       expect(toFreshnessItem(baseApiItem).commits).toEqual([]);
+    });
+
+    // P1.1 — server-parsed commitKind propagates through the mapper.
+    // Null/undefined on the API row maps to null on the UI side so
+    // parseCommitType falls back to its regex.
+    it("propagates commitKind from the API onto the mapped CommitDetail (P1.1)", () => {
+      const topEvidence = {
+        events: [
+          {
+            id: "evt-1",
+            commitSha: "a",
+            commitHeadline: "feat: x",
+            commitKind: "feat",
+            authorLogin: "a",
+            authoredAt: "2026-05-09T00:00:00.000Z",
+            repoName: "r",
+            repoFullName: "o/r",
+            filesChanged: [],
+          },
+        ],
+        signals: [],
+      };
+      const ui = toFreshnessItem({ ...baseApiItem, topEvidence });
+      expect(ui.commits[0].commitKind).toBe("feat");
+    });
+
+    it("commitKind defaults to null when the API row omits it (legacy data path)", () => {
+      const topEvidence = {
+        events: [
+          {
+            id: "evt-1",
+            commitSha: "a",
+            commitHeadline: "non-conventional",
+            authorLogin: "a",
+            authoredAt: "2026-05-09T00:00:00.000Z",
+            repoName: "r",
+            repoFullName: "o/r",
+            filesChanged: [],
+          },
+        ],
+        signals: [],
+      };
+      const ui = toFreshnessItem({ ...baseApiItem, topEvidence });
+      expect(ui.commits[0].commitKind).toBeNull();
     });
 
     it("falls back to empty string for missing commitHeadline / authorLogin", () => {

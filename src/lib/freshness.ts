@@ -13,12 +13,37 @@ export type CommitType =
   | "test"
   | "other";
 
+// Conventional-commits prefixes the client recognizes. NOTE: the server's
+// `CommitKind` vocabulary (`packages/shared/src/utils/commitKind.ts`) is
+// wider — it also includes `build`, `style`, and `revert`. Until P1.1 lands
+// (the client preferring server-parsed `commitKind`), we map those three to
+// `"other"` here by excluding them from KNOWN_TYPES. This matches what the
+// pill helpers render via their `default:` branch — so the visible behavior
+// is unchanged, but the type-cast `return raw as CommitType` is now honest
+// (no `build`/`style` slipping through the union).
 const KNOWN_TYPES = new Set<string>([
   "feat", "fix", "refactor", "perf", "docs",
-  "chore", "ci", "test", "build", "style",
+  "chore", "ci", "test",
 ]);
 
-export function parseCommitType(message: string): CommitType {
+/**
+ * Classify a commit by type.
+ *
+ * P1.1 — when `serverKind` is provided (the value parsed by the backend
+ * `parseCommitKind` at webhook ingest and exposed via the freshness API),
+ * trust it as the source of truth. The frontend's own regex is a fallback
+ * for legacy rows + mock fixtures that don't carry `commitKind`.
+ *
+ * Server vocabulary the client doesn't represent — `build`, `style`,
+ * `revert` — map to `"other"` rather than slip through an unsafe cast.
+ * This matches the pill / color helpers' `default:` branches today.
+ */
+export function parseCommitType(message: string, serverKind?: string | null): CommitType {
+  if (serverKind) {
+    const k = serverKind.toLowerCase();
+    if (KNOWN_TYPES.has(k)) return k as CommitType;
+    return "other";
+  }
   const match = message.match(COMMIT_TYPE_PATTERN);
   if (!match) return "other";
   const raw = match[1].toLowerCase();
@@ -52,7 +77,8 @@ export function summarizeImpact(commits: CommitDetail[]): ImpactSummary {
 
   const typeCounts = new Map<CommitType, number>();
   commits.forEach((c) => {
-    const type = parseCommitType(c.message);
+    // P1.1 — pass commitKind so the server-parsed value wins when present.
+    const type = parseCommitType(c.message, c.commitKind);
     typeCounts.set(type, (typeCounts.get(type) || 0) + 1);
   });
 
@@ -73,6 +99,56 @@ export function commitTypeColor(type: CommitType): string {
     default: return "text-muted-foreground";
   }
 }
+
+/**
+ * Pill styling per commit type — border + tinted background + text color.
+ *
+ * Used by the dashboard's Impact column to surface "is this a feat / fix /
+ * other?" as a status pill rather than inline colored text. Four visual
+ * tiers, matching the existing color-significance hierarchy:
+ *
+ *   • Primary (feat)            → accent
+ *   • Warning (fix)             → warning
+ *   • Neutral (refactor/perf)   → surface-subtle
+ *   • Quiet (everything else)   → muted
+ *
+ * The base layout classes (`inline-flex items-center rounded border …`)
+ * live in the JSX so a future caller can compose its own padding/size
+ * without forking the colors. The BREAKING pill in FreshnessEvidenceList
+ * follows the same shape.
+ */
+export function commitTypePillClasses(type: CommitType): string {
+  switch (type) {
+    case "feat":
+      return "border-accent/40 bg-accent/10 text-accent";
+    case "fix":
+      return "border-warning/40 bg-warning/10 text-warning-foreground";
+    case "refactor":
+    case "perf":
+      return "border-border bg-surface-subtle text-text-secondary";
+    default:
+      return "border-muted-foreground/15 bg-muted/30 text-muted-foreground";
+  }
+}
+
+/**
+ * Human-readable label per commit type. Used as the tooltip / aria-label
+ * on Impact-column pills so a non-engineer reviewer reads "Bug fix" on
+ * hover instead of just "fix". Single source of truth — DetailPanel's
+ * `CHANGE_GROUP_CONFIG.heading` consumes this so the two surfaces can't
+ * drift out of sync.
+ */
+export const CHANGE_TYPE_LABEL: Record<CommitType, string> = {
+  feat: "New feature",
+  fix: "Bug fix",
+  refactor: "Code reorganization",
+  perf: "Performance",
+  docs: "Documentation",
+  chore: "Chore",
+  ci: "CI / build infra",
+  test: "Tests",
+  other: "Other change",
+};
 
 /**
  * Standard git short-SHA — first 7 hex chars. Used in every commit-pill
@@ -111,7 +187,8 @@ export function computePriority(item: FreshnessItem): { level: PriorityLevel; sc
   if (item.commits.length === 0) return { level: "low", score: item.staleDays * 0.5 };
 
   const changeWeight = item.commits.reduce((sum, c) => {
-    const type = parseCommitType(c.message);
+    // P1.1 — pass commitKind so the server-parsed value wins when present.
+    const type = parseCommitType(c.message, c.commitKind);
     return sum + (CHANGE_TYPE_WEIGHT[type] ?? 1);
   }, 0);
 

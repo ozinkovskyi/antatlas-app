@@ -12,7 +12,7 @@ import {
 import { ArrowUpDown, ArrowUp, ArrowDown, Search, Pencil, ListFilter, X, Check, BookOpen } from "lucide-react";
 import type { FreshnessItem } from "@/data/types";
 import { teamsForFreshnessItem } from "@/data/teamOwners";
-import { summarizeImpact, commitTypeColor, computePriority, PRIORITY_CONFIG } from "@/lib/freshness";
+import { summarizeImpact, commitTypePillClasses, CHANGE_TYPE_LABEL, computePriority, PRIORITY_CONFIG } from "@/lib/freshness";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const columnHelper = createColumnHelper<FreshnessItem>();
@@ -479,24 +479,36 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
           const parts = impact.types.slice(0, 2);
           const extra = impact.types.length - 2;
           return (
-            <span className="text-xs whitespace-nowrap">
-              {parts.map(({ type, count }, i) => (
-                <span key={type}>
-                  {i > 0 && <span className="text-muted-foreground/40">, </span>}
-                  <span className={`font-medium ${commitTypeColor(type)}`}>
-                    {count > 1 ? `${count} ${type}` : type}
-                  </span>
+            <div className="flex items-center gap-1 text-xs whitespace-nowrap">
+              {parts.map(({ type, count }) => (
+                <span
+                  key={type}
+                  data-testid={`impact-pill-${type}`}
+                  title={CHANGE_TYPE_LABEL[type]}
+                  aria-label={`${CHANGE_TYPE_LABEL[type]}${count > 1 ? `, ${count} commits` : ""}`}
+                  className={`inline-flex items-center rounded border px-1.5 py-0.5 text-2xs font-semibold tracking-wide ${commitTypePillClasses(type)}`}
+                >
+                  {type}
+                  {count > 1 && <span className="ml-0.5 opacity-70">×{count}</span>}
                 </span>
               ))}
-              {extra > 0 && <span className="text-muted-foreground/40"> +{extra}</span>}
-              <span className="text-muted-foreground/40"> · </span>
+              {extra > 0 && (
+                <span
+                  className="text-muted-foreground/40"
+                  title={impact.types.slice(2).map((t) => t.type).join(", ")}
+                  data-testid="impact-overflow"
+                >
+                  +{extra}
+                </span>
+              )}
+              <span className="text-muted-foreground/40">·</span>
               <span className="tabular-nums text-muted-foreground">
                 {impact.fileCount} {impact.fileCount === 1 ? "file" : "files"}
               </span>
-            </span>
+            </div>
           );
         },
-        size: 150,
+        size: 180,
       }),
       columnHelper.accessor("lastDocUpdate", {
         header: () => <span className="whitespace-nowrap">Doc updated</span>,
