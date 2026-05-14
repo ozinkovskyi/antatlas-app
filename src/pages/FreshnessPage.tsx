@@ -7,7 +7,7 @@ import DetailPanel from "@/components/dashboard/DetailPanel";
 import GenerateDocModal from "@/components/dashboard/GenerateDocModal";
 import type { FreshnessItem } from "@/data/types";
 import { useReviewState, deriveReviewState, type ReviewState } from "@/lib/reviewState";
-import { useFreshnessPages, useUndocumentedServices, useRefreshFreshness, useConfluenceLastSync } from "@/hooks/useFreshness";
+import { useFreshnessPages, useUndocumentedServices, useRefreshFreshness, useCancelRefresh, useConfluenceLastSync } from "@/hooks/useFreshness";
 import { useQueueSummary } from "@/hooks/useMatchEvidence";
 import { useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
@@ -50,6 +50,7 @@ export default function FreshnessPage() {
   const docData: FreshnessItem[] = useMemo(() => apiData ?? [], [apiData]);
   const { stored } = useReviewState();
   const refreshFreshness = useRefreshFreshness();
+  const cancelRefresh = useCancelRefresh();
   // Optimistic state: stores the syncFinishedAt timestamp that was current when the user clicked.
   // Cleared as soon as the backend reports any new state (active stage or a newer syncFinishedAt).
   // Compares server timestamps only — clock-skew safe.
@@ -62,6 +63,11 @@ export default function FreshnessPage() {
   // in flight — otherwise we'd flash stale state while a retry runs.
   const syncDroppedAt = !isRefreshing ? confluenceStatus?.syncDroppedAt ?? null : null;
   const syncDroppedReason = confluenceStatus?.syncDroppedReason ?? null;
+  // P1 progress + cancel (2026-05-14): per-stage counts + cancel state.
+  const syncPageTotal = confluenceStatus?.syncPageTotal ?? null;
+  const syncPageProcessed = confluenceStatus?.syncPageProcessed ?? null;
+  const cancelRequestedAt = confluenceStatus?.syncCancelRequestedAt ?? null;
+  const isCancelling = isRefreshing && cancelRequestedAt != null;
   // Stage shown in chips: prefer real backend state; fall back to "ingesting" only during the brief optimistic window
   const syncStage = backendActive ? backendStage : optimistic !== null ? "ingesting" : backendStage;
   // Elapsed time uses CLIENT time since click — no server clock involvement, always sane
@@ -243,12 +249,36 @@ export default function FreshnessPage() {
         <h1 className="text-base font-bold text-foreground tracking-tight">Freshness</h1>
         <div className="flex items-center gap-2">
           {isRefreshing && (
-            <div className="flex items-center gap-1.5 text-2xs text-muted-foreground">
-              <StageChip label="Confluence" active={syncStage === "ingesting"} done={syncStage === "linking" || syncStage === "computing"} />
+            <div className="flex items-center gap-1.5 text-2xs text-muted-foreground" data-testid="refresh-stepper">
+              <StageChip
+                label={
+                  syncStage === "ingesting" && syncPageTotal != null
+                    ? `Confluence ${syncPageProcessed ?? 0}/${syncPageTotal}`
+                    : "Confluence"
+                }
+                active={syncStage === "ingesting"}
+                done={syncStage === "linking" || syncStage === "computing"}
+              />
               <span className="text-muted-foreground/40">→</span>
               <StageChip label="Linking" active={syncStage === "linking"} done={syncStage === "computing"} />
               <span className="text-muted-foreground/40">→</span>
               <StageChip label="Scoring" active={syncStage === "computing"} done={false} />
+              {isRefreshing && !isCancelling && (
+                <button
+                  type="button"
+                  data-testid="refresh-cancel"
+                  onClick={() => cancelRefresh.mutate()}
+                  disabled={cancelRefresh.isPending}
+                  className="ml-2 inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-2xs text-muted-foreground hover:border-destructive/40 hover:text-destructive hover:bg-destructive/5 transition-colors disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+              )}
+              {isCancelling && (
+                <span className="ml-2 text-2xs text-muted-foreground italic" data-testid="refresh-cancelling">
+                  Cancelling…
+                </span>
+              )}
             </div>
           )}
           <Tooltip>

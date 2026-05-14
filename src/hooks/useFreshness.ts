@@ -207,6 +207,28 @@ export function useRefreshFreshness() {
   });
 }
 
+// P1 cancel (2026-05-14): cooperative cancellation for an in-flight
+// refresh. The endpoint flips syncCancelRequestedAt; the worker reads
+// it at chunk boundaries and bails before the next chunk. Frontend
+// invalidates the status query so the spinner reflects "Cancelling…"
+// immediately while the worker finishes its current step.
+export function useCancelRefresh() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      if (isMock()) return { status: "cancel_requested" };
+      return api.post<{ status: string; requestedAt?: string }>(
+        "/api/v1/freshness/refresh/cancel",
+        {},
+      );
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["confluence", "status"] });
+    },
+  });
+}
+
 // Item 2 — coverage gap dismiss/undismiss. Both mutations invalidate
 // the listing on success so the row leaves/re-enters the table without
 // a manual refresh.
@@ -261,6 +283,17 @@ export interface ConfluenceStatus {
   // these are set. Cleared by the next successful refresh claim.
   syncDroppedAt?: string | null;
   syncDroppedReason?: string | null;
+  // P1 progress + cancel (2026-05-14): published by ingestConfluence so
+  // the UI can render "Ingesting 14/26 pages" instead of a binary
+  // spinner. Both NULL when no refresh is in flight. `syncPageProcessed`
+  // bumps after each chunk of pages completes.
+  syncPageTotal?: number | null;
+  syncPageProcessed?: number | null;
+  // Cancellation primitive: set by POST /freshness/refresh/cancel; the
+  // worker reads it at chunk boundaries and bails before the next chunk.
+  // When non-null, the UI shows "Cancelling…" until syncStage flips to
+  // "cancelled".
+  syncCancelRequestedAt?: string | null;
 }
 
 function buildMockConfluenceStatus(): ConfluenceStatus {

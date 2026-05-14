@@ -22,6 +22,7 @@ const mockUseConfluenceLastSync = vi.fn();
 const mockUseDocGenerations = vi.fn();
 const mockUseConfluenceSpaces = vi.fn();
 const mockRefreshFreshnessMutate = vi.fn();
+const mockCancelRefreshMutate = vi.fn();
 const mockGenerateDocsMutateAsync = vi.fn();
 const mockToast = vi.fn();
 const mockInvalidateQueries = vi.fn();
@@ -36,6 +37,10 @@ vi.mock("@/hooks/useFreshness", async () => {
     useUndocumentedServices: () => mockUseUndocumentedServices(),
     useRefreshFreshness: () => ({
       mutate: mockRefreshFreshnessMutate,
+      isPending: false,
+    }),
+    useCancelRefresh: () => ({
+      mutate: mockCancelRefreshMutate,
       isPending: false,
     }),
     useConfluenceLastSync: () => mockUseConfluenceLastSync(),
@@ -398,6 +403,87 @@ describe("FreshnessPage (post-Option D)", () => {
       renderPage();
       const banner = screen.getByTestId("refresh-dropped-banner");
       expect(banner.textContent).toMatch(/Lock held by another job/);
+    });
+  });
+
+  // P1 progress + cancel (2026-05-14): stepper shows page counts during
+  // ingest; Cancel button is visible only during refresh and flips to
+  // "Cancelling…" once the user clicks it.
+  describe("Per-stage progress + Cancel", () => {
+    it("renders Confluence stage with N/M page counts during ingest", () => {
+      mockUseConfluenceLastSync.mockReturnValue({
+        data: {
+          syncStage: "ingesting",
+          syncStartedAt: new Date().toISOString(),
+          syncFinishedAt: null,
+          syncError: null,
+          syncPageTotal: 26,
+          syncPageProcessed: 14,
+        },
+      });
+      renderPage();
+      const stepper = screen.getByTestId("refresh-stepper");
+      expect(stepper.textContent).toMatch(/Confluence 14\/26/);
+    });
+
+    it("renders Confluence stage WITHOUT counts when total is null (legacy/cold start)", () => {
+      mockUseConfluenceLastSync.mockReturnValue({
+        data: {
+          syncStage: "ingesting",
+          syncStartedAt: new Date().toISOString(),
+          syncFinishedAt: null,
+          syncError: null,
+          syncPageTotal: null,
+          syncPageProcessed: null,
+        },
+      });
+      renderPage();
+      const stepper = screen.getByTestId("refresh-stepper");
+      // No "X/Y" pattern in the chip; just the bare label.
+      expect(stepper.textContent).not.toMatch(/Confluence \d+\/\d+/);
+      expect(stepper.textContent).toMatch(/Confluence/);
+    });
+
+    it("renders a Cancel button while a refresh is in flight", () => {
+      mockUseConfluenceLastSync.mockReturnValue({
+        data: {
+          syncStage: "ingesting",
+          syncStartedAt: new Date().toISOString(),
+          syncFinishedAt: null,
+          syncError: null,
+          syncCancelRequestedAt: null,
+        },
+      });
+      renderPage();
+      expect(screen.getByTestId("refresh-cancel")).toBeInTheDocument();
+    });
+
+    it("does NOT render the Cancel button when no refresh is in flight", () => {
+      mockUseConfluenceLastSync.mockReturnValue({
+        data: {
+          syncStage: "idle",
+          syncStartedAt: null,
+          syncFinishedAt: "2026-05-14T09:00:00Z",
+          syncError: null,
+        },
+      });
+      renderPage();
+      expect(screen.queryByTestId("refresh-cancel")).not.toBeInTheDocument();
+    });
+
+    it("replaces Cancel with 'Cancelling…' when syncCancelRequestedAt is set mid-refresh", () => {
+      mockUseConfluenceLastSync.mockReturnValue({
+        data: {
+          syncStage: "ingesting",
+          syncStartedAt: new Date().toISOString(),
+          syncFinishedAt: null,
+          syncError: null,
+          syncCancelRequestedAt: "2026-05-14T10:30:00Z",
+        },
+      });
+      renderPage();
+      expect(screen.queryByTestId("refresh-cancel")).not.toBeInTheDocument();
+      expect(screen.getByTestId("refresh-cancelling")).toBeInTheDocument();
     });
   });
 });
