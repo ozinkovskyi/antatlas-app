@@ -759,4 +759,60 @@ describe("FreshnessTable — Impact column commit-type pills", () => {
     renderTable({ data: [makeItem({ commits: [] })] });
     expect(screen.queryByTestId(/^impact-pill-/)).not.toBeInTheDocument();
   });
+
+  // P2.3 (2026-05-14) — the "(low impact)" badge surfaces the backend's
+  // commitKindMultiplier=0.5 downweighting. Appears when EVERY commit
+  // in the row is a low-impact kind. Reviewer signal: "this row was
+  // already algorithmically demoted, attention may be better spent
+  // elsewhere".
+  it("renders the '(low impact)' badge when ALL commits are low-impact kinds", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            commitWith("docs: typo fix"),
+            { ...commitWith("chore: bump"), sha: "def5678", filesChanged: ["package.json"] },
+          ],
+        }),
+      ],
+    });
+    const badge = screen.getByTestId("impact-low-badge");
+    expect(badge).toBeInTheDocument();
+    expect(badge.textContent).toMatch(/low impact/i);
+    expect(badge).toHaveAttribute("title", expect.stringMatching(/downweighted/i));
+  });
+
+  it("does NOT render the '(low impact)' badge when ANY commit is high-impact", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            commitWith("docs: typo fix"),
+            { ...commitWith("feat: new endpoint"), sha: "def5678", filesChanged: ["src/x.ts"] },
+          ],
+        }),
+      ],
+    });
+    expect(screen.queryByTestId("impact-low-badge")).not.toBeInTheDocument();
+  });
+
+  it("does NOT render the '(low impact)' badge on rows with zero commits", () => {
+    renderTable({ data: [makeItem({ commits: [] })] });
+    expect(screen.queryByTestId("impact-low-badge")).not.toBeInTheDocument();
+  });
+
+  it("renders the badge when server commitKind tags drive the classification (P1.1 interaction)", () => {
+    renderTable({
+      data: [
+        makeItem({
+          commits: [
+            // Message would parse to "feat" locally, but server tagged it
+            // as "docs" — the badge MUST honor the server's verdict.
+            { ...commitWith("feat: misleading"), commitKind: "docs" },
+          ],
+        }),
+      ],
+    });
+    expect(screen.getByTestId("impact-low-badge")).toBeInTheDocument();
+  });
 });

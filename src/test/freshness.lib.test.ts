@@ -98,7 +98,12 @@ describe("summarizeImpact (Impact column source of truth)", () => {
   }
 
   it("returns zero counts on empty input", () => {
-    expect(summarizeImpact([])).toEqual({ types: [], fileCount: 0, totalCommits: 0 });
+    expect(summarizeImpact([])).toEqual({
+      types: [],
+      fileCount: 0,
+      totalCommits: 0,
+      isLowImpact: false,
+    });
   });
 
   it("counts file paths via set-union dedupe across commits", () => {
@@ -153,6 +158,93 @@ describe("summarizeImpact (Impact column source of truth)", () => {
       commit({ message: "anything", commitKind: "revert" }),
     ]);
     expect(result.types).toEqual([{ type: "other", count: 1 }]);
+  });
+});
+
+// P2.3 (2026-05-14) — multiplier downweight surfacing. The freshness
+// algorithm already downweights commits in the LOW_IMPACT_TYPES set
+// (server: `COMMIT_KIND_MULTIPLIER === 0.5`). The UI surfaces this so
+// reviewers don't waste attention on rows the system already
+// considered low-signal. Pin the contract here in case the multiplier
+// table drifts or the helper signature changes.
+describe("summarizeImpact — isLowImpact flag (P2.3)", () => {
+  function commit(over: Partial<CommitDetail> = {}): CommitDetail {
+    return {
+      sha: over.sha ?? "abc1234",
+      message: over.message ?? "feat: x",
+      author: over.author ?? "alice",
+      date: over.date ?? "2026-05-13T00:00:00Z",
+      filesChanged: over.filesChanged ?? [],
+      url: over.url ?? "",
+      ...(over.commitKind !== undefined ? { commitKind: over.commitKind } : {}),
+    };
+  }
+
+  it("isLowImpact=true when EVERY commit is a low-impact kind", () => {
+    const result = summarizeImpact([
+      commit({ message: "docs: x" }),
+      commit({ message: "chore: y" }),
+      commit({ message: "refactor: z" }),
+      commit({ message: "ci: a" }),
+      commit({ message: "test: b" }),
+    ]);
+    expect(result.isLowImpact).toBe(true);
+  });
+
+  it("isLowImpact=false when ANY commit is high-impact (feat blocks the flag)", () => {
+    const result = summarizeImpact([
+      commit({ message: "docs: x" }),
+      commit({ message: "chore: y" }),
+      commit({ message: "feat: blocks the flag" }), // single high-impact ruins it
+    ]);
+    expect(result.isLowImpact).toBe(false);
+  });
+
+  it("isLowImpact=false when ANY commit is high-impact (fix blocks the flag)", () => {
+    const result = summarizeImpact([
+      commit({ message: "docs: x" }),
+      commit({ message: "fix: blocks" }),
+    ]);
+    expect(result.isLowImpact).toBe(false);
+  });
+
+  it("isLowImpact=false on empty input (nothing to downweight)", () => {
+    // Returning true on empty would be technically vacuous-true but
+    // pragmatically wrong — the badge "(low impact)" would render on
+    // rows with zero commits.
+    expect(summarizeImpact([]).isLowImpact).toBe(false);
+  });
+
+  it("isLowImpact=false when a commit is non-conventional → 'other' (high-impact)", () => {
+    // Non-conventional → "other" which is NOT in LOW_IMPACT_TYPES. A
+    // single unclassified commit prevents the row from being treated
+    // as low-impact — matches the server's commitKindMultiplier=1.0
+    // for unknown kinds.
+    const result = summarizeImpact([
+      commit({ message: "docs: x" }),
+      commit({ message: "Merge pull request #99" }), // → "other"
+    ]);
+    expect(result.isLowImpact).toBe(false);
+  });
+
+  it("isLowImpact=true honors server-parsed commitKind over the message regex (P1.1 interaction)", () => {
+    // Message would parse as "feat" via regex, but server tagged it as
+    // "docs". The flag must use the server's verdict.
+    const result = summarizeImpact([
+      commit({ message: "feat: misleading", commitKind: "docs" }),
+    ]);
+    expect(result.isLowImpact).toBe(true);
+  });
+
+  it("LOW_IMPACT_TYPES is exactly the documented 0.5x set (no drift)", async () => {
+    // Pin the set membership so a future "let's add 'fix' here" PR
+    // surfaces explicitly. If the backend's multiplier table changes,
+    // BOTH this set AND server's COMMIT_KIND_MULTIPLIER must move
+    // together — there's no cross-package import to enforce sync today.
+    const { LOW_IMPACT_TYPES } = await import("@/lib/freshness");
+    expect([...LOW_IMPACT_TYPES].sort()).toEqual(
+      ["chore", "ci", "docs", "refactor", "test"].sort(),
+    );
   });
 });
 

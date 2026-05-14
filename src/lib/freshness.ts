@@ -70,10 +70,43 @@ export interface ImpactSummary {
   types: { type: CommitType; count: number }[];
   fileCount: number;
   totalCommits: number;
+  /**
+   * P2.3 (2026-05-14) — true when EVERY commit in this row is a kind the
+   * backend's `commitKindMultiplier` downweights to 0.5x. The freshness
+   * algorithm has already counted these rows as low-priority; the UI
+   * surfaces a "(low impact)" badge so reviewers don't waste attention
+   * on rows the system itself considers low-signal.
+   *
+   * False when:
+   *   - There are NO commits at all (empty row — nothing to downweight).
+   *   - ANY commit is a high-impact kind (feat/fix/perf/revert/other).
+   *
+   * Mirrors `COMMIT_KIND_MULTIPLIER` in `packages/shared/src/utils/commitKind.ts:39-50`.
+   */
+  isLowImpact: boolean;
 }
 
+/**
+ * The client-side view of the server's `commitKindMultiplier === 0.5`
+ * set. Kept in sync with `packages/shared/src/utils/commitKind.ts`. If
+ * the backend's multiplier table changes, update both — there's no
+ * cross-package import path established for the frontend today.
+ *
+ * Note: `"style"` and `"build"` map to `"other"` on the client (they're
+ * server-only kinds), so the set lives entirely within `CommitType`.
+ */
+export const LOW_IMPACT_TYPES: ReadonlySet<CommitType> = new Set<CommitType>([
+  "refactor",
+  "chore",
+  "ci",
+  "docs",
+  "test",
+]);
+
 export function summarizeImpact(commits: CommitDetail[]): ImpactSummary {
-  if (commits.length === 0) return { types: [], fileCount: 0, totalCommits: 0 };
+  if (commits.length === 0) {
+    return { types: [], fileCount: 0, totalCommits: 0, isLowImpact: false };
+  }
 
   const typeCounts = new Map<CommitType, number>();
   commits.forEach((c) => {
@@ -88,7 +121,13 @@ export function summarizeImpact(commits: CommitDetail[]): ImpactSummary {
 
   const fileCount = new Set(commits.flatMap((c) => c.filesChanged)).size;
 
-  return { types, fileCount, totalCommits: commits.length };
+  // P2.3 — every commit a low-impact kind → row is downweighted by the
+  // algorithm. `every` on an array of distinct types means ALL distinct
+  // types must be low-impact (and `commits.length > 0` here, so at least
+  // one type exists).
+  const isLowImpact = types.every(({ type }) => LOW_IMPACT_TYPES.has(type));
+
+  return { types, fileCount, totalCommits: commits.length, isLowImpact };
 }
 
 export function commitTypeColor(type: CommitType): string {

@@ -505,10 +505,19 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
               <span className="tabular-nums text-muted-foreground">
                 {impact.fileCount} {impact.fileCount === 1 ? "file" : "files"}
               </span>
+              {impact.isLowImpact && (
+                <span
+                  className="ml-1 italic text-muted-foreground/60"
+                  data-testid="impact-low-badge"
+                  title="All commits are low-impact kinds (docs / chore / refactor / ci / test). The freshness algorithm has downweighted this row by 0.5×."
+                >
+                  (low impact)
+                </span>
+              )}
             </div>
           );
         },
-        size: 180,
+        size: 220,
       }),
       columnHelper.accessor("lastDocUpdate", {
         header: () => <span className="whitespace-nowrap">Doc updated</span>,
