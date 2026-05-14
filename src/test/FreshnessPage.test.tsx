@@ -44,6 +44,10 @@ vi.mock("@/hooks/useFreshness", async () => {
       isPending: false,
     }),
     useConfluenceLastSync: () => mockUseConfluenceLastSync(),
+    // P2.1 telemetry: pure no-op in tests so console.info doesn't
+    // pollute test output and useMe() doesn't get probed without a
+    // ClerkProvider.
+    useImpactClassificationTelemetry: () => undefined,
   };
 });
 

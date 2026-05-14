@@ -248,6 +248,129 @@ describe("summarizeImpact — isLowImpact flag (P2.3)", () => {
   });
 });
 
+// P2.1 (2026-05-14) — impact-classification telemetry computation.
+// The emit hook in useFreshness.ts is a thin shell over this pure
+// helper; testing the helper exhaustively pins the metric contract
+// (shape + dedupe key + NaN safety).
+describe("computeImpactClassificationStats (P2.1)", () => {
+  function item(commits: Array<{ message: string; commitKind?: string | null }>): FreshnessItem {
+    return {
+      id: "fs-x",
+      status: "yellow",
+      pageTitle: "T",
+      space: "S",
+      repoName: "r",
+      ageInDays: 1,
+      breakingChanges: 0,
+      timeSinceLastReview: 1,
+      stalenessScore: 1,
+      priority: "low",
+      lastDocUpdate: "2026-05-13T00:00:00Z",
+      lastCodeChange: "2026-05-13T00:00:00Z",
+      links: { confluence: "", repo: "" },
+      commits: commits.map((c, i) => ({
+        sha: `sha-${i}`,
+        message: c.message,
+        author: "alice",
+        date: "2026-05-13T00:00:00Z",
+        filesChanged: [],
+        url: "",
+        ...(c.commitKind !== undefined ? { commitKind: c.commitKind } : {}),
+      })),
+    };
+  }
+
+  it("returns zeros (NaN-safe) on empty input — backend metric pipelines reject NaN", async () => {
+    const { computeImpactClassificationStats } = await import("@/lib/freshness");
+    const stats = computeImpactClassificationStats([]);
+    expect(stats).toEqual({ totalCommits: 0, otherCount: 0, otherPct: 0 });
+    expect(Number.isNaN(stats.otherPct)).toBe(false);
+  });
+
+  it("returns zeros when items have no commits (NaN-safe)", async () => {
+    const { computeImpactClassificationStats } = await import("@/lib/freshness");
+    const stats = computeImpactClassificationStats([item([])]);
+    expect(stats.totalCommits).toBe(0);
+    expect(stats.otherPct).toBe(0);
+  });
+
+  it("otherPct=0 when EVERY commit is conventional", async () => {
+    const { computeImpactClassificationStats } = await import("@/lib/freshness");
+    const stats = computeImpactClassificationStats([
+      item([{ message: "feat: x" }, { message: "fix: y" }, { message: "docs: z" }]),
+    ]);
+    expect(stats.totalCommits).toBe(3);
+    expect(stats.otherCount).toBe(0);
+    expect(stats.otherPct).toBe(0);
+  });
+
+  it("otherPct=1 when EVERY commit is non-conventional", async () => {
+    const { computeImpactClassificationStats } = await import("@/lib/freshness");
+    const stats = computeImpactClassificationStats([
+      item([
+        { message: "Merge pull request #1" },
+        { message: "Update README" },
+        { message: "WIP" },
+      ]),
+    ]);
+    expect(stats.totalCommits).toBe(3);
+    expect(stats.otherCount).toBe(3);
+    expect(stats.otherPct).toBe(1);
+  });
+
+  it("otherPct is a fraction in (0, 1) for a mixed set", async () => {
+    const { computeImpactClassificationStats } = await import("@/lib/freshness");
+    const stats = computeImpactClassificationStats([
+      item([
+        { message: "feat: ok" },
+        { message: "Update stuff" }, // → other
+        { message: "fix: bug" },
+        { message: "another wip" }, // → other
+      ]),
+    ]);
+    expect(stats.totalCommits).toBe(4);
+    expect(stats.otherCount).toBe(2);
+    expect(stats.otherPct).toBe(0.5);
+  });
+
+  it("aggregates across MULTIPLE rows", async () => {
+    const { computeImpactClassificationStats } = await import("@/lib/freshness");
+    const stats = computeImpactClassificationStats([
+      item([{ message: "feat: a" }]),
+      item([{ message: "WIP" }, { message: "fix: b" }]),
+      item([{ message: "Update" }]),
+    ]);
+    expect(stats.totalCommits).toBe(4);
+    expect(stats.otherCount).toBe(2);
+  });
+
+  it("honors server commitKind over message regex (consistent with parseCommitType)", async () => {
+    const { computeImpactClassificationStats } = await import("@/lib/freshness");
+    // Message would parse to "feat" but server says it's an unknown
+    // (server-only) kind → "other" on the client.
+    const stats = computeImpactClassificationStats([
+      item([{ message: "feat: misleading", commitKind: "build" }]),
+    ]);
+    expect(stats.otherCount).toBe(1);
+    expect(stats.otherPct).toBe(1);
+  });
+
+  it("triggers the >50% threshold the spec documents (sanity check)", async () => {
+    const { computeImpactClassificationStats } = await import("@/lib/freshness");
+    // 3 of 5 are non-conventional → 60% > 50% threshold from the spec.
+    const stats = computeImpactClassificationStats([
+      item([
+        { message: "feat: a" },
+        { message: "fix: b" },
+        { message: "WIP 1" },
+        { message: "WIP 2" },
+        { message: "WIP 3" },
+      ]),
+    ]);
+    expect(stats.otherPct).toBeGreaterThan(0.5);
+  });
+});
+
 describe("computePriority (Priority column source of truth)", () => {
   function item(over: Partial<FreshnessItem> = {}): FreshnessItem {
     return {

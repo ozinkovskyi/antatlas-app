@@ -7,7 +7,7 @@ import DetailPanel from "@/components/dashboard/DetailPanel";
 import GenerateDocModal from "@/components/dashboard/GenerateDocModal";
 import type { FreshnessItem } from "@/data/types";
 import { useReviewState, deriveReviewState, type ReviewState } from "@/lib/reviewState";
-import { useFreshnessPages, useUndocumentedServices, useRefreshFreshness, useCancelRefresh, useConfluenceLastSync } from "@/hooks/useFreshness";
+import { useFreshnessPages, useUndocumentedServices, useRefreshFreshness, useCancelRefresh, useConfluenceLastSync, useImpactClassificationTelemetry } from "@/hooks/useFreshness";
 import { useQueueSummary } from "@/hooks/useMatchEvidence";
 import { useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
@@ -51,6 +51,8 @@ export default function FreshnessPage() {
   const { stored } = useReviewState();
   const refreshFreshness = useRefreshFreshness();
   const cancelRefresh = useCancelRefresh();
+  // P2.1 — emit per-org "other" classification rate once per dataset.
+  useImpactClassificationTelemetry(docData);
   // Optimistic state: stores the syncFinishedAt timestamp that was current when the user clicked.
   // Cleared as soon as the backend reports any new state (active stage or a newer syncFinishedAt).
   // Compares server timestamps only — clock-skew safe.

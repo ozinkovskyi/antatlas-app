@@ -103,6 +103,58 @@ export const LOW_IMPACT_TYPES: ReadonlySet<CommitType> = new Set<CommitType>([
   "test",
 ]);
 
+// P2.1 (2026-05-14) — impact-classification telemetry.
+//
+// Why: if >50% of an org's commits classify as "other", the Impact
+// column degenerates into a uniform muted blob and the feature loses
+// signal value. Track this per-org so we can see which pilots need
+// further classification heuristics (P2.2 filesChanged-based already
+// shipped 2026-05-14 — this metric measures whether it was enough).
+//
+// Out of scope for this commit: actually wiring to Mixpanel. The
+// computation lives here as a pure helper; the emit hook uses
+// `console.info` for now with an explicit TODO. Wiring requires
+// installing `mixpanel-browser`, env-var setup, and a privacy review —
+// tracked separately in `antatlas-api/docs/backlog/impact-commit-type-flow-audit.md`.
+
+export interface ImpactClassificationStats {
+  /** Total commits across all rows passed in. */
+  totalCommits: number;
+  /** Subset that parsed (via parseCommitType) as "other". */
+  otherCount: number;
+  /**
+   * `otherCount / totalCommits` as a 0..1 fraction. NaN-safe: returns 0
+   * when `totalCommits === 0` rather than NaN (a metric backend would
+   * choke on the latter).
+   */
+  otherPct: number;
+}
+
+/**
+ * Compute the cross-row "other" classification rate for a freshness
+ * page. Pure / deterministic / testable; the caller decides when to
+ * emit (typically once per dashboard load via useEffect).
+ */
+export function computeImpactClassificationStats(
+  items: ReadonlyArray<FreshnessItem>,
+): ImpactClassificationStats {
+  let totalCommits = 0;
+  let otherCount = 0;
+  for (const item of items) {
+    for (const commit of item.commits) {
+      totalCommits++;
+      if (parseCommitType(commit.message, commit.commitKind) === "other") {
+        otherCount++;
+      }
+    }
+  }
+  return {
+    totalCommits,
+    otherCount,
+    otherPct: totalCommits > 0 ? otherCount / totalCommits : 0,
+  };
+}
+
 export function summarizeImpact(commits: CommitDetail[]): ImpactSummary {
   if (commits.length === 0) {
     return { types: [], fileCount: 0, totalCommits: 0, isLowImpact: false };

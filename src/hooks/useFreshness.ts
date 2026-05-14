@@ -1,5 +1,8 @@
+import { useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
+import { useMe } from "./useMe";
+import { computeImpactClassificationStats } from "@/lib/freshness";
 import type { FreshnessItem, FreshnessTopEvidence, MatchStatus } from "@/data/types";
 import fixtures from "@/data/freshnessFixtures.json";
 import coverageGapsFixtures from "@/data/coverageGapsFixtures.json";
@@ -243,6 +246,49 @@ export function useDismissCoverageGap() {
       qc.invalidateQueries({ queryKey: ["freshness", "undocumented"] });
     },
   });
+}
+
+// P2.1 (2026-05-14) — impact-classification telemetry. Fires once per
+// distinct (orgId, dataset) tuple so React re-renders don't spam the
+// console / metric pipeline. Dedupes via a ref keyed on
+// (orgId, totalCommits, otherCount) — when the underlying data changes
+// meaningfully, the key changes and we emit again.
+//
+// CURRENT BEHAVIOR: emits to `console.info` with a clearly-tagged
+// prefix so pilot dogfooders see the number in browser DevTools. NO PII
+// in the payload (just counts + orgId).
+//
+// FOLLOW-UP: wire to `mixpanel.track("impact.classification", payload)`
+// once `mixpanel-browser` lands in antatlas-app (separate PR, needs
+// privacy review). The shape here matches the spec in
+// docs/backlog/impact-commit-type-flow-audit.md P2.1.
+export function useImpactClassificationTelemetry(
+  items: FreshnessItem[] | undefined,
+): void {
+  const me = useMe();
+  const lastFireRef = useRef<string>("");
+
+  useEffect(() => {
+    if (!items || items.length === 0) return;
+    const stats = computeImpactClassificationStats(items);
+    if (stats.totalCommits === 0) return;
+    const orgId = me.data?.org.id ?? "unknown";
+    // Data identity: same orgId + same totals + same other count = same
+    // dataset for our purposes. Don't re-emit on re-render.
+    const key = `${orgId}:${stats.totalCommits}:${stats.otherCount}`;
+    if (key === lastFireRef.current) return;
+    lastFireRef.current = key;
+    // TODO(P2.1 wiring): replace with mixpanel.track when the client
+    // is added. Keep the event name + payload shape stable so the
+    // swap is mechanical.
+    // eslint-disable-next-line no-console
+    console.info("[telemetry] impact.classification", {
+      orgId,
+      totalCommits: stats.totalCommits,
+      otherCount: stats.otherCount,
+      otherPct: stats.otherPct,
+    });
+  }, [items, me.data?.org.id]);
 }
 
 export function useUndismissCoverageGap() {
