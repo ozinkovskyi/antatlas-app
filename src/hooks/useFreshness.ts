@@ -255,6 +255,12 @@ export interface ConfluenceStatus {
   syncFinishedAt?: string | null;
   syncError?: string | null;
   syncErrorSummary?: SyncPartialError[] | null;
+  // Populated by the worker's runWithOrgLock onDropped callback when a
+  // refresh job is silently dropped after exhausting lock-busy retries.
+  // The frontend renders a "Refresh dropped" banner with a Retry CTA when
+  // these are set. Cleared by the next successful refresh claim.
+  syncDroppedAt?: string | null;
+  syncDroppedReason?: string | null;
 }
 
 function buildMockConfluenceStatus(): ConfluenceStatus {

@@ -304,4 +304,100 @@ describe("FreshnessPage (post-Option D)", () => {
     const modalHeading = screen.getByRole("heading", { level: 2 });
     expect(modalHeading.closest("div")?.textContent).toContain("Undoc service");
   });
+
+  // P0 (2026-05-14): silent-drop visibility — when the API reports a
+  // syncDroppedAt (set by the worker's onDropped callback after retries
+  // exhaust), the page must surface a destructive banner with a Retry CTA.
+  describe("Refresh dropped banner", () => {
+    it("renders a destructive banner when syncDroppedAt is set and not refreshing", () => {
+      mockUseConfluenceLastSync.mockReturnValue({
+        data: {
+          syncStage: "dropped",
+          syncStartedAt: null,
+          syncFinishedAt: null,
+          syncError: null,
+          syncDroppedAt: "2026-05-14T10:08:33.633Z",
+          syncDroppedReason: "Lock busy after 13 retries (scope=doc-pipeline)",
+        },
+      });
+      renderPage();
+      const banner = screen.getByTestId("refresh-dropped-banner");
+      expect(banner).toBeInTheDocument();
+      expect(banner.textContent).toMatch(/Last refresh dropped/i);
+      expect(banner.textContent).toMatch(/Lock busy after 13 retries/);
+      // Retry button is in the banner.
+      expect(
+        screen.getByRole("button", { name: /^Retry$/i }),
+      ).toBeInTheDocument();
+    });
+
+    it("does NOT render the banner when syncDroppedAt is null", () => {
+      mockUseConfluenceLastSync.mockReturnValue({
+        data: {
+          syncStage: "idle",
+          syncStartedAt: null,
+          syncFinishedAt: "2026-05-14T09:00:00Z",
+          syncError: null,
+          syncDroppedAt: null,
+          syncDroppedReason: null,
+        },
+      });
+      renderPage();
+      expect(
+        screen.queryByTestId("refresh-dropped-banner"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("hides the banner while a refresh is actively running", () => {
+      // syncDroppedAt is set, but syncStage is "ingesting" — a retry is in
+      // flight. Flashing a stale drop banner during the retry would be
+      // confusing; banner must wait for the new run to land.
+      mockUseConfluenceLastSync.mockReturnValue({
+        data: {
+          syncStage: "ingesting",
+          syncStartedAt: new Date().toISOString(),
+          syncFinishedAt: null,
+          syncError: null,
+          syncDroppedAt: "2026-05-14T10:08:33.633Z",
+          syncDroppedReason: "Lock busy after 13 retries (scope=doc-pipeline)",
+        },
+      });
+      renderPage();
+      expect(
+        screen.queryByTestId("refresh-dropped-banner"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("clicking Retry calls the refresh mutation", () => {
+      mockUseConfluenceLastSync.mockReturnValue({
+        data: {
+          syncStage: "dropped",
+          syncStartedAt: null,
+          syncFinishedAt: null,
+          syncError: null,
+          syncDroppedAt: "2026-05-14T10:08:33.633Z",
+          syncDroppedReason: "Lock busy after 13 retries (scope=doc-pipeline)",
+        },
+      });
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: /^Retry$/i }));
+      expect(mockRefreshFreshnessMutate).toHaveBeenCalled();
+    });
+
+    it("falls back to a generic reason when syncDroppedReason is null", () => {
+      mockUseConfluenceLastSync.mockReturnValue({
+        data: {
+          syncStage: "dropped",
+          syncStartedAt: null,
+          syncFinishedAt: null,
+          syncError: null,
+          syncDroppedAt: "2026-05-14T10:08:33.633Z",
+          syncDroppedReason: null,
+        },
+      });
+      renderPage();
+      const banner = screen.getByTestId("refresh-dropped-banner");
+      expect(banner.textContent).toMatch(/Lock held by another job/);
+    });
+  });
 });

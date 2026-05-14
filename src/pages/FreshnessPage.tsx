@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, AlertCircle } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import SummaryBar from "@/components/dashboard/SummaryBar";
 import FreshnessTable from "@/components/dashboard/FreshnessTable";
@@ -12,6 +12,7 @@ import { useQueueSummary } from "@/hooks/useMatchEvidence";
 import { useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 
 function formatElapsed(ms: number): string {
   const total = Math.floor(ms / 1000);
@@ -57,6 +58,10 @@ export default function FreshnessPage() {
   const backendStage = confluenceStatus?.syncStage ?? "idle";
   const backendActive = backendStage === "ingesting" || backendStage === "linking" || backendStage === "computing";
   const isRefreshing = optimistic !== null || backendActive;
+  // Surface the "Refresh dropped" banner only when no refresh is currently
+  // in flight — otherwise we'd flash stale state while a retry runs.
+  const syncDroppedAt = !isRefreshing ? confluenceStatus?.syncDroppedAt ?? null : null;
+  const syncDroppedReason = confluenceStatus?.syncDroppedReason ?? null;
   // Stage shown in chips: prefer real backend state; fall back to "ingesting" only during the brief optimistic window
   const syncStage = backendActive ? backendStage : optimistic !== null ? "ingesting" : backendStage;
   // Elapsed time uses CLIENT time since click — no server clock involvement, always sane
@@ -284,6 +289,32 @@ export default function FreshnessPage() {
           </Tooltip>
         </div>
       </div>
+
+      {syncDroppedAt && (
+        <Alert variant="destructive" data-testid="refresh-dropped-banner">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Last refresh dropped</AlertTitle>
+          <AlertDescription>
+            {syncDroppedReason ?? "Lock held by another job."}{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setOptimistic({
+                  clickedAt: Date.now(),
+                  baselineFinishedAt: confluenceStatus?.syncFinishedAt ?? null,
+                });
+                refreshFreshness.mutate(undefined, {
+                  onSuccess: () => qc.invalidateQueries({ queryKey: ["confluence", "status"] }),
+                  onError: () => setOptimistic(null),
+                });
+              }}
+              className="underline hover:no-underline"
+            >
+              Retry
+            </button>
+          </AlertDescription>
+        </Alert>
+      )}
 
       <SummaryBar
         counts={counts}
