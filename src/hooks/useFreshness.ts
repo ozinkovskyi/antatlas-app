@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
 import { useMe } from "./useMe";
-import { computeImpactClassificationStats } from "@/lib/freshness";
+import { computeImpactClassificationStats, nextImpactTelemetryKey } from "@/lib/freshness";
 import type { FreshnessItem, FreshnessTopEvidence, MatchStatus } from "@/data/types";
 import fixtures from "@/data/freshnessFixtures.json";
 import coverageGapsFixtures from "@/data/coverageGapsFixtures.json";
@@ -271,12 +271,11 @@ export function useImpactClassificationTelemetry(
   useEffect(() => {
     if (!items || items.length === 0) return;
     const stats = computeImpactClassificationStats(items);
-    if (stats.totalCommits === 0) return;
     const orgId = me.data?.org.id ?? "unknown";
-    // Data identity: same orgId + same totals + same other count = same
-    // dataset for our purposes. Don't re-emit on re-render.
-    const key = `${orgId}:${stats.totalCommits}:${stats.otherCount}`;
-    if (key === lastFireRef.current) return;
+    // Dedup contract lives in nextImpactTelemetryKey (pure helper).
+    // Returns null when we should skip; the new key otherwise.
+    const key = nextImpactTelemetryKey(orgId, stats, lastFireRef.current);
+    if (key === null) return;
     lastFireRef.current = key;
     // TODO(P2.1 wiring): replace with mixpanel.track when the client
     // is added. Keep the event name + payload shape stable so the

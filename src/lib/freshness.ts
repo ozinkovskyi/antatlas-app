@@ -155,6 +155,32 @@ export function computeImpactClassificationStats(
   };
 }
 
+/**
+ * Decide whether the telemetry emit hook should fire on the current
+ * render. Extracted as a pure helper so the dedup contract is
+ * independently testable (the useEffect wrapper is mechanical).
+ *
+ * Returns the new dedup key when emit SHOULD fire; null otherwise.
+ * The caller stores the returned key in a ref and skips re-emitting
+ * while subsequent calls return the same key.
+ *
+ * Decision rules:
+ *   • `totalCommits === 0` → null (nothing meaningful to report; avoid
+ *     emitting "all empty" pings)
+ *   • new key (orgId:totalCommits:otherCount) matches prev → null
+ *   • otherwise → the new key string
+ */
+export function nextImpactTelemetryKey(
+  orgId: string,
+  stats: ImpactClassificationStats,
+  prevKey: string,
+): string | null {
+  if (stats.totalCommits === 0) return null;
+  const key = `${orgId}:${stats.totalCommits}:${stats.otherCount}`;
+  if (key === prevKey) return null;
+  return key;
+}
+
 export function summarizeImpact(commits: CommitDetail[]): ImpactSummary {
   if (commits.length === 0) {
     return { types: [], fileCount: 0, totalCommits: 0, isLowImpact: false };

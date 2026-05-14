@@ -371,6 +371,48 @@ describe("computeImpactClassificationStats (P2.1)", () => {
   });
 });
 
+// The dedup helper backing useImpactClassificationTelemetry. Pure so
+// React-context-dependent rendering is not needed to test it.
+describe("nextImpactTelemetryKey (P2.1 dedup contract)", () => {
+  it("returns null when totalCommits is zero (no meaningful ping)", async () => {
+    const { nextImpactTelemetryKey } = await import("@/lib/freshness");
+    const stats = { totalCommits: 0, otherCount: 0, otherPct: 0 };
+    expect(nextImpactTelemetryKey("org-1", stats, "")).toBeNull();
+  });
+
+  it("returns a new key on first call (prevKey empty)", async () => {
+    const { nextImpactTelemetryKey } = await import("@/lib/freshness");
+    const stats = { totalCommits: 10, otherCount: 3, otherPct: 0.3 };
+    expect(nextImpactTelemetryKey("org-1", stats, "")).toBe("org-1:10:3");
+  });
+
+  it("returns null when same orgId + same totals (idempotent re-render)", async () => {
+    const { nextImpactTelemetryKey } = await import("@/lib/freshness");
+    const stats = { totalCommits: 10, otherCount: 3, otherPct: 0.3 };
+    expect(nextImpactTelemetryKey("org-1", stats, "org-1:10:3")).toBeNull();
+  });
+
+  it("returns the new key when totals change (real data update)", async () => {
+    const { nextImpactTelemetryKey } = await import("@/lib/freshness");
+    const stats = { totalCommits: 12, otherCount: 4, otherPct: 1 / 3 };
+    expect(nextImpactTelemetryKey("org-1", stats, "org-1:10:3")).toBe("org-1:12:4");
+  });
+
+  it("returns the new key when orgId changes (multi-org dashboard switch)", async () => {
+    const { nextImpactTelemetryKey } = await import("@/lib/freshness");
+    const stats = { totalCommits: 10, otherCount: 3, otherPct: 0.3 };
+    expect(nextImpactTelemetryKey("org-2", stats, "org-1:10:3")).toBe("org-2:10:3");
+  });
+
+  it("the returned key, fed back as prevKey, yields null (idempotency round-trip)", async () => {
+    const { nextImpactTelemetryKey } = await import("@/lib/freshness");
+    const stats = { totalCommits: 7, otherCount: 2, otherPct: 2 / 7 };
+    const k1 = nextImpactTelemetryKey("org-x", stats, "");
+    expect(k1).not.toBeNull();
+    expect(nextImpactTelemetryKey("org-x", stats, k1!)).toBeNull();
+  });
+});
+
 describe("computePriority (Priority column source of truth)", () => {
   function item(over: Partial<FreshnessItem> = {}): FreshnessItem {
     return {
