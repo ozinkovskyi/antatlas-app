@@ -485,5 +485,20 @@ describe("FreshnessPage (post-Option D)", () => {
       expect(screen.queryByTestId("refresh-cancel")).not.toBeInTheDocument();
       expect(screen.getByTestId("refresh-cancelling")).toBeInTheDocument();
     });
+
+    it("clicking Cancel fires useCancelRefresh.mutate", () => {
+      mockUseConfluenceLastSync.mockReturnValue({
+        data: {
+          syncStage: "ingesting",
+          syncStartedAt: new Date().toISOString(),
+          syncFinishedAt: null,
+          syncError: null,
+          syncCancelRequestedAt: null,
+        },
+      });
+      renderPage();
+      fireEvent.click(screen.getByTestId("refresh-cancel"));
+      expect(mockCancelRefreshMutate).toHaveBeenCalled();
+    });
   });
 });
