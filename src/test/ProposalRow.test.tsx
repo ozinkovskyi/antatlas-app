@@ -58,6 +58,7 @@ function buildProposal(overrides: Partial<DocUpdateProposal> = {}): DocUpdatePro
     appliedAt: null,
     confluenceDraftLink: null,
     applyError: null,
+    applyErrorDetail: null,
     createdAt: "2026-04-20T00:00:00Z",
     updatedAt: "2026-04-20T00:05:00Z",
     ...overrides,
@@ -339,19 +340,37 @@ describe("ProposalRow — View diff + diff view (E3)", () => {
     expect(screen.queryByTestId("proposal-view-diff")).not.toBeInTheDocument();
   });
 
-  it("clicking View diff triggers a lazy useProposalDetail call with the proposal id", () => {
+  // B2 — useProposalDetail now fires eagerly for OPEN proposals so the
+  // target-state chip can render before the user expands the diff.
+  // (Previously it was lazy, gated on `diffOpen`.) When the user later
+  // clicks View diff the same query key is reused via TanStack Query.
+  it("fires useProposalDetail eagerly for OPEN proposals (target-state chip needs it)", () => {
     render(
       <ProposalRow
-        proposal={buildProposal()}
+        proposal={buildProposal({ status: "open" })}
         matchStatus="auto_linked"
         onDismiss={vi.fn()}
         pending={false}
       />,
     );
-    // Closed by default → hook called with null (disabled).
-    expect(mockUseProposalDetail).toHaveBeenLastCalledWith(null);
-    fireEvent.click(screen.getByTestId("proposal-view-diff"));
-    expect(mockUseProposalDetail).toHaveBeenLastCalledWith("prop-1");
+    // Open proposal → hook called immediately with the id, no need to
+    // wait for the user to click View diff.
+    expect(mockUseProposalDetail).toHaveBeenCalledWith("prop-1");
+  });
+
+  it("does NOT fire useProposalDetail for non-open proposals", () => {
+    render(
+      <ProposalRow
+        proposal={buildProposal({ status: "applied" })}
+        matchStatus="auto_linked"
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+    // Non-open → no Approve to gate → no target-state needed → fetch
+    // suppressed to save a Confluence round-trip.
+    expect(mockUseProposalDetail).toHaveBeenCalledWith(null);
+    expect(mockUseProposalDetail).not.toHaveBeenCalledWith("prop-1");
   });
 
   it("renders the diff container with loading state while detail is pending", () => {
@@ -393,19 +412,38 @@ describe("ProposalRow — View diff + diff view (E3)", () => {
     expect(screen.getByText("after")).toBeInTheDocument();
   });
 
-  it("toggles closed on the second click of View diff", () => {
+  // B2 — clicking View diff toggles the diff PANEL's visibility, but
+  // the underlying useProposalDetail fetch stays open for open
+  // proposals (chip data source). The second click only hides the
+  // diff body — it does NOT release the query key.
+  it("toggling View diff does not unsubscribe useProposalDetail for an open proposal", () => {
+    mockUseProposalDetail.mockReturnValue({
+      data: {
+        proposal: buildProposal(),
+        draftBody: "<p>after</p>",
+        currentBody: "<p>before</p>",
+        currentBodyError: null,
+        targetMeta: null,
+        targetMetaError: null,
+      },
+      isLoading: false,
+    });
     render(
       <ProposalRow
-        proposal={buildProposal()}
+        proposal={buildProposal({ status: "open" })}
         matchStatus="auto_linked"
         onDismiss={vi.fn()}
         pending={false}
       />,
     );
+    // First click → diff panel becomes visible.
     fireEvent.click(screen.getByTestId("proposal-view-diff"));
+    expect(screen.getByTestId("proposal-diff-container")).toBeInTheDocument();
+    // Second click → diff panel disappears, but the proposal stays
+    // `open` so the hook continues to be called with the id.
+    fireEvent.click(screen.getByTestId("proposal-view-diff"));
+    expect(screen.queryByTestId("proposal-diff-container")).not.toBeInTheDocument();
     expect(mockUseProposalDetail).toHaveBeenLastCalledWith("prop-1");
-    fireEvent.click(screen.getByTestId("proposal-view-diff"));
-    expect(mockUseProposalDetail).toHaveBeenLastCalledWith(null);
   });
 });
 
@@ -503,6 +541,258 @@ describe("ProposalRow — apply state UI (F2)", () => {
       expect(screen.getByTestId("proposal-apply-error")).toHaveAttribute("data-apply-error", reason);
       unmount();
     }
+  });
+
+  // T2 — validation-failed banner renders the dynamic copy with the
+  // status-code suffix AND surfaces the truncated Confluence response
+  // body inside a collapsed <details> block so reviewers can triage
+  // without re-running the call.
+  it("renders the validation-failed banner with status suffix + applyErrorDetail block", () => {
+    const detail = '{"errors":[{"title":"Invalid storage format","detail":"unbalanced span tag"}]}';
+    render(
+      <ProposalRow
+        proposal={buildProposal({
+          status: "open",
+          applyError: "validation-failed:400",
+          applyErrorDetail: detail,
+        })}
+        matchStatus="auto_linked"
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+    const banner = screen.getByTestId("proposal-apply-error");
+    expect(banner).toHaveAttribute("data-apply-error", "validation-failed:400");
+    expect(banner.textContent).toMatch(/HTTP 400/);
+    expect(banner.textContent).toMatch(/malformed/i);
+    const details = screen.getByTestId("proposal-apply-error-detail");
+    expect(details).toBeInTheDocument();
+    expect(details.textContent).toContain("unbalanced span tag");
+  });
+
+  it("does NOT render applyErrorDetail block when detail is null", () => {
+    render(
+      <ProposalRow
+        proposal={buildProposal({
+          status: "open",
+          applyError: "version-conflict",
+          applyErrorDetail: null,
+        })}
+        matchStatus="auto_linked"
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+    expect(screen.queryByTestId("proposal-apply-error-detail")).not.toBeInTheDocument();
+  });
+
+  // A4 — target-state-blocked: target Confluence page isn't `current`.
+  // Three subvariants share the same trust contract: the user MUST act
+  // in Confluence before any retry can succeed, so the UI hides Retry
+  // entirely and renders `applyErrorDetail` as a clickable anchor
+  // (it's a URL, not a JSON body) labelled "Open in Confluence ↗".
+  for (const state of ["draft", "archived", "trashed"] as const) {
+    it(`renders target-state-blocked:${state} with anchor + NO Retry button + disabled Approve`, () => {
+      const link = "https://acme.atlassian.net/wiki/pages/viewpage.action?pageId=1343490";
+      // F2 — Approve only enables when writeback is on + match is trusted.
+      mockUseLlmFeatures.mockReturnValue({
+        data: {
+          docBodyToLLM: true,
+          drafterTokenBudgetPerHour: 10000,
+          confluenceWritebackEnabled: true,
+        },
+        isLoading: false,
+        error: null,
+      });
+      render(
+        <ProposalRow
+          proposal={buildProposal({
+            status: "open",
+            applyError: `target-state-blocked:${state}`,
+            applyErrorDetail: link,
+          })}
+          matchStatus="auto_linked"
+          onDismiss={vi.fn()}
+          pending={false}
+        />,
+      );
+      const banner = screen.getByTestId("proposal-apply-error");
+      expect(banner).toHaveAttribute("data-apply-error", `target-state-blocked:${state}`);
+      // State-specific copy hint — pin one keyword per state so a future
+      // regression that pluralizes / re-words still trips the test
+      // boundary.
+      if (state === "draft") expect(banner.textContent).toMatch(/already in draft state/i);
+      if (state === "archived") expect(banner.textContent).toMatch(/archived/i);
+      if (state === "trashed") expect(banner.textContent).toMatch(/trash/i);
+      // The anchor IS in the document, the <details> body block is NOT.
+      const anchor = screen.getByTestId("proposal-apply-error-link") as HTMLAnchorElement;
+      expect(anchor.href).toBe(link);
+      expect(anchor.target).toBe("_blank");
+      expect(screen.queryByTestId("proposal-apply-error-detail")).not.toBeInTheDocument();
+      // Retry MUST NOT be in the DOM — clicking it would loop forever.
+      expect(screen.queryByTestId("proposal-retry")).not.toBeInTheDocument();
+      // Approve gated. (Tooltip content lives in Radix and only renders
+      // on hover, so we only pin the disabled state at this layer; the
+      // tooltip-copy chain is a pure derived value of the same booleans.)
+      expect(screen.getByTestId("proposal-approve")).toBeDisabled();
+    });
+  }
+
+  // B2 — TargetStateChip render contract. The chip mounts inline
+  // next to the Approve button for OPEN proposals with writeback
+  // enabled. Five visual states map to four behaviours: loading +
+  // ready + blocked (existing-draft / archived / trashed) + error.
+  describe("TargetStateChip", () => {
+    beforeEach(() => {
+      // F2 — Approve only enables when writeback is on, so the chip
+      // only renders for these tests if we flip writeback on.
+      mockUseLlmFeatures.mockReturnValue({
+        data: {
+          docBodyToLLM: true,
+          drafterTokenBudgetPerHour: 10000,
+          confluenceWritebackEnabled: true,
+        },
+        isLoading: false,
+        error: null,
+      });
+    });
+
+    it("renders 'Checking…' (loading) while detail is fetching, and disables Approve", () => {
+      mockUseProposalDetail.mockReturnValue({ data: undefined, isLoading: true });
+      render(
+        <ProposalRow
+          proposal={buildProposal({ status: "open" })}
+          matchStatus="auto_linked"
+          onDismiss={vi.fn()}
+          pending={false}
+        />,
+      );
+      const chip = screen.getByTestId("target-state-chip");
+      expect(chip).toHaveAttribute("data-target-state", "loading");
+      expect(chip.textContent).toMatch(/checking/i);
+      expect(screen.getByTestId("proposal-approve")).toBeDisabled();
+    });
+
+    it("renders 'Ready to write' when pageStatus=current AND no existing draft, Approve enabled", () => {
+      mockUseProposalDetail.mockReturnValue({
+        data: {
+          proposal: buildProposal({ status: "open" }),
+          draftBody: "<p>x</p>",
+          currentBody: "<p>y</p>",
+          currentBodyError: null,
+          targetMeta: { pageStatus: "current", version: 1, lastEditedAt: null, hasExistingDraft: false },
+          targetMetaError: null,
+        },
+        isLoading: false,
+      });
+      render(
+        <ProposalRow
+          proposal={buildProposal({ status: "open" })}
+          matchStatus="auto_linked"
+          onDismiss={vi.fn()}
+          pending={false}
+        />,
+      );
+      const chip = screen.getByTestId("target-state-chip");
+      expect(chip).toHaveAttribute("data-target-state", "ready");
+      expect(chip.textContent).toMatch(/ready/i);
+      expect(screen.getByTestId("proposal-approve")).not.toBeDisabled();
+    });
+
+    it("renders 'Existing draft' (amber) when hasExistingDraft=true, disables Approve", () => {
+      mockUseProposalDetail.mockReturnValue({
+        data: {
+          proposal: buildProposal({ status: "open" }),
+          draftBody: "<p>x</p>",
+          currentBody: "<p>y</p>",
+          currentBodyError: null,
+          targetMeta: { pageStatus: "current", version: 1, lastEditedAt: null, hasExistingDraft: true },
+          targetMetaError: null,
+        },
+        isLoading: false,
+      });
+      render(
+        <ProposalRow
+          proposal={buildProposal({ status: "open" })}
+          matchStatus="auto_linked"
+          onDismiss={vi.fn()}
+          pending={false}
+        />,
+      );
+      const chip = screen.getByTestId("target-state-chip");
+      expect(chip).toHaveAttribute("data-target-state", "existing-draft");
+      expect(chip.textContent).toMatch(/existing draft/i);
+      expect(screen.getByTestId("proposal-approve")).toBeDisabled();
+    });
+
+    for (const lifecycle of ["archived", "trashed"] as const) {
+      it(`renders red chip for pageStatus='${lifecycle}', disables Approve`, () => {
+        mockUseProposalDetail.mockReturnValue({
+          data: {
+            proposal: buildProposal({ status: "open" }),
+            draftBody: "<p>x</p>",
+            currentBody: "<p>y</p>",
+            currentBodyError: null,
+            targetMeta: { pageStatus: lifecycle, version: 1, lastEditedAt: null, hasExistingDraft: false },
+            targetMetaError: null,
+          },
+          isLoading: false,
+        });
+        render(
+          <ProposalRow
+            proposal={buildProposal({ status: "open" })}
+            matchStatus="auto_linked"
+            onDismiss={vi.fn()}
+            pending={false}
+          />,
+        );
+        const chip = screen.getByTestId("target-state-chip");
+        expect(chip).toHaveAttribute("data-target-state", lifecycle);
+        expect(chip.textContent).toMatch(new RegExp(`page is ${lifecycle}`, "i"));
+        expect(screen.getByTestId("proposal-approve")).toBeDisabled();
+      });
+    }
+
+    it("renders 'Live state unavailable' when targetMeta is null + targetMetaError set; Approve not blocked by this signal alone", () => {
+      mockUseProposalDetail.mockReturnValue({
+        data: {
+          proposal: buildProposal({ status: "open" }),
+          draftBody: "<p>x</p>",
+          currentBody: null,
+          currentBodyError: null,
+          targetMeta: null,
+          targetMetaError: "target-meta-fetch-failed",
+        },
+        isLoading: false,
+      });
+      render(
+        <ProposalRow
+          proposal={buildProposal({ status: "open" })}
+          matchStatus="auto_linked"
+          onDismiss={vi.fn()}
+          pending={false}
+        />,
+      );
+      const chip = screen.getByTestId("target-state-chip");
+      expect(chip).toHaveAttribute("data-target-state", "unavailable");
+      expect(chip.textContent).toMatch(/unavailable/i);
+      // Approve is NOT pre-blocked by an error fetch — the A2.b backstop
+      // will surface the precise reason if the user clicks.
+      expect(screen.getByTestId("proposal-approve")).not.toBeDisabled();
+    });
+
+    it("does NOT render the chip for non-open proposals", () => {
+      mockUseProposalDetail.mockReturnValue({ data: undefined, isLoading: false });
+      render(
+        <ProposalRow
+          proposal={buildProposal({ status: "applied" })}
+          matchStatus="auto_linked"
+          onDismiss={vi.fn()}
+          pending={false}
+        />,
+      );
+      expect(screen.queryByTestId("target-state-chip")).not.toBeInTheDocument();
+    });
   });
 
   // F2 trust verify: a stale `applying` row that was rolled back must

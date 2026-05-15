@@ -101,6 +101,7 @@ describe("DocUpdateProposal — fixture conformance (E1)", () => {
       expect(p).toHaveProperty("appliedAt");
       expect(p).toHaveProperty("confluenceDraftLink");
       expect(p).toHaveProperty("applyError");
+      expect(p).toHaveProperty("applyErrorDetail");
       // Type-narrowing checks: array fields must be arrays, not null.
       expect(Array.isArray(p.draftSignalIds)).toBe(true);
       expect(Array.isArray(p.draftEventIds)).toBe(true);

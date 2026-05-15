@@ -52,7 +52,14 @@ export function ProposalRow({
 }: ProposalRowProps) {
   const [diffOpen, setDiffOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
-  const detail = useProposalDetail(diffOpen ? proposal.id : null);
+  // B1 — fire the detail fetch eagerly for OPEN proposals so the
+  // target-state chip can render next to Approve before the user
+  // expands the diff. For non-open proposals (applied / dismissed /
+  // superseded / applying) there's no Approve to gate, so the fetch
+  // is suppressed to save a Confluence round-trip. When the user
+  // clicks "View diff" later, the same query key is reused by
+  // TanStack Query — no double-fetch.
+  const detail = useProposalDetail(proposal.status === "open" ? proposal.id : null);
   const llmFeatures = useLlmFeatures();
   const approve = useApproveProposal();
   const { toast } = useToast();
@@ -77,6 +84,31 @@ export function ProposalRow({
   // response omits `draftBody` (payload size), so we can't rely on it here.
   const hasDraft = proposal.draftedAt != null;
 
+  // A4 — target-state-blocked: target Confluence page isn't `current`.
+  // Approve is guaranteed to fail until the user resolves upstream
+  // (publish/discard draft, restore archived/trashed page). Disable
+  // here so the user can't keep retrying.
+  const targetBlockedState: "draft" | "archived" | "trashed" | null =
+    proposal.applyError?.startsWith("target-state-blocked:")
+      ? (proposal.applyError.slice("target-state-blocked:".length) as "draft" | "archived" | "trashed")
+      : null;
+  const isTargetBlocked = targetBlockedState !== null;
+
+  // B1/B2 — live `targetMeta` for the proactive chip. Sourced from
+  // detail.data populated above (only fetched for open proposals).
+  // Three states matter for Approve gating:
+  //   • isLoading (chip shows "Checking…") → Approve disabled
+  //   • resolved + blocked (archived / trashed / existing-draft)   → Approve disabled
+  //   • resolved + ready                                            → no pre-gate from here
+  //   • resolved + error                                            → no pre-gate (A2.b backstop)
+  const targetMeta = detail.data?.targetMeta ?? null;
+  const targetMetaError = detail.data?.targetMetaError ?? null;
+  const targetMetaLoading = proposal.status === "open" && detail.isLoading;
+  const targetMetaBlocked =
+    targetMeta !== null &&
+    (targetMeta.pageStatus !== "current" || targetMeta.hasExistingDraft);
+  const isTargetMetaUnavailable = targetMetaLoading || targetMetaBlocked;
+
   const approveDisabled =
     !hasDraft ||
     !consentGranted ||
@@ -84,7 +116,9 @@ export function ProposalRow({
     isApplying ||
     isApplied ||
     isSuperseded ||
-    !writebackEnabled;
+    !writebackEnabled ||
+    isTargetBlocked ||
+    isTargetMetaUnavailable;
 
   const approveTooltip = !hasDraft
     ? "No draft body to apply yet."
@@ -100,7 +134,17 @@ export function ProposalRow({
               ? "Already applied."
               : isSuperseded
                 ? "Proposal was superseded by a newer one."
-                : "";
+                : isTargetBlocked
+                  ? `The Confluence page is ${targetBlockedState}. Open it in Confluence and resolve, then retry.`
+                  : targetMetaLoading
+                    ? "Checking the target Confluence page…"
+                    : targetMeta?.hasExistingDraft
+                      ? "There's already a draft on this Confluence page. Open it, publish or discard, then retry."
+                      : targetMeta?.pageStatus === "archived"
+                        ? "The Confluence page is archived. Restore it before approving."
+                        : targetMeta?.pageStatus === "trashed"
+                          ? "The Confluence page is in trash. Restore it before approving."
+                          : "";
 
   function handleApprove() {
     approve.mutate(
@@ -248,6 +292,20 @@ export function ProposalRow({
           {rejectOpen ? "Cancel reject" : "Reject"}
         </button>
 
+        {/* B2 — target-state chip inline before Approve. Shows live
+            Confluence-side state so the user sees whether Approve can
+            succeed before clicking. Only rendered for OPEN proposals
+            with writeback enabled (otherwise the chip's signal is
+            irrelevant — the existing greying already explains the
+            blocker). */}
+        {proposal.status === "open" && writebackEnabled && (
+          <TargetStateChip
+            loading={targetMetaLoading}
+            meta={targetMeta}
+            error={targetMetaError}
+          />
+        )}
+
         {/* Approve button — F3a: always disabled. The tooltip explains why
             (no draft / no consent / writeback not yet enabled). */}
         <Tooltip>
@@ -326,7 +384,10 @@ function DraftStateLine({ proposal }: { proposal: DocUpdateProposal }) {
   );
 }
 
-const APPLY_ERROR_COPY: Record<NonNullable<DocUpdateProposal["applyError"]>, string> = {
+// Static copy for the enumerated apply-error reasons. The
+// `validation-failed:${number}` family is handled separately because the
+// status code suffix is open-ended (any 4xx). See applyErrorCopy() below.
+const APPLY_ERROR_COPY: Partial<Record<NonNullable<DocUpdateProposal["applyError"]>, string>> = {
   "target-deleted":
     "The Confluence page was deleted before AntAtlas could write the draft.",
   "version-conflict":
@@ -337,6 +398,22 @@ const APPLY_ERROR_COPY: Record<NonNullable<DocUpdateProposal["applyError"]>, str
   "stuck-applying-reaped":
     "The write got stuck. We've reset the proposal so you can retry.",
 };
+
+function applyErrorCopy(reason: NonNullable<DocUpdateProposal["applyError"]>): string {
+  if (reason.startsWith("validation-failed:")) {
+    const status = reason.slice("validation-failed:".length);
+    return `Confluence rejected the draft (HTTP ${status}). The draft body is malformed — typically an unknown macro placeholder, unbalanced XHTML, or a sentinel that wasn't preserved. See details below; the draft needs to be regenerated before retrying.`;
+  }
+  if (reason.startsWith("target-state-blocked:")) {
+    const state = reason.slice("target-state-blocked:".length);
+    return state === "draft"
+      ? "The Confluence page is already in draft state. Open it in Confluence, then publish or discard the existing draft before AntAtlas can write a new one."
+      : state === "archived"
+        ? "The Confluence page is archived. Restore it in Confluence before AntAtlas can write a draft."
+        : "The Confluence page was moved to trash. Restore it from Confluence trash before retrying.";
+  }
+  return APPLY_ERROR_COPY[reason] ?? "Apply failed for an unknown reason.";
+}
 
 // F2 — apply-state UI. Mounts under the draft-state line so a single row
 // can show: drafted → applying spinner → applied (with deep link) or
@@ -349,6 +426,11 @@ function ApplyStateLine({
   onRetry: () => void;
 }) {
   if (proposal.applyError) {
+    // A4 — `target-state-blocked:*` requires upstream resolution in
+    // Confluence before any retry can succeed. The `applyErrorDetail`
+    // is a URL (not a JSON body) — render as an anchor, and HIDE the
+    // Retry button entirely. The user has to act in Confluence first.
+    const isTargetBlocked = proposal.applyError.startsWith("target-state-blocked:");
     return (
       <div
         data-testid="proposal-apply-error"
@@ -356,17 +438,44 @@ function ApplyStateLine({
         className="rounded-md border border-destructive/30 bg-destructive/5 px-2 py-1.5 text-2xs leading-relaxed"
       >
         <div className="font-medium text-foreground">Apply failed</div>
-        <div className="mt-0.5 text-muted-foreground">{APPLY_ERROR_COPY[proposal.applyError]}</div>
-        <div className="mt-1 flex justify-end">
-          <button
-            type="button"
-            data-testid="proposal-retry"
-            onClick={onRetry}
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-2xs font-medium text-foreground hover:bg-muted"
-          >
-            Retry
-          </button>
-        </div>
+        <div className="mt-0.5 text-muted-foreground">{applyErrorCopy(proposal.applyError)}</div>
+        {proposal.applyErrorDetail && (
+          isTargetBlocked ? (
+            <a
+              data-testid="proposal-apply-error-link"
+              href={proposal.applyErrorDetail}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-flex items-center gap-1 rounded border border-border bg-card/50 px-2 py-0.5 text-2xs font-medium text-foreground hover:bg-muted"
+            >
+              Open in Confluence ↗
+            </a>
+          ) : (
+            <details
+              data-testid="proposal-apply-error-detail"
+              className="mt-1 rounded border border-border bg-card/50 px-2 py-1"
+            >
+              <summary className="cursor-pointer text-2xs font-medium text-foreground select-none">
+                Confluence response
+              </summary>
+              <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-[10px] leading-tight text-muted-foreground">
+                {proposal.applyErrorDetail}
+              </pre>
+            </details>
+          )
+        )}
+        {!isTargetBlocked && (
+          <div className="mt-1 flex justify-end">
+            <button
+              type="button"
+              data-testid="proposal-retry"
+              onClick={onRetry}
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-2xs font-medium text-foreground hover:bg-muted"
+            >
+              Retry
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -416,6 +525,93 @@ function ApplyStateLine({
     );
   }
   return null;
+}
+
+// B2 — live target-state chip rendered inline before the Approve
+// button. Five states map to four visual treatments (loading shares
+// the "muted" treatment of the unavailable state).
+//
+// • loading              → grey "Checking…"
+// • ready                → green "Ready to write"
+// • existing-draft       → amber "Existing draft" (with link to
+//                          Confluence anchor labelled "Open ↗")
+// • archived / trashed   → red   "Page archived" / "Page trashed"
+// • unavailable          → grey  "Live state unavailable"
+//
+// The chip is purely informational + redundant with the Approve
+// tooltip / disabled state — the goal is to reduce wasted clicks by
+// surfacing the live state at the moment of decision.
+function TargetStateChip({
+  loading,
+  meta,
+  error,
+}: {
+  loading: boolean;
+  meta: NonNullable<import("@/data/types").DocUpdateProposalDetail["targetMeta"]>  | null;
+  error: string | null;
+}) {
+  if (loading) {
+    return (
+      <span
+        data-testid="target-state-chip"
+        data-target-state="loading"
+        className="inline-flex items-center gap-1 rounded-full bg-muted/50 px-2 py-0.5 text-2xs text-muted-foreground"
+      >
+        <Loader2 className="h-2.5 w-2.5 animate-spin" />
+        Checking…
+      </span>
+    );
+  }
+  if (!meta) {
+    // Null + error → fetch failed. Null + no error usually shouldn't
+    // happen for an open proposal with consent + connection, but we
+    // render the muted state instead of crashing.
+    return (
+      <span
+        data-testid="target-state-chip"
+        data-target-state="unavailable"
+        title={error ?? undefined}
+        className="inline-flex items-center gap-1 rounded-full bg-muted/50 px-2 py-0.5 text-2xs text-muted-foreground"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/60" />
+        Live state unavailable
+      </span>
+    );
+  }
+  if (meta.pageStatus === "archived" || meta.pageStatus === "trashed") {
+    return (
+      <span
+        data-testid="target-state-chip"
+        data-target-state={meta.pageStatus}
+        className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-2xs text-destructive-foreground"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
+        Page is {meta.pageStatus}
+      </span>
+    );
+  }
+  if (meta.hasExistingDraft) {
+    return (
+      <span
+        data-testid="target-state-chip"
+        data-target-state="existing-draft"
+        className="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-2xs text-warning-foreground"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-warning" />
+        Existing draft
+      </span>
+    );
+  }
+  return (
+    <span
+      data-testid="target-state-chip"
+      data-target-state="ready"
+      className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-2xs text-success-foreground"
+    >
+      <span className="h-1.5 w-1.5 rounded-full bg-success" />
+      Ready to write
+    </span>
+  );
 }
 
 // Minute/hour/day relative formatter. Diverges from DetailPanel's

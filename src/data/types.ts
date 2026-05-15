@@ -199,12 +199,21 @@ export type DraftErrorReason =
 
 // F3 apply errors emitted by F1's write-back + B4's stuck reaper. Maps to
 // "Retry" UX vs "Why?" UX on the row.
+// T2 — `validation-failed:${status}` for 4xx client errors (malformed body
+// rejected by Confluence). Status code suffix lets the UI surface the
+// specific HTTP code without parsing free text.
+// A2 — `target-state-blocked:${state}` when the Confluence page is in
+// draft/archived/trashed. Retry without resolving upstream loops forever,
+// so the UI hides the Retry button entirely for this family and disables
+// Approve until the user fixes the page in Confluence.
 export type ApplyErrorReason =
   | "target-deleted"
   | "version-conflict"
   | "auth-failed"
   | "rate-limited"
-  | "stuck-applying-reaped";
+  | "stuck-applying-reaped"
+  | `validation-failed:${number}`
+  | `target-state-blocked:${"draft" | "archived" | "trashed"}`;
 
 export interface ProposalCommit {
   sha: string;
@@ -245,6 +254,11 @@ export interface DocUpdateProposal {
   appliedAt: string | null;
   confluenceDraftLink: string | null;
   applyError: ApplyErrorReason | null;
+  // T2 — Confluence response body (truncated to 8KB) when the write failed
+  // with a 4xx client error. Null on success and on non-4xx error paths.
+  // Rendered as a collapsed <details> block below the apply-error copy so
+  // reviewers can triage what Confluence rejected without re-running.
+  applyErrorDetail: string | null;
   // L1 (Post-F3 sprint) — true when the drafter rewrote a macro-bearing
   // page because docSource.allowMacroStrip=true. The diff view renders a
   // warning banner above the diff so the reviewer can sanity-check that
@@ -252,6 +266,17 @@ export interface DocUpdateProposal {
   draftStrippedMacros?: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+// B1 — live target-state read from Confluence at detail-panel open.
+// Used by the chip next to the Approve button to pre-gate clicks that
+// would hit the A2/A2.b worker backstop. Null when the proposal isn't
+// `open` (no Approve to gate), or when the upstream fetch fails.
+export interface TargetMeta {
+  pageStatus: "current" | "archived" | "trashed";
+  version: number;
+  lastEditedAt: string | null;
+  hasExistingDraft: boolean;
 }
 
 // F3 (E1) — detail-view envelope returned by GET /api/v1/proposals/:id.
@@ -262,4 +287,9 @@ export interface DocUpdateProposalDetail {
   draftBody: string | null;
   currentBody: string | null;
   currentBodyError: string | null;
+  // B1 — null when proposal status isn't `open`, when the provider
+  // isn't confluence, when Confluence isn't connected, or when the
+  // fetch failed (see `targetMetaError`).
+  targetMeta: TargetMeta | null;
+  targetMetaError: string | null;
 }
