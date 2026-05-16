@@ -47,6 +47,11 @@ export interface FreshnessTopEvidence {
 
 export interface FreshnessItem {
   id: string;
+  // M1 — internal ConfluencePage.id (UUID). Used by detail-panel
+  // mutations like "Mark as updated" that target a specific page.
+  // Always set for Confluence-sourced rows; absent only for
+  // hypothetical non-Confluence rows that we don't ship yet.
+  pageId?: string;
   status: "red" | "yellow" | "green" | "no_doc" | "draft";
   pageTitle: string;
   space: string;

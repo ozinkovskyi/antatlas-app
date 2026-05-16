@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { X, ExternalLink, GitCommit, User, Clock, Pencil, FolderOpen, BookOpen, ChevronDown, ChevronRight, Loader2, AlertCircle } from "lucide-react";
+import { X, ExternalLink, GitCommit, User, Clock, Pencil, FolderOpen, BookOpen, ChevronDown, ChevronRight, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { FreshnessItem, CommitDetail, MatchTarget, MatchStatus } from "@/data/types";
 import { ProposalRow } from "@/components/dashboard/ProposalRow";
@@ -23,6 +23,7 @@ import {
 } from "@/hooks/useMatchEvidence";
 import { useProposals, useDismissProposal } from "@/hooks/useProposals";
 import { useFreshnessDetail, useToggleEvergreen } from "@/hooks/useFreshnessDetail";
+import { useMarkPageUpdated } from "@/hooks/useFreshness";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 
@@ -144,6 +145,19 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
   const { data: freshnessDetail, isLoading: evidenceLoading } = useFreshnessDetail(item.pageId);
   const groups = groupCommitsByType(item.commits);
   const callout = CALLOUT_STYLE[level] ?? CALLOUT_STYLE.low;
+  // M1 — explicit "Mark as updated" attestation. Bumps the page's
+  // lastUpdatedAt + triggers a targeted freshness recompute so the
+  // dashboard reflects "Fresh" without waiting for a webhook (which
+  // isn't auto-subscribed today) or a manual full refresh.
+  const markUpdated = useMarkPageUpdated();
+  const { toast } = useToast();
+  // M1.b — optimistic hide. The freshness query refetches after the
+  // mutation succeeds, but `selectedItem` in the parent FreshnessPage is
+  // a frozen snapshot, so a server-side flip to "green" never reaches
+  // `item.status` here. Flag locally so the button vanishes the
+  // instant the mutation resolves rather than waiting for an unrelated
+  // re-open of the panel.
+  const [justMarkedUpdated, setJustMarkedUpdated] = useState(false);
 
   return (
     <AnimatePresence>
@@ -286,6 +300,48 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
                   <Pencil className="h-3.5 w-3.5" />
                   Update doc
                 </a>
+                {/* M1 — Mark as updated. Use after publishing an edit in
+                    Confluence to flip the row to Fresh without waiting
+                    for a webhook (not auto-subscribed) or a manual full
+                    Refresh.
+                    M1.b — render only when:
+                      (a) pageId is set (newly-ingested rows lack it), AND
+                      (b) the row is NOT already Fresh (`status !== "green"`),
+                      AND
+                      (c) the user hasn't just clicked the button in this
+                          panel session (`!justMarkedUpdated`). */}
+                {item.pageId && item.status !== "green" && !justMarkedUpdated && (
+                  <button
+                    type="button"
+                    data-testid="detail-mark-updated"
+                    disabled={markUpdated.isPending}
+                    onClick={() => {
+                      markUpdated.mutate(item.pageId!, {
+                        onSuccess: () => {
+                          setJustMarkedUpdated(true);
+                          toast({
+                            title: "Marked as updated",
+                            description: "Freshness will reflect Fresh once the recompute lands.",
+                          });
+                        },
+                        onError: (err: unknown) => {
+                          const message = (err as { message?: string })?.message ?? "Unknown error";
+                          toast({ title: "Couldn't mark as updated", description: message, variant: "destructive" });
+                        },
+                      });
+                    }}
+                    title="Mark this doc as up-to-date. Bumps lastUpdatedAt and recomputes freshness. The next Confluence ingest may overwrite this if no real edit was made."
+                    className="flex items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    style={{ paddingBlock: 'var(--density-nav-py)' }}
+                  >
+                    {markUpdated.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    )}
+                    Mark updated
+                  </button>
+                )}
                 <a
                   href={item.confluenceUrl}
                   target="_blank"

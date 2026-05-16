@@ -173,50 +173,44 @@ describe("FreshnessTable — RowActions cell (after 95786be)", () => {
   });
 });
 
-// S4.3 — "stale since" subtitle (sourced from DocFreshnessStateTransition).
-describe("FreshnessTable — stale-since subtitle (S4.3)", () => {
-  it("renders 'Stale since …' for red rows when transitionedAt is set", () => {
+// 2026-05-15 — the "Stale since …" / "Drifting since …" subtitle was
+// removed from the Priority column. It conflicted with the Drift
+// column's number (the subtitle was about when the STATE flipped,
+// often "today" right after a refresh; the column is about the
+// code-vs-doc gap). The subtitle's `data-testid="stale-since"` no
+// longer renders on any row, regardless of `transitionedAt`.
+describe("FreshnessTable — Priority column no longer carries a 'since' subtitle", () => {
+  it("does NOT render the stale-since subtitle for red rows even when transitionedAt is set", () => {
     const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
     renderTable({ data: [makeItem({ status: "red", transitionedAt: fiveDaysAgo })] });
-    const subtitle = screen.getByTestId("stale-since");
-    expect(subtitle).toHaveTextContent(/^Stale since /);
-  });
-
-  it("renders 'Drifting since …' for yellow rows when transitionedAt is set", () => {
-    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
-    renderTable({ data: [makeItem({ status: "yellow", transitionedAt: twoDaysAgo })] });
-    expect(screen.getByTestId("stale-since")).toHaveTextContent(/^Drifting since /);
-  });
-
-  it("renders nothing for fresh rows (no meaningful 'since' to report)", () => {
-    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
-    renderTable({ data: [makeItem({ status: "green", transitionedAt: twoDaysAgo })] });
     expect(screen.queryByTestId("stale-since")).not.toBeInTheDocument();
   });
 
-  it("renders nothing when transitionedAt is null (fallback — won't lie)", () => {
-    renderTable({ data: [makeItem({ status: "red", transitionedAt: null })] });
+  it("does NOT render the subtitle for yellow rows either", () => {
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    renderTable({ data: [makeItem({ status: "yellow", transitionedAt: twoDaysAgo })] });
     expect(screen.queryByTestId("stale-since")).not.toBeInTheDocument();
   });
 });
 
-// S4.5 — trigger one-liner under page title.
-describe("FreshnessTable — trigger one-liner (S4.5)", () => {
-  it("renders triggerSummary verbatim under the page title when present", () => {
+// 2026-05-15 — the S4.5 trigger-summary subtitle was removed from the
+// Page column. It duplicated the DetailPanel's commit list, competed
+// visually with the page title, and added a third "since-when" axis
+// to a row that already has Drift + Doc Updated columns. The backend
+// field stays for future surfaces; this regression block pins that
+// it does NOT render on the table.
+describe("FreshnessTable — Page column no longer carries a trigger-summary subtitle", () => {
+  it("does NOT render the trigger-summary subtitle even when triggerSummary is set", () => {
     renderTable({
       data: [makeItem({ pageTitle: "Widgets API", triggerSummary: "endpoint_removed at GET /widgets (+2 more)" })],
     });
-    const sub = screen.getByTestId("trigger-summary");
-    expect(sub).toHaveTextContent("endpoint_removed at GET /widgets (+2 more)");
-  });
-
-  it("renders no subtitle when triggerSummary is null", () => {
-    renderTable({ data: [makeItem({ triggerSummary: null })] });
     expect(screen.queryByTestId("trigger-summary")).not.toBeInTheDocument();
+    // Page title itself must still render.
+    expect(screen.getByText("Widgets API")).toBeInTheDocument();
   });
 
-  it("renders no subtitle when triggerSummary is the empty string (defensive)", () => {
-    renderTable({ data: [makeItem({ triggerSummary: "" })] });
+  it("does NOT render the subtitle when triggerSummary is null (consistency)", () => {
+    renderTable({ data: [makeItem({ triggerSummary: null })] });
     expect(screen.queryByTestId("trigger-summary")).not.toBeInTheDocument();
   });
 });

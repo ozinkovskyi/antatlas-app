@@ -7,7 +7,7 @@ import DetailPanel from "@/components/dashboard/DetailPanel";
 import GenerateDocModal from "@/components/dashboard/GenerateDocModal";
 import type { FreshnessItem } from "@/data/types";
 import { useReviewState, deriveReviewState, type ReviewState } from "@/lib/reviewState";
-import { useFreshnessPages, useUndocumentedServices, useRefreshFreshness, useCancelRefresh, useConfluenceLastSync, useImpactClassificationTelemetry } from "@/hooks/useFreshness";
+import { useFreshnessPages, useUndocumentedServices, useRefreshFreshness, useCancelRefresh, useConfluenceLastSync, useGitHubLastSync, useImpactClassificationTelemetry } from "@/hooks/useFreshness";
 import { useQueueSummary } from "@/hooks/useMatchEvidence";
 import { useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
@@ -19,6 +19,22 @@ function formatElapsed(ms: number): string {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
+// S1.2 — compact "last sync" for the Refresh tooltip's dual-timestamp
+// line. Returns "n/a" when never synced (e.g. fresh org with no GitHub
+// connection or never-completed first sync). Format: "Xm ago" / "Xh
+// ago" / "Xd ago" — terse enough to fit two of them on one row.
+function formatLastSyncedShort(iso: string | null): string {
+  if (!iso) return "n/a";
+  const ms = Date.now() - new Date(iso).getTime();
+  const m = Math.floor(ms / 60_000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  const d = Math.floor(h / 24);
+  return `${d}d ago`;
 }
 
 function StageChip({ label, active, done }: { label: string; active: boolean; done: boolean }) {
@@ -58,9 +74,14 @@ export default function FreshnessPage() {
   // Compares server timestamps only — clock-skew safe.
   const [optimistic, setOptimistic] = useState<{ clickedAt: number; baselineFinishedAt: string | null } | null>(null);
   const { data: confluenceStatus } = useConfluenceLastSync(true, optimistic !== null ? 1000 : 5000);
+  // S1.2 — GitHub-side sync state. Polled symmetrically so the stepper +
+  // dual-timestamp tooltip have a live feed. Optimistic click also
+  // counts as "in-flight" — same UX guarantee as Confluence's branch.
+  const { data: githubStatus } = useGitHubLastSync(true);
+  const githubActive = githubStatus?.activeJob != null;
   const backendStage = confluenceStatus?.syncStage ?? "idle";
   const backendActive = backendStage === "ingesting" || backendStage === "linking" || backendStage === "computing";
-  const isRefreshing = optimistic !== null || backendActive;
+  const isRefreshing = optimistic !== null || backendActive || githubActive;
   // Surface the "Refresh dropped" banner only when no refresh is currently
   // in flight — otherwise we'd flash stale state while a retry runs.
   const syncDroppedAt = !isRefreshing ? confluenceStatus?.syncDroppedAt ?? null : null;
@@ -252,6 +273,22 @@ export default function FreshnessPage() {
         <div className="flex items-center gap-2">
           {isRefreshing && (
             <div className="flex items-center gap-1.5 text-2xs text-muted-foreground" data-testid="refresh-stepper">
+              {/* S1.2 — GitHub stage runs in parallel with Confluence;
+                  shown first to reflect the typical "pull-then-link"
+                  mental model. `done` flips to true once the ingest
+                  finishes (no activeJob), but the chip only renders
+                  when isRefreshing is true overall, so it'll fall
+                  off the row once Confluence also lands. */}
+              <StageChip
+                label={
+                  githubStatus?.activeJob != null
+                    ? `GitHub ${githubStatus.activeJob.progress}%`
+                    : "GitHub"
+                }
+                active={githubActive}
+                done={!githubActive}
+              />
+              <span className="text-muted-foreground/40">→</span>
               <StageChip
                 label={
                   syncStage === "ingesting" && syncPageTotal != null
@@ -297,9 +334,14 @@ export default function FreshnessPage() {
                       if (r?.status === "already_running") {
                         toast({ title: "Already refreshing", description: "A sync is already in progress." });
                       } else {
-                        toast({ title: "Refreshing…", description: "Syncing Confluence. Scores will update automatically." });
+                        toast({ title: "Refreshing…", description: "Syncing Confluence + GitHub. Scores will update automatically." });
                       }
                       qc.invalidateQueries({ queryKey: ["confluence", "status"] });
+                      // S1.1 — refresh route now also enqueues GitHub
+                      // ingest. Invalidate the symmetric query so the
+                      // GitHub stepper picks up the activeJob the
+                      // worker is about to write.
+                      qc.invalidateQueries({ queryKey: ["github", "last-sync"] });
                     },
                     onError: (err: unknown) => {
                       setOptimistic(null);
@@ -316,7 +358,16 @@ export default function FreshnessPage() {
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom">
-              Re-pulls all Confluence pages, re-links them to code, and recomputes freshness scores.
+              <div className="space-y-1">
+                <div>
+                  Re-pulls Confluence pages + GitHub commits, re-links docs to code, and recomputes freshness scores.
+                </div>
+                {/* S1.2 — dual-timestamp surface. Honest about what's
+                    been seen on each side; "n/a" when never synced. */}
+                <div className="text-2xs text-muted-foreground" data-testid="refresh-last-synced">
+                  Last sync: Confluence {formatLastSyncedShort(confluenceStatus?.lastSyncedAt ?? null)} · GitHub {formatLastSyncedShort(githubStatus?.lastSyncedAt ?? null)}
+                </div>
+              </div>
             </TooltipContent>
           </Tooltip>
         </div>

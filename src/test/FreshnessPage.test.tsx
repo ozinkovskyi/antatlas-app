@@ -19,6 +19,7 @@ const mockUseFreshnessPages = vi.fn();
 const mockUseQueueSummary = vi.fn();
 const mockUseUndocumentedServices = vi.fn();
 const mockUseConfluenceLastSync = vi.fn();
+const mockUseGitHubLastSync = vi.fn();
 const mockUseDocGenerations = vi.fn();
 const mockUseConfluenceSpaces = vi.fn();
 const mockRefreshFreshnessMutate = vi.fn();
@@ -44,6 +45,9 @@ vi.mock("@/hooks/useFreshness", async () => {
       isPending: false,
     }),
     useConfluenceLastSync: () => mockUseConfluenceLastSync(),
+    // S1.2 — stubbed no-op (idle) by default. Tests asserting on the
+    // GitHub stepper should override via mockUseGitHubLastSync.
+    useGitHubLastSync: () => mockUseGitHubLastSync(),
     // P2.1 telemetry: pure no-op in tests so console.info doesn't
     // pollute test output and useMe() doesn't get probed without a
     // ClerkProvider.
@@ -134,6 +138,11 @@ describe("FreshnessPage (post-Option D)", () => {
     mockUseConfluenceLastSync.mockReturnValue({
       data: { syncStage: "idle", syncStartedAt: null, syncFinishedAt: null, syncError: null },
     });
+    // S1.2 — default: GitHub idle (no active job). Tests that exercise
+    // the stepper / dual-timestamp tooltip can override this per-case.
+    mockUseGitHubLastSync.mockReturnValue({
+      data: { connected: true, lastSyncedAt: null, activeJob: null },
+    });
     mockUseDocGenerations.mockReturnValue({ data: [] });
     mockUseConfluenceSpaces.mockReturnValue({ data: [], isLoading: false });
   });
@@ -147,6 +156,24 @@ describe("FreshnessPage (post-Option D)", () => {
     expect(refreshBtn).toBeInTheDocument();
     fireEvent.click(refreshBtn);
     expect(mockRefreshFreshnessMutate).toHaveBeenCalled();
+  });
+
+  // S1.2 — when a GitHub ingest is in flight, the stepper must render
+  // the GitHub stage too. Confluence-only "isRefreshing" was the bug:
+  // a click on Refresh now also enqueues INGEST_REPOS, so an active
+  // GitHub job alone must keep the stepper visible.
+  it("renders the GitHub stepper stage when a GitHub ingest is active", () => {
+    mockUseGitHubLastSync.mockReturnValue({
+      data: {
+        connected: true,
+        lastSyncedAt: null,
+        activeJob: { progress: 42, startedAt: new Date().toISOString() },
+      },
+    });
+    renderPage();
+    const stepper = screen.getByTestId("refresh-stepper");
+    expect(stepper).toBeInTheDocument();
+    expect(stepper.textContent).toMatch(/GitHub 42%/);
   });
 
   it("does NOT render the old in-page tab toggle (regression guard for Option D)", () => {

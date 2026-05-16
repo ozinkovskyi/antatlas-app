@@ -14,9 +14,15 @@ const navItems = [
     ? [
         { to: "/dashboard/architecture", label: "Architecture", icon: Map, beta: true },
         { to: "/dashboard/trails", label: "Feature trails", icon: GitBranch, beta: true },
+        // 2026-05-16 — Limitations is a transparency page that's
+        // useful internally but premature to expose to pilot users
+        // (it documents WIP gaps and trust caveats). Hide behind the
+        // same `VITE_SHOW_PLACEHOLDER_NAV` flag as the other beta
+        // surfaces. Route stays mounted in App.tsx so anyone with the
+        // URL can still reach it.
+        { to: "/dashboard/limitations", label: "Limitations", icon: Info },
       ]
     : []),
-  { to: "/dashboard/limitations", label: "Limitations", icon: Info },
   { to: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 

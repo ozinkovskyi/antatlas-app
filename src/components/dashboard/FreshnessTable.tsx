@@ -323,11 +323,15 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
           const status = info.getValue();
           const item = info.row.original;
 
-          // S4.3 — "stale since" subtitle sourced from the append-only
-          // DocFreshnessStateTransition log via item.transitionedAt. Only
-          // shown for non-fresh rows (a fresh row doesn't have a meaningful
-          // "since" to report). Falls back to nothing when null.
-          const staleSinceLabel = renderStaleSince(item, status);
+          // 2026-05-15 — removed the "Drifting since today" / "Stale
+          // since today" subtitle. The Drift column already surfaces
+          // the meaningful number (gap between docLastUpdatedAt and
+          // codeLastChangedAt). The transitionedAt-derived subtitle
+          // was about WHEN the state-machine flipped (often "today"
+          // right after a refresh), which conflicts with the drift
+          // count in the next column and confuses the row. The
+          // underlying `transitionedAt` field stays in the API + type
+          // for other surfaces; we just don't render it here.
 
           if (status === "no_doc") {
             return (
@@ -360,20 +364,10 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
 
           const config = PRIORITY_CONFIG[level];
           return (
-            <div className="flex flex-col gap-0.5">
-              <span className="inline-flex items-center gap-1.5">
-                <span className={`h-2 w-2 rounded-full ${STATUS_DOT_STYLE[status]}`} />
-                <span className={`text-xs font-medium ${config.className}`}>{config.label}</span>
-              </span>
-              {staleSinceLabel && (
-                <span
-                  className="text-2xs text-muted-foreground/80 pl-3.5"
-                  data-testid="stale-since"
-                >
-                  {staleSinceLabel}
-                </span>
-              )}
-            </div>
+            <span className="inline-flex items-center gap-1.5">
+              <span className={`h-2 w-2 rounded-full ${STATUS_DOT_STYLE[status]}`} />
+              <span className={`text-xs font-medium ${config.className}`}>{config.label}</span>
+            </span>
           );
         },
         sortingFn: (a, b) =>
@@ -382,28 +376,19 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
       }),
       columnHelper.accessor("pageTitle", {
         header: "Page",
-        cell: (info) => {
-          // S4.5 — trigger one-liner under the page title. Sourced from the
-          // server's `triggerSummary` field; rendered verbatim. Null = no
-          // evidence yet, so we show nothing instead of a placeholder.
-          const item = info.row.original;
-          return (
-            <div className="flex flex-col gap-0.5 min-w-0">
-              <span className="font-medium text-foreground truncate block max-w-[280px]" title={info.getValue()}>
-                {info.getValue()}
-              </span>
-              {item.triggerSummary && (
-                <span
-                  className="text-2xs text-muted-foreground truncate block max-w-[280px]"
-                  title={item.triggerSummary}
-                  data-testid="trigger-summary"
-                >
-                  {item.triggerSummary}
-                </span>
-              )}
-            </div>
-          );
-        },
+        // 2026-05-15 — the S4.5 trigger-summary subtitle was removed
+        // from this cell. It duplicated information already visible in
+        // DetailPanel's commits list, competed visually with the page
+        // title, and added a third "since-when" axis to a row that
+        // already has Drift + Doc Updated columns. The backend still
+        // computes `triggerSummary` (cheap) and the field stays on
+        // FreshnessItem in case a future hover-card or audit-export
+        // surface wants it.
+        cell: (info) => (
+          <span className="font-medium text-foreground truncate block max-w-[280px]" title={info.getValue()}>
+            {info.getValue()}
+          </span>
+        ),
         size: 280,
       }),
       columnHelper.accessor("space", {
@@ -904,17 +889,9 @@ function formatRelative(dateStr: string): string {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-// S4.3 — "stale since" subtitle. Returns null for fresh/no-doc/draft rows
-// (those don't have a meaningful "since"), or when no transition has been
-// recorded yet (fallback path — we'd rather show nothing than lie). The text
-// is short on purpose: column is narrow.
-function renderStaleSince(
-  item: FreshnessItem,
-  status: FreshnessItem["status"],
-): string | null {
-  if (!item.transitionedAt) return null;
-  if (status === "green" || status === "no_doc" || status === "draft") return null;
-  const verb = status === "red" ? "Stale since" : "Drifting since";
-  return `${verb} ${formatRelative(item.transitionedAt).toLowerCase()}`;
-}
+// 2026-05-15 — `renderStaleSince` helper removed alongside the Priority
+// column's "Drifting since … / Stale since …" subtitle. The Drift
+// column already shows the meaningful gap (days between code-change
+// and doc-update). The `transitionedAt` field stays on FreshnessItem
+// for other consumers (and `formatRelative` below is still used).
 

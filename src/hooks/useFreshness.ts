@@ -100,6 +100,10 @@ export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
     : "";
   return {
     id: item.id,
+    // M1 — `pageId` (internal ConfluencePage.id) is required for the
+    // detail-panel's "Mark as updated" mutation. Without this, the
+    // button silently doesn't render.
+    pageId: item.pageId,
     status: item.isDraft ? "draft" : scoreToStatus(item.score),
     pageTitle: item.pageTitle,
     space: item.spaceName,
@@ -206,6 +210,31 @@ export function useRefreshFreshness() {
         return { status: "ok" };
       }
       return api.post<{ status: string }>("/api/v1/freshness/refresh", {});
+    },
+  });
+}
+
+// M1 — explicit "Mark as updated" attestation. Use after editing +
+// publishing in Confluence to flip the row to Fresh without waiting
+// for a webhook (which isn't auto-wired today). Bumps lastUpdatedAt
+// server-side + triggers a targeted COMPUTE_FRESHNESS. The next
+// Confluence ingest will overwrite lastUpdatedAt with Confluence's
+// real revision timestamp — if you didn't actually edit, the page
+// falls back to its prior state on next sync. Attestation by design.
+export function useMarkPageUpdated() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (pageId: string) => {
+      if (isMock()) return { status: "marked_updated", lastUpdatedAt: new Date().toISOString() };
+      return api.post<{ status: string; lastUpdatedAt: string }>(
+        `/api/v1/freshness/pages/${pageId}/mark-updated`,
+        {},
+      );
+    },
+    onSuccess: () => {
+      // Surface the new state on the dashboard without a manual reload.
+      qc.invalidateQueries({ queryKey: ["freshness"] });
     },
   });
 }
@@ -422,6 +451,32 @@ export function useConfluenceLastSync(polling: boolean, intervalMs: number = 300
     // scoring could still be running — the table looked stale.
     refetchInterval: polling
       ? (query) => computeConfluenceRefetchInterval(intervalMs, query)
+      : false,
+  });
+}
+
+// S1.2 — symmetric to Confluence's surface above. Pulls `lastSyncedAt`
+// (MAX of Repository.lastSyncedAt across the org) + the currently-active
+// org-scoped syncJob's progress. Powers the GitHub stepper on the
+// Freshness page and the dual-timestamp tooltip on the Refresh button.
+export interface GitHubLastSyncStatus {
+  connected: boolean;
+  lastSyncedAt?: string | null;
+  activeJob?: { progress: number; startedAt: string } | null;
+}
+export function useGitHubLastSync(polling: boolean) {
+  const api = useApi();
+  return useQuery<GitHubLastSyncStatus>({
+    queryKey: ["github", "last-sync", isMock()],
+    queryFn: () => {
+      if (isMock()) return { connected: true, lastSyncedAt: null, activeJob: null };
+      return api.get<GitHubLastSyncStatus>("/api/v1/github/last-sync");
+    },
+    // Fast-poll (3s) only while an active ingest is in flight; 30s
+    // idle. Same cadence as the Confluence variant — keeps audit-row
+    // pressure bounded.
+    refetchInterval: polling
+      ? (query) => (query.state.data?.activeJob != null ? 3000 : 30_000)
       : false,
   });
 }

@@ -66,6 +66,25 @@ vi.mock("../hooks/useFreshnessDetail", () => ({
   }),
 }));
 
+// M1 — DetailPanel uses useMarkPageUpdated from `@/hooks/useFreshness`.
+// Stub it so the test doesn't need a QueryClientProvider wrapper or
+// network mock. Individual tests can override `mockMarkPageUpdatedMutate`
+// to drive success/error paths.
+const mockMarkPageUpdatedMutate = vi.fn();
+const mockUseMarkPageUpdatedState = { isPending: false };
+vi.mock("@/hooks/useFreshness", async () => {
+  const actual = await vi.importActual<typeof import("@/hooks/useFreshness")>(
+    "@/hooks/useFreshness",
+  );
+  return {
+    ...actual,
+    useMarkPageUpdated: () => ({
+      mutate: mockMarkPageUpdatedMutate,
+      get isPending() { return mockUseMarkPageUpdatedState.isPending; },
+    }),
+  };
+});
+
 const mockToast = vi.fn();
 vi.mock("../hooks/use-toast", () => ({
   useToast: () => ({ toast: mockToast }),
@@ -75,6 +94,10 @@ import DetailPanel from "../components/dashboard/DetailPanel";
 
 const baseItem: FreshnessItem = {
   id: "fs-1",
+  // M1 — `pageId` gates the "Mark as updated" button render. Most
+  // pre-M1 fixtures didn't need it; setting here so the action cluster
+  // renders fully for tests that exercise it.
+  pageId: "page-1",
   status: "yellow",
   pageTitle: "API Reference",
   space: "API",
@@ -355,5 +378,89 @@ describe("DetailPanel — evergreen toggle (P3.A.2)", () => {
     expect(mockToast).toHaveBeenCalledWith(
       expect.objectContaining({ variant: "destructive" }),
     );
+  });
+});
+
+// M1 — "Mark as updated" attestation. Surfaces after the user publishes
+// a Confluence edit so the dashboard flips to Fresh without needing the
+// webhook chain (not auto-subscribed) or a full Refresh roundtrip.
+describe("DetailPanel — Mark as updated (M1)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // DetailPanel destructures { data, isLoading } from useFreshnessDetail,
+    // so the mock must return the query shape (not undefined).
+    mockUseFreshnessDetail.mockReturnValue({ data: undefined, isLoading: false });
+    mockUseMarkPageUpdatedState.isPending = false;
+  });
+
+  it("renders the Mark-updated button when the item has a pageId + confluenceUrl", () => {
+    render(<DetailPanel item={baseItem} onClose={vi.fn()} />);
+    expect(screen.getByTestId("detail-mark-updated")).toBeInTheDocument();
+  });
+
+  it("calls the mutate hook with the page id when clicked", () => {
+    render(<DetailPanel item={baseItem} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("detail-mark-updated"));
+    expect(mockMarkPageUpdatedMutate).toHaveBeenCalledTimes(1);
+    expect(mockMarkPageUpdatedMutate.mock.calls[0]?.[0]).toBe(baseItem.pageId);
+  });
+
+  it("shows a success toast on mutation success", () => {
+    mockMarkPageUpdatedMutate.mockImplementation(
+      (_pageId: string, opts: { onSuccess?: () => void }) => {
+        opts.onSuccess?.();
+      },
+    );
+    render(<DetailPanel item={baseItem} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("detail-mark-updated"));
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Marked as updated" }),
+    );
+  });
+
+  it("shows a destructive toast on mutation error", () => {
+    mockMarkPageUpdatedMutate.mockImplementation(
+      (_pageId: string, opts: { onError?: (err: Error) => void }) => {
+        opts.onError?.(new Error("boom"));
+      },
+    );
+    render(<DetailPanel item={baseItem} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("detail-mark-updated"));
+    expect(mockToast).toHaveBeenCalledWith(
+      expect.objectContaining({ variant: "destructive" }),
+    );
+  });
+
+  it("disables the button while the mutation is pending (no double-click)", () => {
+    mockUseMarkPageUpdatedState.isPending = true;
+    render(<DetailPanel item={baseItem} onClose={vi.fn()} />);
+    expect(screen.getByTestId("detail-mark-updated")).toBeDisabled();
+  });
+
+  // M1.b — gate: don't surface the button on already-Fresh rows. It's
+  // attestation UX; showing it on Fresh rows is noise.
+  it("does NOT render on items already in Fresh state (status='green')", () => {
+    render(
+      <DetailPanel item={{ ...baseItem, status: "green" }} onClose={vi.fn()} />,
+    );
+    expect(screen.queryByTestId("detail-mark-updated")).not.toBeInTheDocument();
+  });
+
+  // M1.b — after a successful mutate, the button vanishes in-place
+  // without waiting for the freshness query to refetch. Decouples the
+  // UX from the parent's stale `selectedItem` reference.
+  it("hides immediately after a successful click (optimistic)", () => {
+    mockMarkPageUpdatedMutate.mockImplementation(
+      (_pageId: string, opts: { onSuccess?: () => void }) => {
+        opts.onSuccess?.();
+      },
+    );
+    render(<DetailPanel item={baseItem} onClose={vi.fn()} />);
+    // Pre-click: button is in the document.
+    const btn = screen.getByTestId("detail-mark-updated");
+    expect(btn).toBeInTheDocument();
+    fireEvent.click(btn);
+    // Post-click (synchronous onSuccess flips local state): gone.
+    expect(screen.queryByTestId("detail-mark-updated")).not.toBeInTheDocument();
   });
 });

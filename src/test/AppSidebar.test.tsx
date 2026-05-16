@@ -22,11 +22,12 @@ import AppSidebar from "../components/dashboard/AppSidebar";
 // M2 — Architecture + Feature trails are gated by `VITE_SHOW_PLACEHOLDER_NAV`
 // which is unset in the test env (and prod), so they don't render. The
 // β-badge test that asserted on them was removed for the same reason.
+// 2026-05-16 — Limitations is gated the same way (transparency page is
+// useful internally but premature to surface to pilot users).
 const NAV_EXPECTED = [
   { href: "/dashboard", label: "Freshness" },
   { href: "/dashboard/coverage-gaps", label: "Coverage gaps" },
   { href: "/dashboard/review", label: "Review queue" },
-  { href: "/dashboard/limitations", label: "Limitations" },
   { href: "/dashboard/settings", label: "Settings" },
 ] as const;
 
