@@ -147,9 +147,9 @@ describe("FreshnessPage (post-Option D)", () => {
     mockUseGitHubLastSync.mockReturnValue({
       data: { connected: true, lastSyncedAt: null, activeJob: null },
     });
-    // S3.4 — default: worker offline (`null`). Per-test overrides set a
-    // worker record to assert the chip behavior in the three states
-    // (matched / skewed / hidden).
+    // S5 — default: worker offline (`null`). Per-test overrides
+    // set a heartbeat record to assert the chip behavior; offline
+    // case asserts the new visible "Worker offline" pill.
     mockUseWorkerHealth.mockReturnValue({
       data: {
         api: { pid: 1, gitSha: "api1234", startedAt: new Date().toISOString() },
@@ -189,48 +189,91 @@ describe("FreshnessPage (post-Option D)", () => {
     expect(stepper.textContent).toMatch(/GitHub 42%/);
   });
 
-  // S3.4 — worker version chip. Three cases pin behavior:
-  //   1. worker null → chip absent (worker offline).
-  //   2. worker.gitSha === api.gitSha → chip renders, NOT amber.
-  //   3. worker.gitSha !== api.gitSha → chip renders WITH skew flag.
-  // This locks the contract that motivated the chip: dogfooding hit
-  // "Refresh did nothing" because the worker was on an older build than
-  // the API. The chip surfaces that mismatch.
-  describe("S3.4 — worker version chip", () => {
-    it("is hidden when the worker is offline (worker: null)", () => {
-      // beforeEach already sets worker: null.
+  // S5.3 + S5.4 — worker liveness chip + offline pill.
+  // The chip surfaces heartbeat age (proves liveness, not boot)
+  // and queue waiting-count. When the worker is offline (key
+  // TTL'd, malformed record, redis read failed) the page renders
+  // a visible red pill instead of hiding the chip silently —
+  // the pre-S5 disappearing-chip pattern hid exactly the failure
+  // mode the chip was supposed to surface.
+  describe("S5 — worker liveness chip + offline pill", () => {
+    function makeWorker(over: Partial<{
+      gitSha: string;
+      bootedAt: string;
+      lastHeartbeatAt: string;
+      lastJobCompletedAt: string | null;
+      waitingCount: number;
+    }> = {}) {
+      const now = new Date().toISOString();
+      return {
+        pid: 2,
+        gitSha: over.gitSha ?? "abc1234",
+        bootedAt: over.bootedAt ?? now,
+        lastHeartbeatAt: over.lastHeartbeatAt ?? now,
+        lastJobCompletedAt: over.lastJobCompletedAt ?? null,
+        waitingCount: over.waitingCount ?? 0,
+      };
+    }
+
+    it("renders the offline pill (NOT the chip) when worker === null", () => {
+      // beforeEach already sets worker: null with a present api.
       renderPage();
       expect(screen.queryByTestId("worker-version-chip")).not.toBeInTheDocument();
+      expect(screen.getByTestId("worker-offline-pill")).toBeInTheDocument();
     });
 
-    it("renders without skew flag when api + worker share the same gitSha", () => {
+    it("renders the chip with heartbeat age in seconds when alive", () => {
       mockUseWorkerHealth.mockReturnValue({
         data: {
           api: { pid: 1, gitSha: "abc1234", startedAt: new Date().toISOString() },
-          worker: { pid: 2, gitSha: "abc1234", startedAt: new Date().toISOString() },
+          worker: makeWorker({ gitSha: "abc1234", lastHeartbeatAt: new Date(Date.now() - 8_000).toISOString() }),
         },
       });
       renderPage();
       const chip = screen.getByTestId("worker-version-chip");
       expect(chip).toBeInTheDocument();
       expect(chip.dataset.skew).toBe("false");
-      expect(chip.textContent).toMatch(/abc1234/);
+      // Heartbeat age renders in seconds — proves the chip uses
+      // formatHeartbeatAge (not the coarser formatLastSyncedShort).
+      expect(chip.textContent).toMatch(/seen 8s ago/);
     });
 
-    it("renders WITH skew flag when api.gitSha !== worker.gitSha (deploy skew warning)", () => {
+    it("renders WITH skew flag when api.gitSha !== worker.gitSha (deploy skew)", () => {
       mockUseWorkerHealth.mockReturnValue({
         data: {
           api: { pid: 1, gitSha: "newaaa1", startedAt: new Date().toISOString() },
-          worker: { pid: 2, gitSha: "oldbbb2", startedAt: new Date().toISOString() },
+          worker: makeWorker({ gitSha: "oldbbb2" }),
         },
       });
       renderPage();
       const chip = screen.getByTestId("worker-version-chip");
       expect(chip).toBeInTheDocument();
       expect(chip.dataset.skew).toBe("true");
-      // Chip text surfaces the WORKER sha (what's actually running);
-      // the API sha lives in the tooltip for triage.
       expect(chip.textContent).toMatch(/oldbbb2/);
+    });
+
+    it("surfaces the waiting-count badge when queue is backed up (> 0)", () => {
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "abc1234", startedAt: new Date().toISOString() },
+          worker: makeWorker({ gitSha: "abc1234", waitingCount: 12 }),
+        },
+      });
+      renderPage();
+      expect(screen.getByTestId("worker-chip-waiting")).toBeInTheDocument();
+      expect(screen.getByTestId("worker-chip-waiting").textContent).toMatch(/12▼/);
+    });
+
+    it("HIDES the waiting-count badge when the queue is idle (waitingCount === 0)", () => {
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "abc1234", startedAt: new Date().toISOString() },
+          worker: makeWorker({ gitSha: "abc1234", waitingCount: 0 }),
+        },
+      });
+      renderPage();
+      expect(screen.getByTestId("worker-version-chip")).toBeInTheDocument();
+      expect(screen.queryByTestId("worker-chip-waiting")).not.toBeInTheDocument();
     });
   });
 

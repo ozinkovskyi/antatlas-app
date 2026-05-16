@@ -481,30 +481,52 @@ export function useGitHubLastSync(polling: boolean) {
   });
 }
 
-// S3.4 — worker version chip. The backend's GET /api/v1/health/worker
-// returns the API's own identity + the most recently published worker
-// record. The chip on FreshnessPage renders the worker's sha + age, and
-// goes amber when api.gitSha !== worker.gitSha (deploy skew).
-export interface WorkerHealthRecord {
+// S3.4 + S5 — worker liveness surface. The backend's
+// GET /api/v1/health/worker returns the API's own identity + the
+// worker's most recent heartbeat (or null if the worker is down,
+// the redis key TTL'd out, or the record is malformed).
+export interface ApiHealthRecord {
   pid: number;
   gitSha: string;
   startedAt: string;
 }
+export interface WorkerHealthRecord {
+  pid: number;
+  gitSha: string;
+  bootedAt: string;
+  lastHeartbeatAt: string;
+  lastJobCompletedAt: string | null;
+  waitingCount: number;
+}
 export interface WorkerHealthResponse {
-  api: WorkerHealthRecord;
+  api: ApiHealthRecord;
   worker: WorkerHealthRecord | null;
 }
-export function useWorkerHealth(intervalMs: number = 30_000) {
+// Poll cadence (5s) is tighter than the worker's 30s heartbeat so
+// the "Worker offline" pill appears within ~5s of a heartbeat TTL
+// expiry — instead of up to 30s. Network cost: one tiny JSON
+// payload over a 5s cycle; acceptable per the existing
+// useConfluenceLastSync 3s cadence in the same component.
+export function useWorkerHealth(intervalMs: number = 5_000) {
   const api = useApi();
   return useQuery<WorkerHealthResponse>({
     queryKey: ["health", "worker", isMock()],
     queryFn: () => {
       if (isMock()) {
-        // Mock mode never has a real worker — surface the offline
-        // state so the chip renders the same way locally as in prod.
+        // Mock mode never has a real worker — surface a fake-alive
+        // record so demo UIs don't show an "offline" pill that
+        // would confuse the audience.
+        const now = new Date().toISOString();
         return Promise.resolve({
-          api: { pid: 0, gitSha: "mock000", startedAt: new Date().toISOString() },
-          worker: null,
+          api: { pid: 0, gitSha: "mock000", startedAt: now },
+          worker: {
+            pid: 0,
+            gitSha: "mock000",
+            bootedAt: now,
+            lastHeartbeatAt: now,
+            lastJobCompletedAt: null,
+            waitingCount: 0,
+          },
         });
       }
       return api.get<WorkerHealthResponse>("/api/v1/health/worker");
