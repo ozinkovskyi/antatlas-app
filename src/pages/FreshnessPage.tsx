@@ -37,22 +37,6 @@ function formatLastSyncedShort(iso: string | null): string {
   return `${d}d ago`;
 }
 
-// S5.4 — second-granular variant for liveness signals (worker
-// heartbeat). A 30s-old heartbeat must read "30s ago", not "just
-// now" — the whole point is to surface staleness. Format:
-// "Xs ago" (<60s) / "Xm ago" / "Xh ago" / "Xd ago".
-function formatHeartbeatAge(iso: string): string {
-  const ms = Date.now() - new Date(iso).getTime();
-  const s = Math.max(0, Math.floor(ms / 1000));
-  if (s < 60) return `${s}s ago`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  const d = Math.floor(h / 24);
-  return `${d}d ago`;
-}
-
 function StageChip({ label, active, done }: { label: string; active: boolean; done: boolean }) {
   const className = done
     ? "text-success bg-success/10 border-success/20"
@@ -341,70 +325,59 @@ export default function FreshnessPage() {
               )}
             </div>
           )}
-          {/* S5.3 + S5.4 — worker liveness surface.
-              - worker !== null → chip with heartbeat age + waiting
-                count. Amber when api.gitSha !== worker.gitSha.
-              - worker === null → visible "Worker offline" pill.
-                The disappearing-chip pattern (pre-S5) hid exactly
-                the failure mode the chip was supposed to surface. */}
-          {workerHealth?.worker ? (() => {
+          {/* Sync-service status surface — user-facing, plain English.
+              Default state (everything healthy) renders nothing —
+              absence of error is the signal, and the Refresh button
+              + stepper already convey "system is processing".
+              We only break that silence when the user's refreshes
+              are at risk:
+                - sync service unreachable → red "Updates paused"
+                - api/worker on different builds (mid-deploy or
+                  forgotten restart) → amber "Updates may be delayed"
+              Backend identifiers (gitSha, pid, heartbeat age, queue
+              depth) stay OUT of the UI — operators have curl +
+              .logs for those. */}
+          {workerHealth?.api && (() => {
             const w = workerHealth.worker;
-            const skew = w.gitSha !== workerHealth.api.gitSha;
-            return (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span
-                    data-testid="worker-version-chip"
-                    data-skew={skew ? "true" : "false"}
-                    className={
-                      skew
-                        ? "inline-flex items-center gap-1 rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-2xs font-medium text-warning"
-                        : "inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 text-2xs font-medium text-muted-foreground"
-                    }
-                  >
-                    Worker <code className="font-mono">{w.gitSha}</code> · seen {formatHeartbeatAge(w.lastHeartbeatAt)}
-                    {w.waitingCount > 0 && (
-                      <span data-testid="worker-chip-waiting" className="ml-1">
-                        · {w.waitingCount}▼
-                      </span>
-                    )}
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">
-                  <div className="space-y-0.5 text-xs">
-                    {skew ? (
-                      <>
-                        <div>Deploy skew — API on {workerHealth.api.gitSha}, worker on {w.gitSha}.</div>
-                        <div className="text-muted-foreground">Restart the worker after the next pnpm build.</div>
-                      </>
-                    ) : (
-                      <div>API + worker on {w.gitSha}.</div>
-                    )}
-                    <div className="text-muted-foreground">
-                      Booted {formatLastSyncedShort(w.bootedAt)}, last heartbeat {formatHeartbeatAge(w.lastHeartbeatAt)}.
-                    </div>
-                    <div className="text-muted-foreground">
-                      Queue: {w.waitingCount} waiting{w.lastJobCompletedAt ? ` · last job done ${formatHeartbeatAge(w.lastJobCompletedAt)}` : " · no completed jobs yet"}.
-                    </div>
-                  </div>
-                </TooltipContent>
-              </Tooltip>
-            );
-          })() : workerHealth?.api ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  data-testid="worker-offline-pill"
-                  className="inline-flex items-center gap-1 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-2xs font-medium text-destructive"
-                >
-                  Worker offline
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">
-                No worker heartbeat in the last 90s. Check <code className="font-mono">.logs/worker.log</code> or run <code className="font-mono">pnpm restart:worker</code>.
-              </TooltipContent>
-            </Tooltip>
-          ) : null}
+            if (!w) {
+              return (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      data-testid="worker-offline-pill"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-2xs font-medium text-destructive"
+                    >
+                      <AlertCircle className="h-3 w-3" />
+                      Updates paused
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="max-w-xs">
+                    The background sync service is unavailable, so documentation refreshes won't run right now. Try again in a moment; contact your administrator if it persists.
+                  </TooltipContent>
+                </Tooltip>
+              );
+            }
+            if (w.gitSha !== workerHealth.api.gitSha) {
+              return (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      data-testid="worker-version-chip"
+                      data-skew="true"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-2xs font-medium text-warning"
+                    >
+                      <AlertCircle className="h-3 w-3" />
+                      Updates may be delayed
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="max-w-xs">
+                    The system is mid-deployment. Documentation refreshes may take a little longer than usual until everything settles.
+                  </TooltipContent>
+                </Tooltip>
+              );
+            }
+            return null;
+          })()}
           <Tooltip>
             <TooltipTrigger asChild>
               <button

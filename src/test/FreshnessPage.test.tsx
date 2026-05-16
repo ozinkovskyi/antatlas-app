@@ -189,14 +189,12 @@ describe("FreshnessPage (post-Option D)", () => {
     expect(stepper.textContent).toMatch(/GitHub 42%/);
   });
 
-  // S5.3 + S5.4 — worker liveness chip + offline pill.
-  // The chip surfaces heartbeat age (proves liveness, not boot)
-  // and queue waiting-count. When the worker is offline (key
-  // TTL'd, malformed record, redis read failed) the page renders
-  // a visible red pill instead of hiding the chip silently —
-  // the pre-S5 disappearing-chip pattern hid exactly the failure
-  // mode the chip was supposed to surface.
-  describe("S5 — worker liveness chip + offline pill", () => {
+  // Sync-service status surface — user-facing pills.
+  // Default (healthy) state renders nothing; we only break the
+  // silence when refreshes are at risk. No backend identifiers
+  // (gitSha / pid / heartbeat age / queue depth) leak into the
+  // UI — operators have curl + .logs for that.
+  describe("sync-service status pills", () => {
     function makeWorker(over: Partial<{
       gitSha: string;
       bootedAt: string;
@@ -215,30 +213,32 @@ describe("FreshnessPage (post-Option D)", () => {
       };
     }
 
-    it("renders the offline pill (NOT the chip) when worker === null", () => {
-      // beforeEach already sets worker: null with a present api.
-      renderPage();
-      expect(screen.queryByTestId("worker-version-chip")).not.toBeInTheDocument();
-      expect(screen.getByTestId("worker-offline-pill")).toBeInTheDocument();
-    });
-
-    it("renders the chip with heartbeat age in seconds when alive", () => {
+    it("renders NOTHING when the system is healthy + api/worker match", () => {
+      // Absence-of-error is the signal; the Refresh button + stepper
+      // already convey "system is processing". A constant green chip
+      // would be noise.
       mockUseWorkerHealth.mockReturnValue({
         data: {
           api: { pid: 1, gitSha: "abc1234", startedAt: new Date().toISOString() },
-          worker: makeWorker({ gitSha: "abc1234", lastHeartbeatAt: new Date(Date.now() - 8_000).toISOString() }),
+          worker: makeWorker({ gitSha: "abc1234" }),
         },
       });
       renderPage();
-      const chip = screen.getByTestId("worker-version-chip");
-      expect(chip).toBeInTheDocument();
-      expect(chip.dataset.skew).toBe("false");
-      // Heartbeat age renders in seconds — proves the chip uses
-      // formatHeartbeatAge (not the coarser formatLastSyncedShort).
-      expect(chip.textContent).toMatch(/seen 8s ago/);
+      expect(screen.queryByTestId("worker-version-chip")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("worker-offline-pill")).not.toBeInTheDocument();
     });
 
-    it("renders WITH skew flag when api.gitSha !== worker.gitSha (deploy skew)", () => {
+    it("renders a red 'Updates paused' pill when the sync service is unavailable (worker null)", () => {
+      // beforeEach default has worker: null with a present api.
+      renderPage();
+      const pill = screen.getByTestId("worker-offline-pill");
+      expect(pill).toBeInTheDocument();
+      expect(pill.textContent).toMatch(/Updates paused/);
+      // Backend identifiers must NOT leak into user-facing text.
+      expect(pill.textContent).not.toMatch(/worker|gitSha|pid|heartbeat|redis/i);
+    });
+
+    it("renders an amber 'Updates may be delayed' pill on deploy skew (different api/worker shas)", () => {
       mockUseWorkerHealth.mockReturnValue({
         data: {
           api: { pid: 1, gitSha: "newaaa1", startedAt: new Date().toISOString() },
@@ -249,31 +249,9 @@ describe("FreshnessPage (post-Option D)", () => {
       const chip = screen.getByTestId("worker-version-chip");
       expect(chip).toBeInTheDocument();
       expect(chip.dataset.skew).toBe("true");
-      expect(chip.textContent).toMatch(/oldbbb2/);
-    });
-
-    it("surfaces the waiting-count badge when queue is backed up (> 0)", () => {
-      mockUseWorkerHealth.mockReturnValue({
-        data: {
-          api: { pid: 1, gitSha: "abc1234", startedAt: new Date().toISOString() },
-          worker: makeWorker({ gitSha: "abc1234", waitingCount: 12 }),
-        },
-      });
-      renderPage();
-      expect(screen.getByTestId("worker-chip-waiting")).toBeInTheDocument();
-      expect(screen.getByTestId("worker-chip-waiting").textContent).toMatch(/12▼/);
-    });
-
-    it("HIDES the waiting-count badge when the queue is idle (waitingCount === 0)", () => {
-      mockUseWorkerHealth.mockReturnValue({
-        data: {
-          api: { pid: 1, gitSha: "abc1234", startedAt: new Date().toISOString() },
-          worker: makeWorker({ gitSha: "abc1234", waitingCount: 0 }),
-        },
-      });
-      renderPage();
-      expect(screen.getByTestId("worker-version-chip")).toBeInTheDocument();
-      expect(screen.queryByTestId("worker-chip-waiting")).not.toBeInTheDocument();
+      expect(chip.textContent).toMatch(/Updates may be delayed/);
+      // Skew shas must NOT appear in the user-facing chip text.
+      expect(chip.textContent).not.toMatch(/oldbbb2|newaaa1/);
     });
   });
 
