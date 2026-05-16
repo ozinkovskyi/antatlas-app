@@ -35,6 +35,10 @@ export default function SettingsPage() {
   const [showSyncHint, setShowSyncHint] = useState(false);
   const [repoSearch, setRepoSearch] = useState("");
   const [reposExpanded, setReposExpanded] = useState(false);
+  // Advanced settings (Freshness tuning + Data retention) are
+  // collapsed by default — they're org-policy knobs most users never
+  // need to touch. Hiding them keeps the day-one Settings page lean.
+  const [advancedExpanded, setAdvancedExpanded] = useState(false);
   const REPO_COLLAPSE_THRESHOLD = 8;
 
   const { data: syncJobs, hasActiveOrgSync, getRepoSync } = useSyncStatus();
@@ -449,12 +453,6 @@ export default function SettingsPage() {
         })()}
       </section>
 
-      {/* Freshness tuning (P3.A.1) */}
-      <FreshnessTuningPanel />
-
-      {/* Data retention (P3.A.4) */}
-      <RetentionPanel />
-
       {/* Sync */}
       <section className="rounded-lg border border-border bg-card">
         <div className="border-b border-border px-4 py-3">
@@ -495,6 +493,45 @@ export default function SettingsPage() {
           )}
         </div>
       </section>
+
+      {/* Advanced settings — flat disclosure (no outer card chrome).
+          The two panels below are already full-card components, so
+          wrapping them in another bordered card creates the
+          card-in-card visual that competes with the page rhythm.
+          Toggle is styled as a subtle divider row, not a section
+          header — reads as a secondary affordance, lighter than
+          peers like "Sync status" or "Appearance".
+          Wrapped in a single <div> so the page's `space-y-5` treats
+          toggle + collapsed-grid as ONE block — no phantom gap above
+          the zero-height grid when collapsed. */}
+      <div>
+        <button
+          type="button"
+          data-testid="settings-advanced-toggle"
+          aria-expanded={advancedExpanded}
+          aria-controls="settings-advanced-content"
+          onClick={() => setAdvancedExpanded(!advancedExpanded)}
+          className="w-full flex items-center justify-between px-1 py-2 text-left text-sm font-semibold text-foreground hover:opacity-80 transition-opacity"
+        >
+          <h2 className="text-sm font-semibold text-foreground">Advanced settings</h2>
+          <ChevronDown
+            className={`h-4 w-4 text-muted-foreground transition-transform duration-300 ease-in-out ${advancedExpanded ? "rotate-180" : ""}`}
+          />
+        </button>
+        <div
+          id="settings-advanced-content"
+          data-testid="settings-advanced-content"
+          data-expanded={advancedExpanded ? "true" : "false"}
+          className={`grid transition-[grid-template-rows] duration-300 ease-in-out ${advancedExpanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+        >
+          <div className="overflow-hidden">
+            <div className="space-y-5 pt-3">
+              <FreshnessTuningPanel />
+              <RetentionPanel />
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* Members placeholder */}
       <section className="rounded-lg border border-border bg-card">

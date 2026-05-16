@@ -20,6 +20,7 @@ const mockUseQueueSummary = vi.fn();
 const mockUseUndocumentedServices = vi.fn();
 const mockUseConfluenceLastSync = vi.fn();
 const mockUseGitHubLastSync = vi.fn();
+const mockUseWorkerHealth = vi.fn();
 const mockUseDocGenerations = vi.fn();
 const mockUseConfluenceSpaces = vi.fn();
 const mockRefreshFreshnessMutate = vi.fn();
@@ -48,6 +49,9 @@ vi.mock("@/hooks/useFreshness", async () => {
     // S1.2 — stubbed no-op (idle) by default. Tests asserting on the
     // GitHub stepper should override via mockUseGitHubLastSync.
     useGitHubLastSync: () => mockUseGitHubLastSync(),
+    // S3.4 — worker version chip. Tests opt-in via mockUseWorkerHealth;
+    // default below returns `worker: null` so the chip is absent.
+    useWorkerHealth: () => mockUseWorkerHealth(),
     // P2.1 telemetry: pure no-op in tests so console.info doesn't
     // pollute test output and useMe() doesn't get probed without a
     // ClerkProvider.
@@ -143,6 +147,15 @@ describe("FreshnessPage (post-Option D)", () => {
     mockUseGitHubLastSync.mockReturnValue({
       data: { connected: true, lastSyncedAt: null, activeJob: null },
     });
+    // S3.4 — default: worker offline (`null`). Per-test overrides set a
+    // worker record to assert the chip behavior in the three states
+    // (matched / skewed / hidden).
+    mockUseWorkerHealth.mockReturnValue({
+      data: {
+        api: { pid: 1, gitSha: "api1234", startedAt: new Date().toISOString() },
+        worker: null,
+      },
+    });
     mockUseDocGenerations.mockReturnValue({ data: [] });
     mockUseConfluenceSpaces.mockReturnValue({ data: [], isLoading: false });
   });
@@ -174,6 +187,51 @@ describe("FreshnessPage (post-Option D)", () => {
     const stepper = screen.getByTestId("refresh-stepper");
     expect(stepper).toBeInTheDocument();
     expect(stepper.textContent).toMatch(/GitHub 42%/);
+  });
+
+  // S3.4 — worker version chip. Three cases pin behavior:
+  //   1. worker null → chip absent (worker offline).
+  //   2. worker.gitSha === api.gitSha → chip renders, NOT amber.
+  //   3. worker.gitSha !== api.gitSha → chip renders WITH skew flag.
+  // This locks the contract that motivated the chip: dogfooding hit
+  // "Refresh did nothing" because the worker was on an older build than
+  // the API. The chip surfaces that mismatch.
+  describe("S3.4 — worker version chip", () => {
+    it("is hidden when the worker is offline (worker: null)", () => {
+      // beforeEach already sets worker: null.
+      renderPage();
+      expect(screen.queryByTestId("worker-version-chip")).not.toBeInTheDocument();
+    });
+
+    it("renders without skew flag when api + worker share the same gitSha", () => {
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "abc1234", startedAt: new Date().toISOString() },
+          worker: { pid: 2, gitSha: "abc1234", startedAt: new Date().toISOString() },
+        },
+      });
+      renderPage();
+      const chip = screen.getByTestId("worker-version-chip");
+      expect(chip).toBeInTheDocument();
+      expect(chip.dataset.skew).toBe("false");
+      expect(chip.textContent).toMatch(/abc1234/);
+    });
+
+    it("renders WITH skew flag when api.gitSha !== worker.gitSha (deploy skew warning)", () => {
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "newaaa1", startedAt: new Date().toISOString() },
+          worker: { pid: 2, gitSha: "oldbbb2", startedAt: new Date().toISOString() },
+        },
+      });
+      renderPage();
+      const chip = screen.getByTestId("worker-version-chip");
+      expect(chip).toBeInTheDocument();
+      expect(chip.dataset.skew).toBe("true");
+      // Chip text surfaces the WORKER sha (what's actually running);
+      // the API sha lives in the tooltip for triage.
+      expect(chip.textContent).toMatch(/oldbbb2/);
+    });
   });
 
   it("does NOT render the old in-page tab toggle (regression guard for Option D)", () => {

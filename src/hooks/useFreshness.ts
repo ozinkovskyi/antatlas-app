@@ -481,6 +481,38 @@ export function useGitHubLastSync(polling: boolean) {
   });
 }
 
+// S3.4 — worker version chip. The backend's GET /api/v1/health/worker
+// returns the API's own identity + the most recently published worker
+// record. The chip on FreshnessPage renders the worker's sha + age, and
+// goes amber when api.gitSha !== worker.gitSha (deploy skew).
+export interface WorkerHealthRecord {
+  pid: number;
+  gitSha: string;
+  startedAt: string;
+}
+export interface WorkerHealthResponse {
+  api: WorkerHealthRecord;
+  worker: WorkerHealthRecord | null;
+}
+export function useWorkerHealth(intervalMs: number = 30_000) {
+  const api = useApi();
+  return useQuery<WorkerHealthResponse>({
+    queryKey: ["health", "worker", isMock()],
+    queryFn: () => {
+      if (isMock()) {
+        // Mock mode never has a real worker — surface the offline
+        // state so the chip renders the same way locally as in prod.
+        return Promise.resolve({
+          api: { pid: 0, gitSha: "mock000", startedAt: new Date().toISOString() },
+          worker: null,
+        });
+      }
+      return api.get<WorkerHealthResponse>("/api/v1/health/worker");
+    },
+    refetchInterval: intervalMs,
+  });
+}
+
 // Re-export so consumers (SummaryBar's "demo data" badge) react to demo
 // sessions started at runtime — not just the build-time env var.
 export { isMock as isMockFreshness } from "@/lib/demoMode";

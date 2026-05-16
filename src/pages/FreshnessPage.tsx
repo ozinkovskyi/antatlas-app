@@ -7,7 +7,7 @@ import DetailPanel from "@/components/dashboard/DetailPanel";
 import GenerateDocModal from "@/components/dashboard/GenerateDocModal";
 import type { FreshnessItem } from "@/data/types";
 import { useReviewState, deriveReviewState, type ReviewState } from "@/lib/reviewState";
-import { useFreshnessPages, useUndocumentedServices, useRefreshFreshness, useCancelRefresh, useConfluenceLastSync, useGitHubLastSync, useImpactClassificationTelemetry } from "@/hooks/useFreshness";
+import { useFreshnessPages, useUndocumentedServices, useRefreshFreshness, useCancelRefresh, useConfluenceLastSync, useGitHubLastSync, useImpactClassificationTelemetry, useWorkerHealth } from "@/hooks/useFreshness";
 import { useQueueSummary } from "@/hooks/useMatchEvidence";
 import { useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
 import { useToast } from "@/hooks/use-toast";
@@ -78,6 +78,11 @@ export default function FreshnessPage() {
   // dual-timestamp tooltip have a live feed. Optimistic click also
   // counts as "in-flight" — same UX guarantee as Confluence's branch.
   const { data: githubStatus } = useGitHubLastSync(true);
+  // S3.4 — worker version chip. Refreshes every 30s; cheap GET that
+  // reads one redis key. Used to detect deploy skew (worker on an
+  // older build than the API) which caused the dogfooding
+  // "click Refresh, nothing changes" failure mode.
+  const { data: workerHealth } = useWorkerHealth();
   const githubActive = githubStatus?.activeJob != null;
   const backendStage = confluenceStatus?.syncStage ?? "idle";
   const backendActive = backendStage === "ingesting" || backendStage === "linking" || backendStage === "computing";
@@ -319,6 +324,31 @@ export default function FreshnessPage() {
                 </span>
               )}
             </div>
+          )}
+          {/* S3.4 — worker version chip. Hidden when the worker is
+              offline (covered elsewhere) and during mock mode. Amber
+              + tooltip when worker.gitSha !== api.gitSha. */}
+          {workerHealth?.worker && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  data-testid="worker-version-chip"
+                  data-skew={workerHealth.worker.gitSha !== workerHealth.api.gitSha ? "true" : "false"}
+                  className={
+                    workerHealth.worker.gitSha !== workerHealth.api.gitSha
+                      ? "inline-flex items-center gap-1 rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-2xs font-medium text-warning"
+                      : "inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 text-2xs font-medium text-muted-foreground"
+                  }
+                >
+                  Worker <code className="font-mono">{workerHealth.worker.gitSha}</code> · {formatLastSyncedShort(workerHealth.worker.startedAt)}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {workerHealth.worker.gitSha !== workerHealth.api.gitSha
+                  ? `Deploy skew — API on ${workerHealth.api.gitSha}, worker on ${workerHealth.worker.gitSha}. Restart the worker after the next pnpm build.`
+                  : `API + worker on ${workerHealth.api.gitSha}. Worker pid ${workerHealth.worker.pid}.`}
+              </TooltipContent>
+            </Tooltip>
           )}
           <Tooltip>
             <TooltipTrigger asChild>

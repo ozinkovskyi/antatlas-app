@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -8,14 +8,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 // queue (formerly named "Undocumented" — renamed when the surface
 // gained multiple coverage-gap kinds).
 // Goal is regression prevention on the nav structure — order, routes,
-// active-state highlighting, beta badges, GitHub footer conditional —
-// not deep behaviour. The sidebar otherwise has no test coverage.
-
-const mockUseSettings = vi.fn();
-
-vi.mock("@/hooks/useSettings", () => ({
-  useSettings: () => mockUseSettings(),
-}));
+// active-state highlighting, beta badges — not deep behaviour. The
+// sidebar otherwise has no test coverage.
 
 import AppSidebar from "../components/dashboard/AppSidebar";
 
@@ -42,11 +36,6 @@ function renderSidebar(opts: { collapsed?: boolean; pathname?: string } = {}) {
 }
 
 describe("AppSidebar — nav structure", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseSettings.mockReturnValue({ data: { github: { connected: false, accountLogin: null } } });
-  });
-
   it("renders every expected nav item with the correct label and href", () => {
     renderSidebar();
     for (const item of NAV_EXPECTED) {
@@ -93,22 +82,12 @@ it("collapsed mode hides text labels (icons + title-attribute remain so the rail
     expect(link.getAttribute("title")).toBe("Freshness");
   });
 
-  it("GitHub footer link is hidden when github.connected is false", () => {
+  it("does not render a GitHub footer link (removed 2026-05-16)", () => {
+    // Regression guard: the footer used to render an external github.com
+    // link when the org had GitHub connected. Removed per user feedback —
+    // pin the removal so a future PR can't reintroduce it without intent.
     const { container } = renderSidebar();
-    // Tooltip content with the accessible name "Open GitHub" lives in a
-    // Radix portal that only mounts on hover. Query by href shape instead.
     const ghLinks = container.querySelectorAll('a[href^="https://github.com/"]');
     expect(ghLinks).toHaveLength(0);
-  });
-
-  it("GitHub footer link points at the account when github.connected is true", () => {
-    mockUseSettings.mockReturnValue({
-      data: { github: { connected: true, accountLogin: "acme-org" } },
-    });
-    const { container } = renderSidebar();
-    const ghLink = container.querySelector('a[href="https://github.com/acme-org"]') as HTMLAnchorElement | null;
-    expect(ghLink).not.toBeNull();
-    expect(ghLink!.getAttribute("target")).toBe("_blank");
-    expect(ghLink!.getAttribute("rel")).toBe("noopener noreferrer");
   });
 });
