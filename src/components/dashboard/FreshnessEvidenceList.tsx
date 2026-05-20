@@ -293,25 +293,29 @@ export function FreshnessEvidenceList({
               <GitCommit aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2">
-                  <code className="rounded bg-surface-subtle px-1 text-xs">{shortSha(e.commitSha)}</code>
-                  <span className="text-muted-foreground text-xs">{e.repoFullName}</span>
-                </div>
-                <div className="mt-0.5 text-xs text-muted-foreground">
-                  {(() => {
-                    const author = formatAuthor(e.authorLogin, e.authorName);
-                    return author ? <>{author}{" · "}</> : null;
-                  })()}
+                  <span className="text-xs font-medium text-foreground">{e.repoFullName}</span>
                   <a
-                    className="inline-flex items-center gap-0.5 underline hover:text-foreground"
+                    className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-xs text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
                     href={repoUrl(e.repoFullName, e.commitSha, e.prNumber)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
                     {e.prNumber ? `PR #${e.prNumber}` : shortSha(e.commitSha)}
-                    <ExternalLink aria-hidden className="h-3 w-3" />
                   </a>
-                  {" · "}
-                  {relativeDate(e.authoredAt)}
+                </div>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground">
+                  {(() => {
+                    const author = formatAuthor(e.authorLogin, e.authorName);
+                    return author ? (
+                      <>
+                        <span className="text-foreground/80">{author}</span>
+                        <span aria-hidden>·</span>
+                      </>
+                    ) : null;
+                  })()}
+                  <time dateTime={e.authoredAt} title={new Date(e.authoredAt).toLocaleString()}>
+                    {relativeDate(e.authoredAt)}
+                  </time>
                 </div>
               </div>
             </li>

@@ -18,8 +18,13 @@ export function teamForCommitAuthor(author: string): string {
   return COMMIT_AUTHOR_TEAM[author] ?? "Unassigned";
 }
 
-/** Distinct teams touched by commits on this doc page. */
+/** Distinct teams/owners for this doc page. Prefers server-resolved
+ *  CODEOWNERS when present (already deduped, leading `@` stripped); falls
+ *  back to the commit-author lookup for repos without a CODEOWNERS file. */
 export function teamsForFreshnessItem(item: FreshnessItem): Set<string> {
+  if (item.codeowners && item.codeowners.length > 0) {
+    return new Set(item.codeowners);
+  }
   const teams = new Set<string>();
   item.commits.forEach((c) => teams.add(teamForCommitAuthor(c.author)));
   return teams;

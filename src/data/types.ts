@@ -81,6 +81,12 @@ export interface FreshnessItem {
   // S4.2 — top-3 events + top-3 signals for the row's hover preview (no
   // second fetch needed).
   topEvidence?: FreshnessTopEvidence;
+  // CODEOWNERS-derived team owners for this row, resolved server-side from
+  // the matched repo's `.github/CODEOWNERS` (last-rule-wins, deduped, leading
+  // `@` stripped). Absent when the repo has no CODEOWNERS rules or none of
+  // the row's top-event files matched a rule — the Team owner column falls
+  // back to the commit-author lookup.
+  codeowners?: string[];
 }
 
 export type OnboardingStep = 1 | 2 | 3;

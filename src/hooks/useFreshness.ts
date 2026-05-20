@@ -32,6 +32,7 @@ export interface ApiFreshnessItem {
   matchConfidence: number | null;
   triggerSummary: string | null;
   topEvidence: FreshnessTopEvidence;
+  codeowners?: string[];
 }
 
 // P3 — coverage gap discriminator. Phase 1 plumbs a single literal
@@ -137,6 +138,7 @@ export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
     matchConfidence: item.matchConfidence ?? null,
     triggerSummary: item.triggerSummary ?? null,
     topEvidence: item.topEvidence ?? { events: [], signals: [] },
+    codeowners: item.codeowners,
   };
 }
 
