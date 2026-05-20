@@ -46,3 +46,61 @@ export function useSyncRepo() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["repos"] }),
   });
 }
+
+export type MatchStatus =
+  | "auto_linked"
+  | "confirmed"
+  | "needs_review"
+  | "rejected"
+  | "deferred"
+  | "unmapped";
+
+export type FreshnessSkipReason =
+  | "NO_DOC_SOURCE"
+  | "NO_TRUSTED_MATCH"
+  | "MATCH_UNTRUSTED_MID_COMPUTE"
+  | "NO_RELEVANT_EVENTS"
+  | "NO_TRANSITION"
+  | "DEDUP_OPEN_PROPOSAL";
+
+export interface RepoDiagnostics {
+  repo: { id: string; name: string; fullName: string; lastSyncedAt: string | null };
+  matches: Record<MatchStatus, number>;
+  pagesLinked: number;
+  pagesWithoutDocSource: number;
+  lastSyncSkipReasons: Record<FreshnessSkipReason, number>;
+  lastSync: {
+    id: string;
+    startedAt: string;
+    completedAt: string | null;
+    status: string;
+  } | null;
+}
+
+export function useRepoDiagnostics(repoId: string | undefined) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["repos", repoId, "diagnostics"],
+    queryFn: () => api.get<RepoDiagnostics>(`/api/v1/repos/${repoId}/diagnostics`),
+    enabled: !!repoId,
+  });
+}
+
+export interface RepoSyncRun {
+  id: string;
+  scope: string;
+  status: string;
+  startedAt: string;
+  completedAt: string | null;
+  skipReasons: Partial<Record<FreshnessSkipReason, number>>;
+}
+
+export function useRepoSyncRuns(repoId: string | undefined, limit = 20) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["repos", repoId, "sync-runs", limit],
+    queryFn: () =>
+      api.get<{ runs: RepoSyncRun[] }>(`/api/v1/repos/${repoId}/sync-runs?limit=${limit}`),
+    enabled: !!repoId,
+  });
+}

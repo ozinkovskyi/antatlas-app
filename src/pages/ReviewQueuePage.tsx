@@ -486,6 +486,9 @@ export default function ReviewQueuePage() {
   // P3 — Coverage gaps deeplink lands here with `?spaceId=…` to scope
   // the queue to the unmapped pages of one space.
   const spaceId = searchParams.get("spaceId") ?? "";
+  // Repo diagnostics deeplink lands here with `?repoId=…` to scope the
+  // queue to matches whose target is one repository.
+  const repoId = searchParams.get("repoId") ?? "";
   const [page, setPage] = useState(1);
   const [selectedItem, setSelectedItem] = useState<ReviewQueueItem | null>(null);
   const [rejectingItem, setRejectingItem] = useState<ReviewQueueItem | null>(null);
@@ -498,7 +501,7 @@ export default function ReviewQueuePage() {
   const [searchFocused, setSearchFocused] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const { data, isLoading, isError, error } = useReviewQueue({ status, q, spaceId, page, pageSize: PAGE_SIZE });
+  const { data, isLoading, isError, error } = useReviewQueue({ status, q, spaceId, repoId, page, pageSize: PAGE_SIZE });
   const approve = useApproveMatch();
   const reject = useRejectMatch();
   const defer = useDeferMatch();
@@ -573,6 +576,7 @@ export default function ReviewQueuePage() {
     params.set("status", next);
     if (q) params.set("q", q);
     if (spaceId) params.set("spaceId", spaceId);
+    if (repoId) params.set("repoId", repoId);
     setSearchParams(params);
     setPage(1);
     setFocusedIndex(0);
@@ -964,6 +968,30 @@ export default function ReviewQueuePage() {
             onClick={() => {
               const next = new URLSearchParams(searchParams);
               next.delete("spaceId");
+              setSearchParams(next, { replace: true });
+            }}
+            className="ml-auto text-2xs text-accent hover:underline"
+          >
+            Clear filter
+          </button>
+        </div>
+      )}
+
+      {repoId && (
+        <div
+          data-testid="review-repo-filter-banner"
+          className="flex items-center gap-2 rounded-md border border-accent/30 bg-accent/5 px-3 py-2 text-2xs text-foreground"
+        >
+          <Inbox className="h-3 w-3 text-accent" />
+          <span className="text-muted-foreground">
+            Filtered to one repository (from Repo diagnostics).
+          </span>
+          <button
+            type="button"
+            data-testid="review-repo-filter-clear"
+            onClick={() => {
+              const next = new URLSearchParams(searchParams);
+              next.delete("repoId");
               setSearchParams(next, { replace: true });
             }}
             className="ml-auto text-2xs text-accent hover:underline"

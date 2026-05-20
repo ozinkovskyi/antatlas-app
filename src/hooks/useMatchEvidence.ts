@@ -162,15 +162,16 @@ function filterMockReviewQueue(
   return { items, total: filtered.length, page, pageSize, hasMore: start + pageSize < filtered.length };
 }
 
-export function useReviewQueue(opts: { status?: QueueTab; q?: string; spaceId?: string; page?: number; pageSize?: number } = {}) {
+export function useReviewQueue(opts: { status?: QueueTab; q?: string; spaceId?: string; repoId?: string; page?: number; pageSize?: number } = {}) {
   const api = useApi();
   const status = opts.status ?? "open";
   const q = opts.q?.trim() ?? "";
   const spaceId = opts.spaceId ?? "";
+  const repoId = opts.repoId ?? "";
   const page = opts.page ?? 1;
   const pageSize = opts.pageSize ?? 50;
   return useQuery({
-    queryKey: ["matches", "queue", status, q, spaceId, page, pageSize, isMock()],
+    queryKey: ["matches", "queue", status, q, spaceId, repoId, page, pageSize, isMock()],
     queryFn: () => {
       if (isMock()) return filterMockReviewQueue(status, q, page, pageSize);
       const params = new URLSearchParams({
@@ -182,6 +183,9 @@ export function useReviewQueue(opts: { status?: QueueTab; q?: string; spaceId?: 
       // P3 — Coverage gaps deeplink. When set, filters the queue to
       // matches whose ConfluencePage lives in this space.
       if (spaceId) params.set("spaceId", spaceId);
+      // Repo diagnostics deeplink. Filters the queue to matches whose
+      // target repository is this one.
+      if (repoId) params.set("repoId", repoId);
       return api.get<ReviewQueuePage>(`/api/v1/matches?${params}`);
     },
   });

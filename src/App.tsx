@@ -15,6 +15,7 @@ import GitHubCallbackPage from "@/pages/GitHubCallbackPage";
 import FreshnessPage from "@/pages/FreshnessPage";
 import UndocumentedPage from "@/pages/UndocumentedPage";
 import ReviewQueuePage from "@/pages/ReviewQueuePage";
+import RepoDiagnosticsPage from "@/pages/RepoDiagnosticsPage";
 import SettingsPage from "@/pages/SettingsPage";
 import { ArchitecturePage, FeatureTrailsPage } from "@/pages/PlaceholderPages";
 import LimitationsPage from "@/pages/LimitationsPage";
@@ -116,6 +117,14 @@ const App = () => (
               element={
                 <ErrorBoundary surface="Review queue">
                   <ReviewQueuePage />
+                </ErrorBoundary>
+              }
+            />
+            <Route
+              path="repos/:id"
+              element={
+                <ErrorBoundary surface="Repo diagnostics">
+                  <RepoDiagnosticsPage />
                 </ErrorBoundary>
               }
             />

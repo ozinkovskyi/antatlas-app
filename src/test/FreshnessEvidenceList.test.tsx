@@ -25,9 +25,14 @@ function makeSignal(over: Partial<FreshnessEvidenceSignal> & { changeType: SpecC
     changeType: over.changeType,
     pointer: over.pointer ?? "GET /widgets",
     eventId: over.eventId ?? "evt-1",
+    before: over.before ?? null,
+    after: over.after ?? null,
     commitSha: over.commitSha ?? "abc1234567890",
     authoredAt: over.authoredAt ?? new Date().toISOString(),
-    authorLogin: over.authorLogin ?? "alice",
+    // `in` check so an explicit null overrides the default "alice" —
+    // ?? would coerce null back to the fallback, breaking author-null tests.
+    authorLogin: "authorLogin" in over ? (over.authorLogin ?? null) : "alice",
+    authorName: "authorName" in over ? (over.authorName ?? null) : null,
     prNumber: over.prNumber ?? null,
     repoFullName: over.repoFullName ?? "acme/widgets",
   };
@@ -38,7 +43,8 @@ function makeEvent(over: Partial<FreshnessEvidenceEvent> = {}): FreshnessEvidenc
     id: over.id ?? "evt-1",
     commitSha: over.commitSha ?? "abc1234567890",
     ref: over.ref ?? "refs/heads/main",
-    authorLogin: over.authorLogin ?? "alice",
+    authorLogin: "authorLogin" in over ? (over.authorLogin ?? null) : "alice",
+    authorName: "authorName" in over ? (over.authorName ?? null) : null,
     authoredAt: over.authoredAt ?? new Date().toISOString(),
     prNumber: over.prNumber ?? null,
     source: over.source ?? "push",
@@ -70,6 +76,57 @@ function renderList(args: RenderArgs = {}) {
     </QueryClientProvider>,
   );
 }
+
+describe("FreshnessEvidenceList — author fallback", () => {
+  it("renders @login when authorLogin is present", () => {
+    renderList({
+      signals: [makeSignal({ changeType: "endpoint_removed", authorLogin: "alice" })],
+    });
+    expect(screen.getByText(/@alice/)).toBeInTheDocument();
+  });
+
+  it("falls back to authorName when authorLogin is null", () => {
+    renderList({
+      events: [makeEvent({ authorLogin: null, authorName: "Alice Smith" })],
+    });
+    expect(screen.getByText(/Alice Smith/)).toBeInTheDocument();
+    expect(screen.queryByText(/unknown author/i)).not.toBeInTheDocument();
+  });
+
+  it("omits the author phrase entirely when both login and name are null", () => {
+    renderList({
+      events: [makeEvent({ authorLogin: null, authorName: null })],
+    });
+    expect(screen.queryByText(/unknown author/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^@/)).not.toBeInTheDocument();
+  });
+});
+
+describe("FreshnessEvidenceList — spec before/after diff (P1)", () => {
+  it("renders a 'Show diff' details element when a signal carries before/after fragments", () => {
+    renderList({
+      signals: [
+        makeSignal({
+          id: "sig-diff",
+          changeType: "endpoint_removed",
+          before: { method: "POST", path: "/orders" },
+          after: null,
+        }),
+      ],
+    });
+    const diff = screen.getByTestId("spec-diff-sig-diff");
+    expect(diff).toBeInTheDocument();
+    expect(diff.textContent).toMatch(/Show diff/i);
+    expect(diff.textContent).toMatch(/POST/);
+  });
+
+  it("hides the diff toggle when both before and after are null", () => {
+    renderList({
+      signals: [makeSignal({ id: "sig-empty", changeType: "endpoint_removed" })],
+    });
+    expect(screen.queryByTestId("spec-diff-sig-empty")).not.toBeInTheDocument();
+  });
+});
 
 // S5.1 — BREAKING text pill rendered on breaking signal rows (a11y).
 describe("FreshnessEvidenceList — BREAKING pill (S5.1)", () => {

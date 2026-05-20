@@ -48,6 +48,18 @@ const CHANGE_LABEL: Record<SpecChangeType, string> = {
   auth_requirement_changed: "Auth requirement changed",
 };
 
+// Display the commit author with a graceful fallback: prefer the GitHub
+// login (when GitHub resolved the commit email to an account), fall back
+// to the raw git author name (always present in the commit data itself,
+// and what GitHub's own UI shows when login can't be resolved). Returns
+// null only when neither is available so callers can omit the phrase
+// entirely instead of rendering "unknown author".
+function formatAuthor(authorLogin: string | null, authorName: string | null): string | null {
+  if (authorLogin) return `@${authorLogin}`;
+  if (authorName) return authorName;
+  return null;
+}
+
 function repoUrl(repoFullName: string, commitSha: string, prNumber: number | null) {
   const base = `https://github.com/${repoFullName}`;
   return prNumber ? `${base}/pull/${prNumber}` : `${base}/commit/${commitSha}`;
@@ -228,8 +240,10 @@ export function FreshnessEvidenceList({
                   <code className="rounded bg-surface-subtle px-1 text-xs">{s.pointer}</code>
                 </div>
                 <div className="mt-0.5 text-xs text-muted-foreground">
-                  {s.authorLogin ? `@${s.authorLogin}` : "unknown author"}
-                  {" · "}
+                  {(() => {
+                    const author = formatAuthor(s.authorLogin, s.authorName);
+                    return author ? <>{author}{" · "}</> : null;
+                  })()}
                   <a
                     className="inline-flex items-center gap-0.5 underline hover:text-foreground"
                     href={repoUrl(s.repoFullName, s.commitSha, s.prNumber)}
@@ -242,6 +256,27 @@ export function FreshnessEvidenceList({
                   {" · "}
                   {relativeDate(s.authoredAt)}
                 </div>
+                {(s.before || s.after) && (
+                  <details data-testid={`spec-diff-${s.id}`} className="mt-2 text-2xs">
+                    <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+                      Show diff
+                    </summary>
+                    <div className="mt-1 grid grid-cols-2 gap-2">
+                      <div>
+                        <div className="text-2xs uppercase tracking-wide text-muted-foreground">Before</div>
+                        <pre className="mt-1 overflow-x-auto rounded border border-border bg-surface-subtle/60 p-2 font-mono text-2xs">
+                          {s.before == null ? "—" : JSON.stringify(s.before, null, 2)}
+                        </pre>
+                      </div>
+                      <div>
+                        <div className="text-2xs uppercase tracking-wide text-muted-foreground">After</div>
+                        <pre className="mt-1 overflow-x-auto rounded border border-border bg-surface-subtle/60 p-2 font-mono text-2xs">
+                          {s.after == null ? "—" : JSON.stringify(s.after, null, 2)}
+                        </pre>
+                      </div>
+                    </div>
+                  </details>
+                )}
               </div>
             </li>
           ))}
@@ -262,8 +297,10 @@ export function FreshnessEvidenceList({
                   <span className="text-muted-foreground text-xs">{e.repoFullName}</span>
                 </div>
                 <div className="mt-0.5 text-xs text-muted-foreground">
-                  {e.authorLogin ? `@${e.authorLogin}` : "unknown author"}
-                  {" · "}
+                  {(() => {
+                    const author = formatAuthor(e.authorLogin, e.authorName);
+                    return author ? <>{author}{" · "}</> : null;
+                  })()}
                   <a
                     className="inline-flex items-center gap-0.5 underline hover:text-foreground"
                     href={repoUrl(e.repoFullName, e.commitSha, e.prNumber)}

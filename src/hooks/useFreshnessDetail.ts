@@ -23,6 +23,9 @@ export interface FreshnessEvidenceEvent {
   commitSha: string;
   ref: string;
   authorLogin: string | null;
+  // Git author name from the commit data. Fallback for when authorLogin is
+  // null (commit's email wasn't linked to a GitHub account).
+  authorName: string | null;
   authoredAt: string;
   prNumber: number | null;
   source: RepoChangeEventSource;
@@ -34,9 +37,14 @@ export interface FreshnessEvidenceSignal {
   changeType: SpecChangeType;
   pointer: string;
   eventId: string;
+  // Normalized ≤2KB JSON fragments capturing the spec contract before and
+  // after the change. Rendered side-by-side in a collapsible <details>.
+  before: unknown | null;
+  after: unknown | null;
   commitSha: string;
   authoredAt: string;
   authorLogin: string | null;
+  authorName: string | null;
   prNumber: number | null;
   repoFullName: string;
 }
