@@ -301,6 +301,134 @@ describe("FreshnessPage (post-Option D)", () => {
       // Skew shas must NOT appear in the user-facing chip text.
       expect(chip.textContent).not.toMatch(/oldbbb2|newaaa1/);
     });
+
+    // Layer 3 — escalation. A skew that has lingered past
+    // SKEW_ESCALATE_AFTER_MS (10 min) implies the auto-restart watchdog
+    // did NOT recover. The pill changes color (amber → red) and copy
+    // ("Updates may be delayed" → "Updates falling behind") so the
+    // operator knows manual intervention is needed.
+    it("stays AMBER when skew is recent (<10 min)", () => {
+      const twoMinAgo = new Date(Date.now() - 2 * 60_000).toISOString();
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "newaaa1", startedAt: new Date().toISOString() },
+          worker: makeWorker({ gitSha: "oldbbb2" }),
+          skewSince: twoMinAgo,
+        },
+      });
+      renderPage();
+      const chip = screen.getByTestId("worker-version-chip");
+      expect(chip.dataset.skew).toBe("true");
+      expect(chip.dataset.escalated).toBeUndefined();
+      expect(chip.textContent).toMatch(/Updates may be delayed/);
+      expect(chip.textContent).not.toMatch(/falling behind/i);
+    });
+
+    it("ESCALATES to red 'Updates falling behind' when skew has lasted past 10 minutes", () => {
+      const fifteenMinAgo = new Date(Date.now() - 15 * 60_000).toISOString();
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "newaaa1", startedAt: new Date().toISOString() },
+          worker: makeWorker({ gitSha: "oldbbb2" }),
+          skewSince: fifteenMinAgo,
+        },
+      });
+      renderPage();
+      const chip = screen.getByTestId("worker-version-chip");
+      expect(chip.dataset.escalated).toBe("true");
+      expect(chip.textContent).toMatch(/Updates falling behind/);
+      // The amber copy must NOT appear in the escalated branch.
+      expect(chip.textContent).not.toMatch(/Updates may be delayed/);
+    });
+
+    it("does NOT escalate when skewSince is missing from the API response (backward-compat)", () => {
+      // An older API build (pre-L3) returns no skewSince field. The
+      // dashboard must fall back to the amber pill — never accidentally
+      // render the red escalated copy on missing data.
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "newaaa1", startedAt: new Date().toISOString() },
+          worker: makeWorker({ gitSha: "oldbbb2" }),
+          // no skewSince
+        },
+      });
+      renderPage();
+      const chip = screen.getByTestId("worker-version-chip");
+      expect(chip.dataset.escalated).toBeUndefined();
+      expect(chip.textContent).toMatch(/Updates may be delayed/);
+    });
+
+    // Strict inequality boundary — Date.now() - skewSince > THRESHOLD.
+    // We approach the threshold from each side with a small buffer to
+    // avoid a race with test-execution lag (component's Date.now() runs
+    // a few ms after the test sets up skewSince).
+    it("stays amber just BELOW the threshold (~9m 30s of skew)", () => {
+      const justUnder = new Date(Date.now() - (9 * 60_000 + 30_000)).toISOString();
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "newaaa1", startedAt: new Date().toISOString() },
+          worker: makeWorker({ gitSha: "oldbbb2" }),
+          skewSince: justUnder,
+        },
+      });
+      renderPage();
+      const chip = screen.getByTestId("worker-version-chip");
+      expect(chip.dataset.escalated).toBeUndefined();
+      expect(chip.textContent).toMatch(/Updates may be delayed/);
+    });
+
+    it("DOES escalate at 10 minutes + 1 second (just past threshold)", () => {
+      const justPastThreshold = new Date(Date.now() - (10 * 60_000 + 1_000)).toISOString();
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "newaaa1", startedAt: new Date().toISOString() },
+          worker: makeWorker({ gitSha: "oldbbb2" }),
+          skewSince: justPastThreshold,
+        },
+      });
+      renderPage();
+      const chip = screen.getByTestId("worker-version-chip");
+      expect(chip.dataset.escalated).toBe("true");
+      expect(chip.textContent).toMatch(/Updates falling behind/);
+    });
+
+    // Precedence: worker-offline is a strictly worse failure than
+    // skew (the chain is paused regardless of version). 🔴 "Updates
+    // paused" must always win, never get covered by the skew pill.
+    it("renders 🔴 'Updates paused' (NOT a skew pill) when worker is offline, even if skewSince is set", () => {
+      const fifteenMinAgo = new Date(Date.now() - 15 * 60_000).toISOString();
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "newaaa1", startedAt: new Date().toISOString() },
+          worker: null,
+          skewSince: fifteenMinAgo, // would otherwise trigger escalation
+        },
+      });
+      renderPage();
+      // Offline pill wins — and is RED with "Updates paused" copy.
+      const pill = screen.getByTestId("worker-offline-pill");
+      expect(pill).toBeInTheDocument();
+      expect(pill.textContent).toMatch(/Updates paused/);
+      // Skew chip must NOT also render (no double-pill).
+      expect(screen.queryByTestId("worker-version-chip")).not.toBeInTheDocument();
+    });
+
+    // Regression: tooltip copy must be human-readable, NOT leak SHAs
+    // or other backend identifiers into user-facing text. This applies
+    // to BOTH yellow and red escalated copy.
+    it("escalated red pill copy must NOT leak gitSha / pid / heartbeat strings", () => {
+      const fifteenMinAgo = new Date(Date.now() - 15 * 60_000).toISOString();
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "newaaa1", startedAt: new Date().toISOString() },
+          worker: makeWorker({ gitSha: "oldbbb2" }),
+          skewSince: fifteenMinAgo,
+        },
+      });
+      renderPage();
+      const chip = screen.getByTestId("worker-version-chip");
+      expect(chip.textContent).not.toMatch(/oldbbb2|newaaa1|gitSha|pid|heartbeat/i);
+    });
   });
 
   it("does NOT render the old in-page tab toggle (regression guard for Option D)", () => {

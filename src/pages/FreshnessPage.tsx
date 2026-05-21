@@ -336,14 +336,30 @@ export default function FreshnessPage() {
             </div>
           )}
           {showAnalyzingPill && (
-            <div
-              data-testid="analyzing-pill"
-              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2 py-1 text-2xs text-muted-foreground"
-              title="Ingest finished — drafting proposals from new changes. Stay on this page; the Review queue will update automatically."
-            >
-              <Loader2 className="h-3 w-3 animate-spin" />
-              <span>Analyzing changes…</span>
-            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div
+                  data-testid="analyzing-pill"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2 py-1 text-2xs text-muted-foreground"
+                >
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <span>Analyzing changes…</span>
+                </div>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                <div className="space-y-1">
+                  <div>
+                    Re-pulls Confluence pages + GitHub commits, re-links docs to code, and recomputes freshness scores.
+                  </div>
+                  {/* Mirror the Refresh button's dual-timestamp surface
+                      so the user has the same "last seen" reference no
+                      matter which control they hover. */}
+                  <div className="text-2xs text-muted-foreground">
+                    Last sync: Confluence {formatLastSyncedShort(confluenceStatus?.lastSyncedAt ?? null)} · GitHub {formatLastSyncedShort(githubStatus?.lastSyncedAt ?? null)}
+                  </div>
+                </div>
+              </TooltipContent>
+            </Tooltip>
           )}
           {/* Sync-service status surface — user-facing, plain English.
               Default state (everything healthy) renders nothing —
@@ -378,6 +394,39 @@ export default function FreshnessPage() {
               );
             }
             if (w.gitSha !== workerHealth.api.gitSha) {
+              // Deploy-skew escalation: a skew that has lingered past
+              // SKEW_ESCALATE_AFTER_MS is operationally different from
+              // a transient rolling-deploy window. The worker's
+              // auto-restart watchdog (if enabled) would have already
+              // fired and recovered within 5 min; persistence past 10
+              // min implies the watchdog is off OR loop-restarting on
+              // a bad image. Escalate the pill from 🟡 to 🔴 so the
+              // user understands this isn't transient.
+              const SKEW_ESCALATE_AFTER_MS = 10 * 60_000;
+              const skewSince = workerHealth.skewSince;
+              const escalated =
+                typeof skewSince === "string" &&
+                Date.now() - new Date(skewSince).getTime() > SKEW_ESCALATE_AFTER_MS;
+              if (escalated) {
+                return (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span
+                        data-testid="worker-version-chip"
+                        data-skew="true"
+                        data-escalated="true"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-2xs font-medium text-destructive"
+                      >
+                        <AlertCircle className="h-3 w-3" />
+                        Updates falling behind
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="max-w-xs">
+                      Sync service hasn't caught up to the latest deploy. Try refreshing the page; contact your administrator if it persists.
+                    </TooltipContent>
+                  </Tooltip>
+                );
+              }
               return (
                 <Tooltip>
                   <TooltipTrigger asChild>

@@ -535,6 +535,12 @@ export interface WorkerHealthRecord {
 export interface WorkerHealthResponse {
   api: ApiHealthRecord;
   worker: WorkerHealthRecord | null;
+  // ISO timestamp of when api.gitSha first diverged from worker.gitSha
+  // in the current episode. null while in sync OR worker is offline.
+  // Drives the dashboard's 🟡→🔴 escalation when skew persists past
+  // SKEW_ESCALATE_AFTER_MS (currently 10 min) — operator-visible
+  // signal that the auto-recovery watchdog isn't catching up.
+  skewSince?: string | null;
 }
 // Poll cadence (5s) is tighter than the worker's 30s heartbeat so
 // the "Worker offline" pill appears within ~5s of a heartbeat TTL
@@ -561,6 +567,7 @@ export function useWorkerHealth(intervalMs: number = 5_000) {
             lastJobCompletedAt: null,
             waitingCount: 0,
           },
+          skewSince: null,
         });
       }
       return api.get<WorkerHealthResponse>("/api/v1/health/worker");
