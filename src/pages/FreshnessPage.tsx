@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw, AlertCircle } from "lucide-react";
+import { RefreshCw, AlertCircle, Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import SummaryBar from "@/components/dashboard/SummaryBar";
 import FreshnessTable from "@/components/dashboard/FreshnessTable";
@@ -84,9 +84,19 @@ export default function FreshnessPage() {
   // "click Refresh, nothing changes" failure mode.
   const { data: workerHealth } = useWorkerHealth();
   const githubActive = githubStatus?.activeJob != null;
+  // S5 — `analyzing` is set by the API when the GitHub ingest has
+  // finished (no active sync_job) but the post-ingest chain still has
+  // work in flight (extractDependencies / buildArchitecture /
+  // linkDocsToCode / computeFreshness / drafter). We expose a separate
+  // "Analyzing changes…" pill for that window so the user sees the
+  // dashboard isn't actually idle — proposals will appear shortly.
+  const analyzing = githubStatus?.analyzing === true;
   const backendStage = confluenceStatus?.syncStage ?? "idle";
   const backendActive = backendStage === "ingesting" || backendStage === "linking" || backendStage === "computing";
   const isRefreshing = optimistic !== null || backendActive || githubActive;
+  // Only render the standalone Analyzing pill when nothing else is in
+  // flight — otherwise the stepper above already implies analysis.
+  const showAnalyzingPill = !isRefreshing && analyzing;
   // Surface the "Refresh dropped" banner only when no refresh is currently
   // in flight — otherwise we'd flash stale state while a retry runs.
   const syncDroppedAt = !isRefreshing ? confluenceStatus?.syncDroppedAt ?? null : null;
@@ -325,6 +335,16 @@ export default function FreshnessPage() {
               )}
             </div>
           )}
+          {showAnalyzingPill && (
+            <div
+              data-testid="analyzing-pill"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2 py-1 text-2xs text-muted-foreground"
+              title="Ingest finished — drafting proposals from new changes. Stay on this page; the Review queue will update automatically."
+            >
+              <Loader2 className="h-3 w-3 animate-spin" />
+              <span>Analyzing changes…</span>
+            </div>
+          )}
           {/* Sync-service status surface — user-facing, plain English.
               Default state (everything healthy) renders nothing —
               absence of error is the signal, and the Refresh button
@@ -408,7 +428,7 @@ export default function FreshnessPage() {
                     },
                   });
                 }}
-                disabled={isRefreshing || refreshFreshness.isPending}
+                disabled={isRefreshing || refreshFreshness.isPending || analyzing}
                 className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:border-accent/40 hover:text-accent hover:bg-accent/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing || refreshFreshness.isPending ? "animate-spin" : ""}`} />

@@ -189,6 +189,54 @@ describe("FreshnessPage (post-Option D)", () => {
     expect(stepper.textContent).toMatch(/GitHub 42%/);
   });
 
+  // S5 — the "Analyzing changes…" pill bridges the visual gap between
+  // "ingest done" and "proposals visible in Review queue". Without it,
+  // users saw "Refresh" come back to enabled and assumed nothing
+  // happened during the 30s–2min while the post-ingest chain ran.
+  describe("S5 — Analyzing changes… pill", () => {
+    it("renders the pill when no syncJob is active AND the API reports analyzing=true", () => {
+      mockUseGitHubLastSync.mockReturnValue({
+        data: { connected: true, lastSyncedAt: null, activeJob: null, analyzing: true },
+      });
+      renderPage();
+      const pill = screen.getByTestId("analyzing-pill");
+      expect(pill).toBeInTheDocument();
+      expect(pill.textContent).toMatch(/Analyzing changes/i);
+    });
+
+    it("does NOT render the pill when activeJob is in flight (stepper covers it)", () => {
+      mockUseGitHubLastSync.mockReturnValue({
+        data: {
+          connected: true,
+          lastSyncedAt: null,
+          activeJob: { progress: 42, startedAt: new Date().toISOString() },
+          analyzing: true, // even if backend says analyzing, stepper wins
+        },
+      });
+      renderPage();
+      expect(screen.queryByTestId("analyzing-pill")).not.toBeInTheDocument();
+      // Stepper still renders.
+      expect(screen.getByTestId("refresh-stepper")).toBeInTheDocument();
+    });
+
+    it("does NOT render the pill when analyzing is false (no work in flight)", () => {
+      mockUseGitHubLastSync.mockReturnValue({
+        data: { connected: true, lastSyncedAt: null, activeJob: null, analyzing: false },
+      });
+      renderPage();
+      expect(screen.queryByTestId("analyzing-pill")).not.toBeInTheDocument();
+    });
+
+    it("disables the Refresh button while analyzing=true (avoid double-sync)", () => {
+      mockUseGitHubLastSync.mockReturnValue({
+        data: { connected: true, lastSyncedAt: null, activeJob: null, analyzing: true },
+      });
+      renderPage();
+      const refreshBtn = screen.getByRole("button", { name: /Refresh/i });
+      expect(refreshBtn).toBeDisabled();
+    });
+  });
+
   // Sync-service status surface — user-facing pills.
   // Default (healthy) state renders nothing; we only break the
   // silence when refreshes are at risk. No backend identifiers

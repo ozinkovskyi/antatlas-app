@@ -4,6 +4,7 @@ import { render, screen, fireEvent, within } from "@testing-library/react";
 import FreshnessTable from "../components/dashboard/FreshnessTable";
 import { TooltipProvider } from "../components/ui/tooltip";
 import type { FreshnessItem } from "../data/types";
+import { toFreshnessItem, type ApiFreshnessItem } from "../hooks/useFreshness";
 
 // FreshnessTable is a presentational component — no backend hooks involved.
 // We render it with fixture data and assert on the resulting DOM.
@@ -808,5 +809,52 @@ describe("FreshnessTable — Impact column commit-type pills", () => {
       ],
     });
     expect(screen.getByTestId("impact-low-badge")).toBeInTheDocument();
+  });
+});
+
+// S5 — the dashboard cannot honestly display "Fresh" for a page that
+// has an OPEN DocUpdateProposal sitting in the Review queue. This is the
+// end-to-end version of the override: build an API item with score=fresh
+// + hasOpenProposal=true, pipe through `toFreshnessItem` (where the
+// override lives), and assert the rendered badge is NOT "Fresh".
+// Catches a regression in either the hook OR the table render.
+describe("FreshnessTable — S5 open-proposal badge override (integration)", () => {
+  const baseApiItem: ApiFreshnessItem = {
+    id: "fs-s5",
+    pageId: "p-s5",
+    pageTitle: "mcp-notes — Technical Documentation",
+    confluencePageId: "cf-s5",
+    score: "fresh",
+    staleDays: 4,
+    spaceKey: "MCP",
+    spaceName: "mcp-notes",
+    matchId: "m-s5",
+    matchStatus: "confirmed",
+    repoName: "ozinkovskyi/mcp-notes",
+    siteUrl: "https://acme.atlassian.net",
+    docLastUpdatedAt: "2026-05-15T00:00:00.000Z",
+    codeLastChangedAt: "2026-05-20T00:00:00.000Z",
+    computedAt: "2026-05-21T00:00:00.000Z",
+    isAiGenerated: false,
+    isDraft: false,
+    transitionedAt: null,
+    matchConfidence: 1,
+    triggerSummary: null,
+    topEvidence: { events: [], signals: [] },
+  };
+
+  it("renders a non-Fresh badge when score=fresh AND hasOpenProposal=true", () => {
+    const item = toFreshnessItem({ ...baseApiItem, hasOpenProposal: true });
+    renderTable({ data: [item] });
+    // The override fires (green → yellow) → "Fresh" text must NOT appear.
+    expect(screen.queryByText("Fresh")).not.toBeInTheDocument();
+    // Dashboard row title still renders — sanity check we mounted the row.
+    expect(screen.getByText("mcp-notes — Technical Documentation")).toBeInTheDocument();
+  });
+
+  it("renders Fresh when score=fresh AND hasOpenProposal=false (baseline)", () => {
+    const item = toFreshnessItem({ ...baseApiItem, hasOpenProposal: false });
+    renderTable({ data: [item] });
+    expect(screen.getByText("Fresh")).toBeInTheDocument();
   });
 });

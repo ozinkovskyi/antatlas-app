@@ -33,6 +33,10 @@ export interface ApiFreshnessItem {
   triggerSummary: string | null;
   topEvidence: FreshnessTopEvidence;
   codeowners?: string[];
+  // S5 — true when at least one DocUpdateProposal on this page is `open`.
+  // Drives the green→yellow badge override in `toFreshnessItem` so the
+  // dashboard cannot display "Fresh" for a page that has unaddressed drift.
+  hasOpenProposal?: boolean;
 }
 
 // P3 — coverage gap discriminator. Phase 1 plumbs a single literal
@@ -95,17 +99,32 @@ function scoreToStatus(score: ApiFreshnessItem["score"]): FreshnessItem["status"
   return "red";
 }
 
+// S5 — a page with an OPEN proposal cannot honestly be "Fresh". The legacy
+// `freshness_scores.score` uses a calendar bucket (≤7d = fresh) that
+// doesn't know about signals already absorbed into a proposal; if we left
+// the badge alone, the dashboard would say "Fresh" while the Review queue
+// surfaced an unaddressed update for the same page. Promote green→yellow
+// (Drifting) so the two views agree. Red/Draft pass through unchanged.
+function applyOpenProposalOverride(
+  base: FreshnessItem["status"],
+  hasOpenProposal: boolean | undefined,
+): FreshnessItem["status"] {
+  if (!hasOpenProposal) return base;
+  return base === "green" ? "yellow" : base;
+}
+
 export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
   const confluenceUrl = item.siteUrl && item.confluencePageId && item.spaceKey
     ? `${item.siteUrl}/wiki/spaces/${item.spaceKey}/pages/${item.confluencePageId}`
     : "";
+  const baseStatus = item.isDraft ? "draft" : scoreToStatus(item.score);
   return {
     id: item.id,
     // M1 — `pageId` (internal ConfluencePage.id) is required for the
     // detail-panel's "Mark as updated" mutation. Without this, the
     // button silently doesn't render.
     pageId: item.pageId,
-    status: item.isDraft ? "draft" : scoreToStatus(item.score),
+    status: applyOpenProposalOverride(baseStatus, item.hasOpenProposal),
     pageTitle: item.pageTitle,
     space: item.spaceName,
     repo: item.repoName ?? "",
@@ -461,24 +480,37 @@ export function useConfluenceLastSync(polling: boolean, intervalMs: number = 300
 // (MAX of Repository.lastSyncedAt across the org) + the currently-active
 // org-scoped syncJob's progress. Powers the GitHub stepper on the
 // Freshness page and the dual-timestamp tooltip on the Refresh button.
+//
+// S5 — `analyzing` is true when `activeJob` has finished (sync_job marked
+// done by ingestRepos) but the post-ingest chain still has work pending
+// across github-ingestion / architecture-build / llm-analysis /
+// freshness-computation. Without this flag the dashboard would show
+// "Sync complete" before any proposals are visible in the Review queue.
 export interface GitHubLastSyncStatus {
   connected: boolean;
   lastSyncedAt?: string | null;
   activeJob?: { progress: number; startedAt: string } | null;
+  analyzing?: boolean;
 }
 export function useGitHubLastSync(polling: boolean) {
   const api = useApi();
   return useQuery<GitHubLastSyncStatus>({
     queryKey: ["github", "last-sync", isMock()],
     queryFn: () => {
-      if (isMock()) return { connected: true, lastSyncedAt: null, activeJob: null };
+      if (isMock()) return { connected: true, lastSyncedAt: null, activeJob: null, analyzing: false };
       return api.get<GitHubLastSyncStatus>("/api/v1/github/last-sync");
     },
-    // Fast-poll (3s) only while an active ingest is in flight; 30s
-    // idle. Same cadence as the Confluence variant — keeps audit-row
-    // pressure bounded.
+    // Fast-poll (3s) while either an ingest job is active OR the
+    // downstream chain is analyzing (proposals could appear any
+    // second); 30s idle. Same cadence as the Confluence variant —
+    // keeps audit-row pressure bounded.
     refetchInterval: polling
-      ? (query) => (query.state.data?.activeJob != null ? 3000 : 30_000)
+      ? (query) => {
+          const data = query.state.data;
+          if (data?.activeJob != null) return 3000;
+          if (data?.analyzing) return 3000;
+          return 30_000;
+        }
       : false,
   });
 }

@@ -53,6 +53,40 @@ describe("useFreshness contract: toFreshnessItem", () => {
     expect(ui.status).toBe("draft");
   });
 
+  // S5 — the dashboard can never honestly display "Fresh" for a page that
+  // has an unresolved DocUpdateProposal sitting in the Review queue.
+  // Promote green → yellow so the two surfaces tell the same story.
+  it("S5 — promotes green → yellow when hasOpenProposal is true", () => {
+    const ui = toFreshnessItem({ ...baseApiItem, score: "fresh", hasOpenProposal: true });
+    expect(ui.status).toBe("yellow");
+  });
+
+  it("S5 — leaves green unchanged when hasOpenProposal is false or absent", () => {
+    expect(
+      toFreshnessItem({ ...baseApiItem, score: "fresh", hasOpenProposal: false }).status,
+    ).toBe("green");
+    expect(toFreshnessItem({ ...baseApiItem, score: "fresh" }).status).toBe("green");
+  });
+
+  // The override only fires on the green → yellow edge. A yellow/red row
+  // with an open proposal stays yellow/red (no double-promotion). A draft
+  // row stays "draft" — operator is actively writing it; the badge already
+  // says so and shouldn't be hijacked.
+  it("S5 — does NOT downgrade yellow / red / draft when hasOpenProposal is true", () => {
+    expect(
+      toFreshnessItem({ ...baseApiItem, score: "drifting", hasOpenProposal: true }).status,
+    ).toBe("yellow");
+    expect(
+      toFreshnessItem({ ...baseApiItem, score: "stale", hasOpenProposal: true }).status,
+    ).toBe("red");
+    expect(
+      toFreshnessItem({ ...baseApiItem, score: "dead", hasOpenProposal: true }).status,
+    ).toBe("red");
+    expect(
+      toFreshnessItem({ ...baseApiItem, isDraft: true, score: "fresh", hasOpenProposal: true }).status,
+    ).toBe("draft");
+  });
+
   it("renders an empty repo string when repoName is null (no trusted match)", () => {
     const ui = toFreshnessItem({ ...baseApiItem, repoName: null });
     expect(ui.repo).toBe("");
