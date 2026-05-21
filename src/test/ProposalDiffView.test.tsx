@@ -668,3 +668,174 @@ describe("ProposalDiffView — segmentation render", () => {
     expect(screen.getByText(/show 1 unchanged block/i)).toBeInTheDocument();
   });
 });
+
+describe("ProposalDiffView — sticky positioning structure (regression)", () => {
+  // These tests guard the structural contract that makes `position: sticky`
+  // actually engage: the nav must NOT be inside an `overflow-hidden`
+  // ancestor (which would make that ancestor the sticky element's
+  // containing block — and since the diff card never scrolls, sticky
+  // would be silently inert). Regression here ships a working-looking
+  // counter that scrolls away from the user the moment they need it.
+
+  const para = (prefix: string, n: number) =>
+    Array.from({ length: n }, (_, i) => `<p>${prefix}-${i}</p>`).join("");
+
+  it("nav lives outside the overflow-hidden diff card (is its sibling)", () => {
+    const before = `${para("a", 10)}<p>old</p>${para("b", 10)}`;
+    const after = `${para("a", 10)}<p>new</p>${para("b", 10)}`;
+    const { container } = render(
+      <ProposalDiffView currentBody={before} draftBody={after} />,
+    );
+
+    const nav = screen.getByTestId("proposal-diff-nav");
+    // The diff card is the child of the same parent that carries the
+    // .overflow-hidden Tailwind class.
+    const card = container.querySelector(".overflow-hidden.rounded-md.border");
+    expect(card).not.toBeNull();
+    // Same parent → siblings.
+    expect(card!.parentElement).toBe(nav.parentElement);
+    // And the card does NOT contain the nav.
+    expect(card!.contains(nav)).toBe(false);
+  });
+
+  it("no ancestor of the nav (within the component) carries overflow-hidden", () => {
+    const before = `${para("a", 10)}<p>old</p>${para("b", 10)}`;
+    const after = `${para("a", 10)}<p>new</p>${para("b", 10)}`;
+    render(<ProposalDiffView currentBody={before} draftBody={after} />);
+    const nav = screen.getByTestId("proposal-diff-nav");
+
+    // Walk ancestors up to the test wrapper. None should match the
+    // overflow-hidden class — if one does, sticky is trapped and the
+    // browser fix is regressed.
+    let el = nav.parentElement;
+    let hops = 0;
+    while (el && el !== document.body && hops < 10) {
+      expect(el.className).not.toMatch(/(^|\s)overflow-hidden(\s|$)/);
+      el = el.parentElement;
+      hops++;
+    }
+  });
+
+  it("nav carries the sticky positioning utility classes", () => {
+    const before = `${para("a", 10)}<p>old</p>${para("b", 10)}`;
+    const after = `${para("a", 10)}<p>new</p>${para("b", 10)}`;
+    render(<ProposalDiffView currentBody={before} draftBody={after} />);
+    const nav = screen.getByTestId("proposal-diff-nav");
+
+    // Sticky behavior cannot be measured in jsdom (no layout engine), so
+    // we lock the class contract. If anyone removes these utilities, the
+    // browser-only behavior breaks silently otherwise.
+    expect(nav.className).toMatch(/(^|\s)sticky(\s|$)/);
+    expect(nav.className).toMatch(/(^|\s)top-0(\s|$)/);
+    // z-index high enough to sit above diff hover/focus states.
+    expect(nav.className).toMatch(/(^|\s)z-20(\s|$)/);
+  });
+});
+
+describe("ProposalDiffView — initial state", () => {
+  const para = (prefix: string, n: number) =>
+    Array.from({ length: n }, (_, i) => `<p>${prefix}-${i}</p>`).join("");
+
+  it("initial counter is 1 / N (currentCluster starts at 0)", () => {
+    const before = `${para("a", 10)}<p>x1 old</p>${para("b", 10)}<p>x2 old</p>${para("c", 10)}`;
+    const after = `${para("a", 10)}<p>x1 new</p>${para("b", 10)}<p>x2 new</p>${para("c", 10)}`;
+    render(<ProposalDiffView currentBody={before} draftBody={after} />);
+    expect(
+      within(screen.getByTestId("proposal-diff-nav")).getByText("1 / 2"),
+    ).toBeInTheDocument();
+  });
+
+  it("opens with every gap collapsed by default", () => {
+    const before = `${para("a", 10)}<p>x1 old</p>${para("b", 10)}<p>x2 old</p>${para("c", 10)}`;
+    const after = `${para("a", 10)}<p>x1 new</p>${para("b", 10)}<p>x2 new</p>${para("c", 10)}`;
+    render(<ProposalDiffView currentBody={before} draftBody={after} />);
+    // 3 gaps (leading / middle / trailing), all reading "Show".
+    expect(screen.getAllByText(/show \d+ unchanged blocks?/i)).toHaveLength(3);
+    expect(screen.queryByText(/hide \d+ unchanged blocks?/i)).not.toBeInTheDocument();
+  });
+
+  it("does NOT call scrollIntoView during mount (only on user nav clicks)", () => {
+    // Critical: if scrollIntoView fired on mount, opening a proposal
+    // would yank the page viewport — bad UX. The user should land at the
+    // top and scroll deliberately to the first change.
+    const spy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    const before = `${para("a", 10)}<p>old</p>${para("b", 10)}<p>old2</p>${para("c", 10)}`;
+    const after = `${para("a", 10)}<p>new</p>${para("b", 10)}<p>new2</p>${para("c", 10)}`;
+    render(<ProposalDiffView currentBody={before} draftBody={after} />);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+});
+
+describe("ProposalDiffView — multi-step navigation", () => {
+  const para = (prefix: string, n: number) =>
+    Array.from({ length: n }, (_, i) => `<p>${prefix}-${i}</p>`).join("");
+
+  it("two consecutive Next clicks advance the counter twice and scroll the third cluster", () => {
+    const spy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    const before = `${para("a", 10)}<p>x1 old</p>${para("b", 10)}<p>x2 old</p>${para("c", 10)}<p>x3 old</p>${para("d", 10)}`;
+    const after = `${para("a", 10)}<p>x1 new</p>${para("b", 10)}<p>x2 new</p>${para("c", 10)}<p>x3 new</p>${para("d", 10)}`;
+    render(<ProposalDiffView currentBody={before} draftBody={after} />);
+    const cluster2 = screen.getByTestId("proposal-diff-cluster-2");
+
+    const next = screen.getByLabelText("Next change");
+    fireEvent.click(next);
+    fireEvent.click(next);
+
+    expect(
+      within(screen.getByTestId("proposal-diff-nav")).getByText("3 / 3"),
+    ).toBeInTheDocument();
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy.mock.instances[1]).toBe(cluster2);
+    expect(screen.getByLabelText("Next change")).toBeDisabled();
+    spy.mockRestore();
+  });
+
+  it("Prev returns through every intermediate cluster (no skipping)", () => {
+    const spy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    const before = `${para("a", 10)}<p>x1 old</p>${para("b", 10)}<p>x2 old</p>${para("c", 10)}<p>x3 old</p>${para("d", 10)}`;
+    const after = `${para("a", 10)}<p>x1 new</p>${para("b", 10)}<p>x2 new</p>${para("c", 10)}<p>x3 new</p>${para("d", 10)}`;
+    render(<ProposalDiffView currentBody={before} draftBody={after} />);
+
+    const next = screen.getByLabelText("Next change");
+    fireEvent.click(next);
+    fireEvent.click(next);
+    spy.mockClear();
+
+    const prev = screen.getByLabelText("Previous change");
+    fireEvent.click(prev);
+    expect(
+      within(screen.getByTestId("proposal-diff-nav")).getByText("2 / 3"),
+    ).toBeInTheDocument();
+    fireEvent.click(prev);
+    expect(
+      within(screen.getByTestId("proposal-diff-nav")).getByText("1 / 3"),
+    ).toBeInTheDocument();
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText("Previous change")).toBeDisabled();
+    spy.mockRestore();
+  });
+
+  it("counter uses singular 'change' for exactly 1 cluster and plural 'changes' otherwise", () => {
+    const single = render(
+      <ProposalDiffView
+        currentBody={`${para("a", 10)}<p>old</p>${para("b", 10)}`}
+        draftBody={`${para("a", 10)}<p>new</p>${para("b", 10)}`}
+      />,
+    );
+    expect(
+      within(screen.getByTestId("proposal-diff-nav")).getByText("1 change"),
+    ).toBeInTheDocument();
+    single.unmount();
+
+    render(
+      <ProposalDiffView
+        currentBody={`${para("a", 10)}<p>x1 old</p>${para("b", 10)}<p>x2 old</p>${para("c", 10)}`}
+        draftBody={`${para("a", 10)}<p>x1 new</p>${para("b", 10)}<p>x2 new</p>${para("c", 10)}`}
+      />,
+    );
+    expect(
+      within(screen.getByTestId("proposal-diff-nav")).getByText("2 changes"),
+    ).toBeInTheDocument();
+  });
+});

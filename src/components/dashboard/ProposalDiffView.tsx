@@ -130,40 +130,40 @@ export function ProposalDiffView({
           </div>
         </div>
       )}
-      <div className="overflow-hidden rounded-md border border-border">
-        {clusterCount > 0 && (
-          <div
-            data-testid="proposal-diff-nav"
-            className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-3 py-2 backdrop-blur"
-          >
-            <div className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
-              {clusterCount} {clusterCount === 1 ? "change" : "changes"}
-            </div>
-            <div className="flex items-center gap-1 text-2xs text-muted-foreground">
-              <button
-                type="button"
-                onClick={() => jumpToCluster(currentCluster - 1)}
-                disabled={currentCluster === 0}
-                className="rounded p-1 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
-                aria-label="Previous change"
-              >
-                <ChevronUp className="h-3.5 w-3.5" />
-              </button>
-              <span className="min-w-[2.5rem] text-center tabular-nums">
-                {currentCluster + 1} / {clusterCount}
-              </span>
-              <button
-                type="button"
-                onClick={() => jumpToCluster(currentCluster + 1)}
-                disabled={currentCluster === clusterCount - 1}
-                className="rounded p-1 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
-                aria-label="Next change"
-              >
-                <ChevronDown className="h-3.5 w-3.5" />
-              </button>
-            </div>
+      {clusterCount > 0 && (
+        <div
+          data-testid="proposal-diff-nav"
+          className="sticky top-0 z-20 flex items-center justify-between gap-3 rounded-md border border-border bg-background/95 px-3 py-2 shadow-sm backdrop-blur"
+        >
+          <div className="text-2xs font-medium uppercase tracking-wide text-muted-foreground">
+            {clusterCount} {clusterCount === 1 ? "change" : "changes"}
           </div>
-        )}
+          <div className="flex items-center gap-1 text-2xs text-muted-foreground">
+            <button
+              type="button"
+              onClick={() => jumpToCluster(currentCluster - 1)}
+              disabled={currentCluster === 0}
+              className="rounded p-1 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+              aria-label="Previous change"
+            >
+              <ChevronUp className="h-3.5 w-3.5" />
+            </button>
+            <span className="min-w-[2.5rem] text-center tabular-nums">
+              {currentCluster + 1} / {clusterCount}
+            </span>
+            <button
+              type="button"
+              onClick={() => jumpToCluster(currentCluster + 1)}
+              disabled={currentCluster === clusterCount - 1}
+              className="rounded p-1 hover:bg-muted disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+              aria-label="Next change"
+            >
+              <ChevronDown className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="overflow-hidden rounded-md border border-border">
         <div className="grid grid-cols-2 divide-x divide-border bg-muted/30 px-3 py-2 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
           <div>Before (current page)</div>
           <div>After (drafted)</div>
