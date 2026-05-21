@@ -319,7 +319,7 @@ export function ProposalRow({
                 className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-2xs font-medium text-foreground hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {approve.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-                Approve & write draft to Confluence
+                Approve & publish to Confluence
               </button>
             </span>
           </TooltipTrigger>
@@ -609,7 +609,7 @@ function TargetStateChip({
       className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-2xs text-success-foreground"
     >
       <span className="h-1.5 w-1.5 rounded-full bg-success" />
-      Ready to write
+      Ready to publish
     </span>
   );
 }

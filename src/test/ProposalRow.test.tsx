@@ -673,7 +673,7 @@ describe("ProposalRow — apply state UI (F2)", () => {
       expect(screen.getByTestId("proposal-approve")).toBeDisabled();
     });
 
-    it("renders 'Ready to write' when pageStatus=current AND no existing draft, Approve enabled", () => {
+    it("renders 'Ready to publish' when pageStatus=current AND no existing draft, Approve enabled", () => {
       mockUseProposalDetail.mockReturnValue({
         data: {
           proposal: buildProposal({ status: "open" }),

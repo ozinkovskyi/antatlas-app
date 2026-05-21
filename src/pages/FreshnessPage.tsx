@@ -340,9 +340,9 @@ export default function FreshnessPage() {
               <TooltipTrigger asChild>
                 <div
                   data-testid="analyzing-pill"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2 py-1 text-2xs text-muted-foreground"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2.5 py-1.5 text-xs font-medium text-muted-foreground"
                 >
-                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   <span>Analyzing changes…</span>
                 </div>
               </TooltipTrigger>
