@@ -163,6 +163,35 @@ describe("ProposalRow — draft state header (E3)", () => {
     expect(loader).toHaveAttribute("data-stalled", "true");
     expect(screen.getByTestId("proposal-drafter-retry")).toBeInTheDocument();
   });
+
+  // Win #25 — every abstained proposal surfaces a Retry button so the
+  // user can re-enqueue after fixing the underlying cause (raise budget,
+  // enable consent, etc.). Endpoint resets draft fields + re-enqueues.
+  it("renders the Retry button on the abstain banner (budget-exhausted)", () => {
+    render(
+      <ProposalRow
+        proposal={buildProposal({ draftError: "budget-exhausted", draftedAt: null })}
+        matchStatus="auto_linked"
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+    const banner = screen.getByTestId("proposal-abstain-banner");
+    expect(banner).toHaveAttribute("data-abstain-reason", "budget-exhausted");
+    expect(screen.getByTestId("proposal-drafter-retry")).toBeInTheDocument();
+  });
+
+  it("renders the Retry button on the abstain banner for any draftError", () => {
+    render(
+      <ProposalRow
+        proposal={buildProposal({ draftError: "invalid-output", draftedAt: null })}
+        matchStatus="auto_linked"
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+    expect(screen.getByTestId("proposal-drafter-retry")).toBeInTheDocument();
+  });
 });
 
 describe("ProposalRow — Approve button gating (E3)", () => {

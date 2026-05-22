@@ -385,11 +385,29 @@ function DraftStateLine({ proposal }: { proposal: DocUpdateProposal }) {
         data-abstain-reason={proposal.draftError}
         className="rounded-md border border-border bg-muted/30 px-2 py-1.5 text-2xs text-muted-foreground leading-relaxed"
       >
-        <span className="inline-flex items-center gap-1 font-medium text-foreground">
-          <Lock className="h-2.5 w-2.5" />
-          Drafter abstained
-        </span>
-        <span className="ml-1">— {DRAFT_ABSTAIN_COPY[proposal.draftError]}</span>
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex-1 min-w-0">
+            <span className="inline-flex items-center gap-1 font-medium text-foreground">
+              <Lock className="h-2.5 w-2.5" />
+              Drafter abstained
+            </span>
+            <span className="ml-1">— {DRAFT_ABSTAIN_COPY[proposal.draftError]}</span>
+          </div>
+          {/* Win #25 — retry after the user fixes the underlying cause
+              (raise budget, enable consent, push more changes, etc.).
+              The endpoint resets draft fields and re-enqueues; if the
+              same gate trips again, the row lands back on this banner
+              within ~5s. Safe to spam — idempotent. */}
+          <button
+            type="button"
+            data-testid="proposal-drafter-retry"
+            onClick={() => retry.mutate({ id: proposal.id })}
+            disabled={retry.isPending}
+            className="flex-shrink-0 rounded border border-border px-1.5 py-0.5 text-2xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
+          >
+            {retry.isPending ? "Retrying…" : "Retry"}
+          </button>
+        </div>
       </div>
     );
   }
