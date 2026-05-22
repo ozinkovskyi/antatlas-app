@@ -40,6 +40,11 @@ export interface ProposalRowProps {
   // the Mark-Updated step is skipped.
   pageId?: string;
   onDismiss: (input: { reason: string; category: DismissCategory }) => void;
+  // Win #29 — fired immediately after the user clicks Approve. Threaded
+  // up to FreshnessPage so the sidebar can close — the user's mental
+  // model is "click Approve → done with this page" and leaving the
+  // panel open feels stuck.
+  onApproved?: () => void;
   pending: boolean;
 }
 
@@ -48,6 +53,7 @@ export function ProposalRow({
   matchStatus,
   pageId,
   onDismiss,
+  onApproved,
   pending,
 }: ProposalRowProps) {
   const [diffOpen, setDiffOpen] = useState(false);
@@ -164,6 +170,10 @@ export function ProposalRow({
     if (pageId) {
       markUpdated.mutate(pageId);
     }
+    // Win #29 — close the sidebar immediately so the user can move on.
+    // The mutation is fire-and-forget; cache invalidations + polling
+    // (Wins #19/#22/#27) reconcile the table state in the background.
+    onApproved?.();
   }
 
   function handleReject(category: DismissCategory) {

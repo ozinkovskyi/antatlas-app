@@ -365,6 +365,7 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
                 matchStatus={item.matchStatus}
                 matchConfidence={item.matchConfidence}
                 pageId={item.pageId}
+                onApproved={onClose}
               />
             )}
 
@@ -517,6 +518,7 @@ function ProposalsSection({
   matchStatus,
   matchConfidence,
   pageId,
+  onApproved,
 }: {
   matchId: string;
   matchStatus?: MatchStatus | null;
@@ -525,6 +527,10 @@ function ProposalsSection({
   // can also fire Mark-Updated for the same page (freshness chip flips
   // to Fresh immediately on approve click).
   pageId?: string;
+  // Win #29 — closes the sidebar after Approve. User's mental model
+  // post-click is "done with this page"; leaving the panel open feels
+  // stuck.
+  onApproved?: () => void;
 }) {
   const { data: proposals, isLoading } = useProposals({ matchId, status: "open" });
   const dismiss = useDismissProposal();
@@ -546,6 +552,7 @@ function ProposalsSection({
             matchConfidence={matchConfidence ?? undefined}
             pageId={pageId}
             onDismiss={({ reason, category }) => dismiss.mutate({ id: p.id, reason, category })}
+            onApproved={onApproved}
             pending={dismiss.isPending}
           />
         ))}

@@ -293,6 +293,36 @@ describe("ProposalRow — Approve button gating (E3)", () => {
     expect(mockMarkUpdatedMutate).toHaveBeenCalledWith("page-abc-123");
   });
 
+  // Win #29 — clicking Approve closes the sidebar via the onApproved
+  // callback. Threaded from FreshnessPage → DetailPanel → ProposalRow.
+  it("clicking Approve calls onApproved (closes the sidebar)", () => {
+    mockUseLlmFeatures.mockReturnValue({
+      data: {
+        docBodyToLLM: true,
+        drafterTokenBudgetPerHour: 10000,
+        confluenceWritebackEnabled: true,
+      },
+      isLoading: false,
+    });
+    mockUseProposalDetail.mockReturnValue({
+      data: { targetMeta: { pageStatus: "current", hasExistingDraft: false } },
+      isLoading: false,
+    });
+    const onApproved = vi.fn();
+    render(
+      <ProposalRow
+        proposal={buildProposal()}
+        matchStatus="auto_linked"
+        pageId="page-abc-123"
+        onDismiss={vi.fn()}
+        onApproved={onApproved}
+        pending={false}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("proposal-approve"));
+    expect(onApproved).toHaveBeenCalledTimes(1);
+  });
+
   it("clicking Approve does NOT fire markUpdated when pageId is undefined (spec-only matches)", () => {
     mockUseLlmFeatures.mockReturnValue({
       data: {
