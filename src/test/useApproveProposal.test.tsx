@@ -63,7 +63,10 @@ beforeEach(() => {
 });
 
 describe("useApproveProposal — optimistic update + rollback (E1)", () => {
-  it("optimistically flips list cache to status='applying' before the network resolves", async () => {
+  // Win #27 — in the OPEN-status list the proposal disappears optimistically
+  // (because it's no longer "open"). On other status lists it stays but
+  // flips to "applying". This avoids stale "Suggested Updates" rows.
+  it("optimistically removes the approved proposal from the OPEN-status list cache", async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     });
@@ -85,14 +88,38 @@ describe("useApproveProposal — optimistic update + rollback (E1)", () => {
       result.current.mutate({ id: "prop-1" });
     });
 
-    // Optimistic flip happens synchronously inside onMutate — wait one tick.
+    // Optimistic filter happens synchronously inside onMutate — wait one tick.
     await waitFor(() => {
       const rows = client.getQueryData<DocUpdateProposal[]>(listKey);
-      expect(rows?.[0]?.status).toBe("applying");
-      expect(rows?.[0]?.applyingAt).not.toBeNull();
+      expect(rows).toEqual([]);
     });
 
-    // Resolve to let the mutation settle (otherwise vitest hangs).
+    resolveNetwork({ applying: true, writebackEnabled: false });
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+  });
+
+  it("optimistically flips status to 'applying' on a non-open-list cache (keeps the row)", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    // Mix of statuses: NOT a pure-open list → row is kept, status flipped.
+    const proposal = buildProposal();
+    const other = { ...buildProposal(), id: "prop-2", status: "applied" as const };
+    const listKey = ["proposals", { matchId: "match-1", status: "all" }, false];
+    client.setQueryData<DocUpdateProposal[]>(listKey, [proposal, other]);
+
+    let resolveNetwork: (v: unknown) => void = () => {};
+    mockApiPost.mockReturnValue(new Promise((r) => { resolveNetwork = r; }));
+
+    const { result } = renderHook(() => useApproveProposal(), { wrapper: wrap(client) });
+    act(() => { result.current.mutate({ id: "prop-1" }); });
+
+    await waitFor(() => {
+      const rows = client.getQueryData<DocUpdateProposal[]>(listKey);
+      expect(rows).toHaveLength(2);
+      expect(rows?.find((p) => p.id === "prop-1")?.status).toBe("applying");
+    });
+
     resolveNetwork({ applying: true, writebackEnabled: false });
     await waitFor(() => expect(result.current.isPending).toBe(false));
   });

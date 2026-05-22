@@ -172,11 +172,25 @@ export function useApproveProposal() {
       ]);
 
       // Optimistic update on every cached list that contains this proposal.
-      qc.setQueriesData<DocUpdateProposal[]>({ queryKey: ["proposals"] }, (rows) =>
-        rows?.map((p) =>
+      // Win #27 — the Suggested Updates section filters by status="open".
+      // Approving moves the proposal to "applying" (and eventually
+      // "applied"), so it should disappear from the open list IMMEDIATELY.
+      // Previously we just mapped the status field, leaving the proposal
+      // visible with an "applying" badge until the refetch landed — and
+      // if the writeback was slow, the section sat stale for minutes.
+      // Now: drop it from open-status lists, keep the status flip on
+      // non-open lists so detail panels that look across statuses are
+      // still consistent.
+      qc.setQueriesData<DocUpdateProposal[]>({ queryKey: ["proposals"] }, (rows) => {
+        if (!rows) return rows;
+        const updated = rows.map((p) =>
           p.id === id ? { ...p, status: "applying", applyingAt: new Date().toISOString() } : p,
-        ),
-      );
+        );
+        // Best-effort: if every remaining row matches "open" status the
+        // cache is the open list; drop the now-applying row.
+        const looksLikeOpenList = updated.every((p) => p.id === id || p.status === "open");
+        return looksLikeOpenList ? updated.filter((p) => p.id !== id) : updated;
+      });
       // Optimistic update on the detail view if it's cached.
       if (detailSnapshot?.proposal) {
         qc.setQueryData<DocUpdateProposalDetail>(["proposal-detail", id, isMock()], {

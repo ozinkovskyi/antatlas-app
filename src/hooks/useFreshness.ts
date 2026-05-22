@@ -305,7 +305,18 @@ export function useMarkPageUpdated() {
     onSettled: () => {
       // Eventually reconcile with the server — by now the worker has
       // either drained or we'll get the truth on the next focus.
+      //
+      // Win #27 — also schedule delayed re-invalidations at +3s and
+      // +10s. The mark-updated endpoint bumps lastUpdatedAt
+      // synchronously, but the triggered COMPUTE_FRESHNESS job is
+      // async (typically lands in 1-3s, sometimes up to 10s under
+      // load). Without these later invalidations, the immediate
+      // refetch returns the SERVER state before the recompute lands,
+      // clobbering the optimistic write — counters + topEvidence
+      // pop back to non-zero until the user manually refreshes.
       qc.invalidateQueries({ queryKey: ["freshness"] });
+      setTimeout(() => qc.invalidateQueries({ queryKey: ["freshness"] }), 3_000);
+      setTimeout(() => qc.invalidateQueries({ queryKey: ["freshness"] }), 10_000);
     },
   });
 }
