@@ -255,7 +255,7 @@ export function FreshnessTuningPanel() {
                 )}
               </div>
               <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                When enabled: doc-code linking runs deterministic-only (no Claude fallback for
+                When enabled: doc-code linking runs deterministic-only (no AI fallback for
                 low-coverage pages), freshness skips the change-summary write-up, and doc
                 generation is refused with a clear error. Freshness state itself stays accurate —
                 it's computed deterministically.

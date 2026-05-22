@@ -19,7 +19,7 @@ import type { MatchStatus } from "@/data/types";
 
 const DRAFT_ABSTAIN_COPY: Record<NonNullable<DocUpdateProposal["draftError"]>, string> = {
   "no-consent":
-    "AntAtlas hasn't been allowed to send doc bodies to Claude. Toggle on in Settings → Confluence to enable AI drafts.",
+    "AntAtlas hasn't been allowed to use page content for AI drafts. Toggle on in Settings → Confluence to enable suggestions.",
   "low-confidence": "The drafter wasn't confident enough to suggest a body.",
   "low-signal": "Not enough signal to draft confidently.",
   evergreen: "This doc is marked evergreen — the drafter never edits evergreen docs.",
@@ -134,7 +134,7 @@ export function ProposalRow({
   const approveTooltip = !hasDraft
     ? "No draft body to apply yet."
     : !consentGranted
-      ? "Turn on 'Allow doc bodies to Claude' in Settings → Confluence."
+      ? "Turn on 'AI-drafted update suggestions' in Settings → Confluence."
       : !matchIsTrusted
         ? "The underlying doc-code match needs to be confirmed first."
         : !writebackEnabled

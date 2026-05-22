@@ -50,7 +50,7 @@ describe("DrafterBudgetPanel (Win #23)", () => {
     mockHookState.data = BASE;
     render(<DrafterBudgetPanel />);
     expect(screen.getByText(/AI drafter usage limits/i)).toBeInTheDocument();
-    expect(screen.getByText(/budget-exhausted/i)).toBeInTheDocument();
+    expect(screen.getByText(/Caps how much AI usage/i)).toBeInTheDocument();
   });
 
   it("renders the hourly drafting budget as an editable input when not unlimited", () => {

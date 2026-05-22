@@ -39,22 +39,23 @@ beforeEach(() => {
 });
 
 describe("ConfluenceAiDraftsSection (D1)", () => {
-  // D1 trust verify: the copy explicitly names the data class AND the
-  // recipient. This is a brand-promise check — folding into noLLMMode
-  // would mean the user never sees these words for a new outbound class.
-  it("renders explicit consent copy: 'doc body' and 'Anthropic Claude'", () => {
+  // Trust verify: the copy explicitly names the data class (page content)
+  // AND the brand promises (no auto-publish, human review required).
+  // Vendor name intentionally NOT surfaced in user-facing copy.
+  it("renders explicit consent copy: page content + no-auto-publish + human-review promises", () => {
     mockHookState.data = { docBodyToLLM: false, drafterTokenBudgetPerHour: 10000 };
     render(<ConfluenceAiDraftsSection />);
     const root = screen.getByText("AI-drafted update suggestions").parentElement!;
-    expect(root.textContent).toContain("doc body");
-    expect(root.textContent).toContain("Anthropic Claude");
+    expect(root.textContent).toMatch(/page content/i);
+    expect(root.textContent).toMatch(/human review/i);
+    expect(root.textContent).toMatch(/never publishes/i);
   });
 
   it("renders the toggle in OFF state when docBodyToLLM=false", () => {
     mockHookState.data = { docBodyToLLM: false, drafterTokenBudgetPerHour: 10000 };
     render(<ConfluenceAiDraftsSection />);
     const toggle = screen.getByRole("switch", {
-      name: /allow doc bodies to be sent/i,
+      name: /page content to be used for AI/i,
     });
     expect(toggle).toHaveAttribute("data-state", "unchecked");
   });
@@ -62,7 +63,7 @@ describe("ConfluenceAiDraftsSection (D1)", () => {
   it("renders the toggle in ON state when docBodyToLLM=true", () => {
     mockHookState.data = { docBodyToLLM: true, drafterTokenBudgetPerHour: 10000 };
     render(<ConfluenceAiDraftsSection />);
-    const toggle = screen.getByRole("switch", { name: /allow doc bodies to be sent/i });
+    const toggle = screen.getByRole("switch", { name: /page content to be used for AI/i });
     expect(toggle).toHaveAttribute("data-state", "checked");
   });
 
@@ -78,7 +79,7 @@ describe("ConfluenceAiDraftsSection (D1)", () => {
   it("flipping the toggle calls update with docBodyToLLM=true", () => {
     mockHookState.data = { docBodyToLLM: false, drafterTokenBudgetPerHour: 10000 };
     render(<ConfluenceAiDraftsSection />);
-    const toggle = screen.getByRole("switch", { name: /allow doc bodies to be sent/i });
+    const toggle = screen.getByRole("switch", { name: /page content to be used for AI/i });
     fireEvent.click(toggle);
     expect(mockMutate).toHaveBeenCalledTimes(1);
     expect(mockMutate.mock.calls[0]![0]).toEqual({ docBodyToLLM: true });
@@ -87,7 +88,7 @@ describe("ConfluenceAiDraftsSection (D1)", () => {
   it("flipping the toggle OFF calls update with docBodyToLLM=false", () => {
     mockHookState.data = { docBodyToLLM: true, drafterTokenBudgetPerHour: 10000 };
     render(<ConfluenceAiDraftsSection />);
-    const toggle = screen.getByRole("switch", { name: /allow doc bodies to be sent/i });
+    const toggle = screen.getByRole("switch", { name: /page content to be used for AI/i });
     fireEvent.click(toggle);
     expect(mockMutate.mock.calls[0]![0]).toEqual({ docBodyToLLM: false });
   });
@@ -95,7 +96,7 @@ describe("ConfluenceAiDraftsSection (D1)", () => {
   it("does NOT include drafterTokenBudgetPerHour in the toggle update — partial update only", () => {
     mockHookState.data = { docBodyToLLM: false, drafterTokenBudgetPerHour: 10000 };
     render(<ConfluenceAiDraftsSection />);
-    const toggle = screen.getByRole("switch", { name: /allow doc bodies to be sent/i });
+    const toggle = screen.getByRole("switch", { name: /page content to be used for AI/i });
     fireEvent.click(toggle);
     const payload = mockMutate.mock.calls[0]![0];
     expect(payload).not.toHaveProperty("drafterTokenBudgetPerHour");
@@ -105,7 +106,7 @@ describe("ConfluenceAiDraftsSection (D1)", () => {
     mockHookState.isLoading = true;
     render(<ConfluenceAiDraftsSection />);
     expect(
-      screen.queryByRole("switch", { name: /allow doc bodies to be sent/i }),
+      screen.queryByRole("switch", { name: /page content to be used for AI/i }),
     ).not.toBeInTheDocument();
   });
 
@@ -113,7 +114,7 @@ describe("ConfluenceAiDraftsSection (D1)", () => {
     mockHookState.data = { docBodyToLLM: false, drafterTokenBudgetPerHour: 10000 };
     mockHookState.updateIsPending = true;
     render(<ConfluenceAiDraftsSection />);
-    const toggle = screen.getByRole("switch", { name: /allow doc bodies to be sent/i });
+    const toggle = screen.getByRole("switch", { name: /page content to be used for AI/i });
     expect(toggle).toBeDisabled();
   });
 
@@ -124,7 +125,7 @@ describe("ConfluenceAiDraftsSection (D1)", () => {
       opts?.onError?.();
     });
     render(<ConfluenceAiDraftsSection />);
-    const toggle = screen.getByRole("switch", { name: /allow doc bodies to be sent/i });
+    const toggle = screen.getByRole("switch", { name: /page content to be used for AI/i });
     fireEvent.click(toggle);
     expect(mockToast).toHaveBeenCalledTimes(1);
     const callArg = mockToast.mock.calls[0]![0] as { title: string; variant?: string };

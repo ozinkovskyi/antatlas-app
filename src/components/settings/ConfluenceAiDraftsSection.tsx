@@ -42,10 +42,10 @@ export function ConfluenceAiDraftsSection() {
             AI-drafted update suggestions
           </div>
           <div className="mt-1 text-muted-foreground leading-relaxed">
-            Allow AntAtlas to send the full doc body to Anthropic Claude when
-            drafting suggested updates for stale pages. We never send content
-            without this setting on, and we never auto-publish — every draft
-            stays in Confluence as a draft revision until a human approves it.
+            Let AntAtlas draft suggested updates for stale pages. With this
+            on, page content is used to generate the draft. Nothing leaves
+            without this setting, and every draft waits for human review —
+            AntAtlas never publishes on its own.
           </div>
         </div>
         <div className="flex flex-shrink-0 items-center gap-2 pt-0.5">
@@ -53,7 +53,7 @@ export function ConfluenceAiDraftsSection() {
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
           ) : (
             <Switch
-              aria-label="Allow doc bodies to be sent to Claude for drafting"
+              aria-label="Allow page content to be used for AI-drafted suggestions"
               checked={docBodyToLLM}
               onCheckedChange={handleToggle}
               disabled={updateMutation.isPending}

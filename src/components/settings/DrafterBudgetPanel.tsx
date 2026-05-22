@@ -121,10 +121,10 @@ export function DrafterBudgetPanel() {
       <div className="border-b border-border px-4 py-3">
         <h2 className="text-sm font-semibold text-foreground">AI drafter usage limits</h2>
         <p className="text-xs text-muted-foreground mt-0.5">
-          Caps the number of Claude tokens the drafter can consume per hour for this
-          org. When reached, new drafts abstain with "budget-exhausted" until the
-          rolling window resets. Switch to Unlimited for internal / pilot orgs
-          where bill-shock isn't a concern.
+          Caps how much AI usage the drafter can consume per hour for this
+          org. When reached, new drafts pause until the rolling window
+          resets. Switch to Unlimited for internal / pilot orgs where
+          throughput matters more than predictability.
         </p>
       </div>
 
@@ -184,8 +184,8 @@ export function DrafterBudgetPanel() {
         <div className="border-t border-border/60 pt-4">
           <div className="text-sm text-foreground">Max page size</div>
           <div className="mt-1 text-xs text-muted-foreground">
-            Largest Confluence body the drafter will attempt. Pages above
-            this cap abstain with "oversized". Default 100 KB.
+            Largest page the drafter will attempt. Pages above this cap
+            are skipped with a clear reason. Default 100 KB.
           </div>
           <div className="mt-3 flex items-center gap-2">
             <label className="text-xs text-muted-foreground" htmlFor="drafter-max-body-input">

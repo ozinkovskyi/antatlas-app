@@ -111,7 +111,7 @@ describe("ProposalRow — draft state header (E3)", () => {
     const banner = screen.getByTestId("proposal-abstain-banner");
     expect(banner).toBeInTheDocument();
     expect(banner).toHaveAttribute("data-abstain-reason", "no-consent");
-    expect(banner.textContent).toMatch(/hasn't been allowed to send doc bodies/i);
+    expect(banner.textContent).toMatch(/hasn't been allowed to use page content/i);
   });
 
   it("renders the macro-bearing abstain copy", () => {
