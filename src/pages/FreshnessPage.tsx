@@ -54,7 +54,12 @@ function StageChip({ label, active, done }: { label: string; active: boolean; do
 
 export default function FreshnessPage() {
   const qc = useQueryClient();
-  const [selectedItem, setSelectedItem] = useState<FreshnessItem | null>(null);
+  // Win #24 — selectedItem is DERIVED from docData by id, not stored as
+  // a frozen snapshot. After Approve fires markUpdated → freshness
+  // recomputes → docData refetches → the sidebar auto-reflects the new
+  // freshness state (Fresh / 0 staleDays). Without this, the sidebar
+  // held a stale copy and never flipped to "Documentation is up to date."
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [generateTarget, setGenerateTarget] = useState<{ serviceNodeId: string; repoName: string } | null>(null);
 
@@ -64,6 +69,15 @@ export default function FreshnessPage() {
   // Undocumented page. The page itself owns the table + generation flow.
   const { data: undocumentedServices } = useUndocumentedServices();
   const docData: FreshnessItem[] = useMemo(() => apiData ?? [], [apiData]);
+  // Win #24 — re-derive selectedItem from the latest docData snapshot
+  // whenever the freshness cache refetches. Null when no row is
+  // selected OR when the previously-selected row dropped out of the
+  // current filter/dataset (sync deleted page, etc.).
+  const selectedItem = useMemo<FreshnessItem | null>(
+    () => (selectedItemId === null ? null : docData.find((i) => i.id === selectedItemId) ?? null),
+    [docData, selectedItemId],
+  );
+  const setSelectedItem = (next: FreshnessItem | null) => setSelectedItemId(next?.id ?? null);
   const { stored } = useReviewState();
   const refreshFreshness = useRefreshFreshness();
   const cancelRefresh = useCancelRefresh();
