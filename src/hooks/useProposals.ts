@@ -158,6 +158,18 @@ export function useApproveProposal() {
     onSettled: (_data, _err, { id }) => {
       qc.invalidateQueries({ queryKey: ["proposals"] });
       qc.invalidateQueries({ queryKey: ["proposal-detail", id] });
+      // 2026-05-21 — the writeback worker eventually bumps
+      // ConfluencePage.lastUpdatedAt + recomputes freshness for the
+      // page this proposal targets. Without an invalidate here the
+      // freshness row stays Critical even after the publish succeeds.
+      // First invalidate runs NOW so the row is marked stale (it'll
+      // refetch on next focus). The deferred invalidate at +5s fires
+      // again so even a focused tab catches up after the worker
+      // typically finishes (2-10s for the Confluence round-trip).
+      qc.invalidateQueries({ queryKey: ["freshness"] });
+      setTimeout(() => {
+        qc.invalidateQueries({ queryKey: ["freshness"] });
+      }, 5_000);
     },
   });
 }

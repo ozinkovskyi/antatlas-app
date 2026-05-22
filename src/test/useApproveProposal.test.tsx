@@ -140,3 +140,118 @@ describe("useApproveProposal — optimistic update + rollback (E1)", () => {
     expect(mockApiPost).toHaveBeenCalledWith("/api/v1/proposals/prop-1/approve", {});
   });
 });
+
+// 2026-05-21 — the writeback worker async-updates the freshness state
+// for the page this proposal targets, but `useApproveProposal` was only
+// invalidating proposals + proposal-detail. Result: the dashboard row
+// stayed Critical even after a successful publish. These tests pin the
+// new contract: ['freshness'] is invalidated on settle, AND a deferred
+// invalidate fires ~5s later so the focused tab catches up after the
+// writeback worker typically completes.
+describe("useApproveProposal — freshness invalidation (2026-05-21)", () => {
+  it("invalidates ['freshness'] in onSettled after a successful approve", async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+    mockApiPost.mockResolvedValue({ applying: true, writebackEnabled: false });
+
+    const { result } = renderHook(() => useApproveProposal(), { wrapper: wrap(client) });
+    await act(async () => {
+      result.current.mutate({ id: "prop-1" });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    // At least one invalidate call must target ['freshness'].
+    const freshnessCalls = invalidateSpy.mock.calls.filter(
+      (call) =>
+        Array.isArray((call[0] as { queryKey?: unknown[] })?.queryKey) &&
+        (call[0] as { queryKey: unknown[] }).queryKey[0] === "freshness",
+    );
+    expect(freshnessCalls.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("invalidates ['freshness'] in onSettled even when the approve REJECTS", async () => {
+    // The writeback might still partially write to Confluence (rare —
+    // usually atomic), so reconciling the freshness cache after an
+    // error is still useful. Plus consistent behavior: callers can
+    // assume the cache is stale-marked after ANY mutation.
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+    mockApiPost.mockRejectedValue(new Error("network failed"));
+
+    const { result } = renderHook(() => useApproveProposal(), { wrapper: wrap(client) });
+    await act(async () => {
+      result.current.mutate({ id: "prop-1" });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    const freshnessCalls = invalidateSpy.mock.calls.filter(
+      (call) =>
+        Array.isArray((call[0] as { queryKey?: unknown[] })?.queryKey) &&
+        (call[0] as { queryKey: unknown[] }).queryKey[0] === "freshness",
+    );
+    expect(freshnessCalls.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("schedules a deferred SECOND ['freshness'] invalidate via setTimeout (≈ 5s)", async () => {
+    // The 5s deferred invalidate exists because the writeback worker
+    // typically takes 2-10s; an immediate-only invalidate refetches
+    // before the worker writes the new state. We verify the
+    // setTimeout(..., 5_000) call rather than actually waiting 5s.
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    try {
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      mockApiPost.mockResolvedValue({ applying: true, writebackEnabled: false });
+
+      const { result } = renderHook(() => useApproveProposal(), { wrapper: wrap(client) });
+      await act(async () => {
+        result.current.mutate({ id: "prop-1" });
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+      // Find a setTimeout call with delay ~5_000 — the deferred catch-up.
+      const deferredCall = setTimeoutSpy.mock.calls.find(
+        ([, ms]) => typeof ms === "number" && ms >= 4_900 && ms <= 5_100,
+      );
+      expect(deferredCall).toBeDefined();
+    } finally {
+      setTimeoutSpy.mockRestore();
+    }
+  });
+
+  it("does NOT invalidate ['freshness'] before the mutation has settled", async () => {
+    // The invalidate is gated on settling. If it fired from onMutate
+    // (before the API call resolves), the optimistic proposal status
+    // could get re-overwritten by a freshness refetch landing first.
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+
+    // Hold the network promise indefinitely → mutation never settles.
+    mockApiPost.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(() => useApproveProposal(), { wrapper: wrap(client) });
+    act(() => {
+      result.current.mutate({ id: "prop-1" });
+    });
+    // Wait a beat — but the promise never resolves, so onSettled
+    // never runs. invalidate should NOT have been called.
+    await new Promise((r) => setTimeout(r, 50));
+
+    const freshnessCalls = invalidateSpy.mock.calls.filter(
+      (call) =>
+        Array.isArray((call[0] as { queryKey?: unknown[] })?.queryKey) &&
+        (call[0] as { queryKey: unknown[] }).queryKey[0] === "freshness",
+    );
+    expect(freshnessCalls).toHaveLength(0);
+  });
+});

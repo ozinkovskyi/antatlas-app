@@ -242,10 +242,24 @@ export function useRefreshFreshness() {
 // Confluence ingest will overwrite lastUpdatedAt with Confluence's
 // real revision timestamp — if you didn't actually edit, the page
 // falls back to its prior state on next sync. Attestation by design.
+//
+// 2026-05-21 — added the optimistic-mutation pattern. The API bumps
+// lastUpdatedAt synchronously but enqueues COMPUTE_FRESHNESS, so the
+// onSettled refetch races the worker and returns the still-stale
+// `freshness_scores.score`. Without the optimistic write, the user
+// clicks "Mark as updated" → sees the row stay Critical → confused.
+// Mirrors `useApproveProposal`'s optimistic+rollback pattern
+// (hooks/useProposals.ts:119-156).
 export function useMarkPageUpdated() {
   const api = useApi();
   const qc = useQueryClient();
-  return useMutation({
+  type Snapshot = Array<[unknown, FreshnessItem[] | undefined]>;
+  return useMutation<
+    { status: string; lastUpdatedAt: string },
+    Error,
+    string,
+    { snapshot: Snapshot } | undefined
+  >({
     mutationFn: async (pageId: string) => {
       if (isMock()) return { status: "marked_updated", lastUpdatedAt: new Date().toISOString() };
       return api.post<{ status: string; lastUpdatedAt: string }>(
@@ -253,8 +267,44 @@ export function useMarkPageUpdated() {
         {},
       );
     },
-    onSuccess: () => {
-      // Surface the new state on the dashboard without a manual reload.
+    onMutate: async (pageId: string) => {
+      // Halt in-flight refetches so they can't overwrite our optimistic
+      // write before the user even sees it.
+      await qc.cancelQueries({ queryKey: ["freshness", "pages"] });
+      // Snapshot every cached list so we can roll back on error.
+      const snapshot = qc.getQueriesData<FreshnessItem[]>({ queryKey: ["freshness", "pages"] });
+      // Write the post-mark-updated shape into every list. Drafts
+      // intentionally stay as 'draft' — the optimistic promotion is
+      // green-only.
+      const nowIso = new Date().toISOString();
+      qc.setQueriesData<FreshnessItem[]>({ queryKey: ["freshness", "pages"] }, (rows) =>
+        rows?.map((r) =>
+          r.pageId === pageId
+            ? {
+                ...r,
+                status: r.status === "draft" ? "draft" : "green",
+                staleDays: 0,
+                commits: [],
+                triggerSummary: null,
+                topEvidence: { events: [], signals: [] },
+                lastDocUpdate: nowIso,
+              }
+            : r,
+        ),
+      );
+      return { snapshot };
+    },
+    onError: (_err, _pageId, ctx) => {
+      // Roll back every list we touched.
+      if (ctx?.snapshot) {
+        for (const [key, prev] of ctx.snapshot) {
+          qc.setQueryData(key as readonly unknown[], prev);
+        }
+      }
+    },
+    onSettled: () => {
+      // Eventually reconcile with the server — by now the worker has
+      // either drained or we'll get the truth on the next focus.
       qc.invalidateQueries({ queryKey: ["freshness"] });
     },
   });

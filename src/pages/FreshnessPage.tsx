@@ -349,11 +349,12 @@ export default function FreshnessPage() {
               <TooltipContent side="bottom">
                 <div className="space-y-1">
                   <div>
-                    Re-pulls Confluence pages + GitHub commits, re-links docs to code, and recomputes freshness scores.
+                    Matching new commits to docs and drafting suggested updates.
                   </div>
-                  {/* Mirror the Refresh button's dual-timestamp surface
-                      so the user has the same "last seen" reference no
-                      matter which control they hover. */}
+                  {/* Keep the Refresh tooltip's dual-timestamp surface
+                      because it answers a different question ("when
+                      was data last fetched") than the body ("what's
+                      happening now") — still useful here. */}
                   <div className="text-2xs text-muted-foreground">
                     Last sync: Confluence {formatLastSyncedShort(confluenceStatus?.lastSyncedAt ?? null)} · GitHub {formatLastSyncedShort(githubStatus?.lastSyncedAt ?? null)}
                   </div>
