@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ProposalDiffView } from "@/components/dashboard/ProposalDiffView";
 import { useApproveProposal, useProposalDetail } from "@/hooks/useProposals";
+import { useMarkPageUpdated } from "@/hooks/useFreshness";
 import { useLlmFeatures } from "@/hooks/useLlmFeatures";
 import { useToast } from "@/hooks/use-toast";
 import { DISMISS_CATEGORIES, type DismissCategory, type DocUpdateProposal } from "@/data/types";
@@ -40,6 +41,13 @@ export interface ProposalRowProps {
   proposal: DocUpdateProposal;
   matchStatus?: MatchStatus | null;
   matchConfidence?: number | null;
+  // 2026-05-22 — Approve also fires Mark-Updated for this page so the
+  // freshness chip flips to Fresh immediately instead of waiting for
+  // the writeback worker's lastUpdatedAt bump (which races the next
+  // sync). When the proposal isn't tied to a specific Confluence page
+  // (spec-only matches, future doc sources), this stays undefined and
+  // the Mark-Updated step is skipped.
+  pageId?: string;
   onDismiss: (input: { reason: string; category: DismissCategory }) => void;
   pending: boolean;
 }
@@ -47,6 +55,7 @@ export interface ProposalRowProps {
 export function ProposalRow({
   proposal,
   matchStatus,
+  pageId,
   onDismiss,
   pending,
 }: ProposalRowProps) {
@@ -62,6 +71,7 @@ export function ProposalRow({
   const detail = useProposalDetail(proposal.status === "open" ? proposal.id : null);
   const llmFeatures = useLlmFeatures();
   const approve = useApproveProposal();
+  const markUpdated = useMarkPageUpdated();
   const { toast } = useToast();
 
   const tone =
@@ -154,6 +164,15 @@ export function ProposalRow({
           toast({ title: "Failed to start apply", variant: "destructive" }),
       },
     );
+    // 2026-05-22 — also Mark-Updated the same page so the freshness
+    // chip flips to Fresh immediately. The writeback worker eventually
+    // does the same lastUpdatedAt bump on success, but the user wants
+    // attestation-on-click. Fire-and-forget: a Mark-Updated failure is
+    // non-fatal (toast suppressed) — the worker's post-publish recompute
+    // will eventually reconcile.
+    if (pageId) {
+      markUpdated.mutate(pageId);
+    }
   }
 
   function handleReject(category: DismissCategory) {

@@ -364,6 +364,7 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
                 matchId={item.matchId}
                 matchStatus={item.matchStatus}
                 matchConfidence={item.matchConfidence}
+                pageId={item.pageId}
               />
             )}
 
@@ -515,10 +516,15 @@ function ProposalsSection({
   matchId,
   matchStatus,
   matchConfidence,
+  pageId,
 }: {
   matchId: string;
   matchStatus?: MatchStatus | null;
   matchConfidence?: number | null;
+  // 2026-05-22 — threaded through to ProposalRow so its Approve handler
+  // can also fire Mark-Updated for the same page (freshness chip flips
+  // to Fresh immediately on approve click).
+  pageId?: string;
 }) {
   const { data: proposals, isLoading } = useProposals({ matchId, status: "open" });
   const dismiss = useDismissProposal();
@@ -538,6 +544,7 @@ function ProposalsSection({
             proposal={p}
             matchStatus={matchStatus ?? undefined}
             matchConfidence={matchConfidence ?? undefined}
+            pageId={pageId}
             onDismiss={({ reason, category }) => dismiss.mutate({ id: p.id, reason, category })}
             pending={dismiss.isPending}
           />

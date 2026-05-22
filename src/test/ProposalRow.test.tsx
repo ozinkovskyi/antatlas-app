@@ -10,8 +10,13 @@ import type { DocUpdateProposal } from "@/data/types";
 // can drive a specific row state without involving react-query or Clerk.
 
 const mockApproveMutate = vi.fn();
+const mockMarkUpdatedMutate = vi.fn();
 const mockUseLlmFeatures = vi.fn();
 const mockUseProposalDetail = vi.fn();
+
+vi.mock("@/hooks/useFreshness", () => ({
+  useMarkPageUpdated: () => ({ mutate: mockMarkUpdatedMutate, isPending: false }),
+}));
 
 vi.mock("@/hooks/useProposals", () => ({
   useApproveProposal: () => ({ mutate: mockApproveMutate, isPending: false }),
@@ -197,6 +202,70 @@ describe("ProposalRow — Approve button gating (E3)", () => {
       />,
     );
     expect(screen.getByTestId("proposal-approve")).not.toBeDisabled();
+  });
+
+  // 2026-05-22 — clicking Approve also fires Mark-Updated for the
+  // page so the freshness chip flips to Fresh immediately instead of
+  // waiting for the writeback worker's lastUpdatedAt bump (~5-10s).
+  it("clicking Approve also fires markUpdated for the proposal's page", () => {
+    mockUseLlmFeatures.mockReturnValue({
+      data: {
+        docBodyToLLM: true,
+        drafterTokenBudgetPerHour: 10000,
+        confluenceWritebackEnabled: true,
+      },
+      isLoading: false,
+    });
+    mockUseProposalDetail.mockReturnValue({
+      data: { targetMeta: { pageStatus: "current", hasExistingDraft: false } },
+      isLoading: false,
+    });
+    render(
+      <ProposalRow
+        proposal={buildProposal()}
+        matchStatus="auto_linked"
+        pageId="page-abc-123"
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("proposal-approve"));
+
+    expect(mockApproveMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "prop-1" }),
+      expect.any(Object),
+    );
+    expect(mockMarkUpdatedMutate).toHaveBeenCalledWith("page-abc-123");
+  });
+
+  it("clicking Approve does NOT fire markUpdated when pageId is undefined (spec-only matches)", () => {
+    mockUseLlmFeatures.mockReturnValue({
+      data: {
+        docBodyToLLM: true,
+        drafterTokenBudgetPerHour: 10000,
+        confluenceWritebackEnabled: true,
+      },
+      isLoading: false,
+    });
+    mockUseProposalDetail.mockReturnValue({
+      data: { targetMeta: { pageStatus: "current", hasExistingDraft: false } },
+      isLoading: false,
+    });
+    render(
+      <ProposalRow
+        proposal={buildProposal()}
+        matchStatus="auto_linked"
+        // pageId omitted
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("proposal-approve"));
+
+    expect(mockApproveMutate).toHaveBeenCalled();
+    expect(mockMarkUpdatedMutate).not.toHaveBeenCalled();
   });
 
   it("Approve is disabled when the underlying match isn't trusted (needs_review)", () => {
