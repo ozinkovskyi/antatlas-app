@@ -94,9 +94,10 @@ export default function FreshnessPage() {
   const backendStage = confluenceStatus?.syncStage ?? "idle";
   const backendActive = backendStage === "ingesting" || backendStage === "linking" || backendStage === "computing";
   const isRefreshing = optimistic !== null || backendActive || githubActive;
-  // Only render the standalone Analyzing pill when nothing else is in
-  // flight — otherwise the stepper above already implies analysis.
-  const showAnalyzingPill = !isRefreshing && analyzing;
+  // Win #21 — removed the "Analyzing changes…" pill. Per-row drafter
+  // spinners (Win #19) + auto-refetch on sync done (Win #22 below) cover
+  // the UX gap. `analyzing` is still used at the Refresh-button-disable
+  // check downstream to prevent double-triggering during in-flight sync.
   // Surface the "Refresh dropped" banner only when no refresh is currently
   // in flight — otherwise we'd flash stale state while a retry runs.
   const syncDroppedAt = !isRefreshing ? confluenceStatus?.syncDroppedAt ?? null : null;
@@ -176,6 +177,21 @@ export default function FreshnessPage() {
 
   // When the backend transitions out of an active stage, invalidate freshness data and toast errors
   const prevStageRef = useRef<string>(syncStage);
+  // Win #22 — auto-invalidate freshness when GitHub-side sync transitions
+  // from in-flight to idle. The existing stage-transition effect below
+  // only covers the Confluence syncStage; a GitHub push (webhook OR manual
+  // ingest) flips `analyzing` / `activeJob` without touching syncStage, so
+  // without this effect the table sits stale until the user manually
+  // refreshes. Edge-triggered via ref so we fire exactly once per cycle.
+  const inFlight = analyzing || githubActive;
+  const wasInFlightRef = useRef(inFlight);
+  useEffect(() => {
+    if (wasInFlightRef.current && !inFlight) {
+      qc.invalidateQueries({ queryKey: ["freshness"] });
+    }
+    wasInFlightRef.current = inFlight;
+  }, [inFlight, qc]);
+
   useEffect(() => {
     const prev = prevStageRef.current;
     if (prev !== syncStage) {
@@ -335,33 +351,9 @@ export default function FreshnessPage() {
               )}
             </div>
           )}
-          {showAnalyzingPill && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <div
-                  data-testid="analyzing-pill"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2 py-0.5 text-2xs font-medium text-muted-foreground"
-                >
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  <span>Analyzing changes…</span>
-                </div>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">
-                <div className="space-y-1">
-                  <div>
-                    Matching new commits to docs and drafting suggested updates.
-                  </div>
-                  {/* Keep the Refresh tooltip's dual-timestamp surface
-                      because it answers a different question ("when
-                      was data last fetched") than the body ("what's
-                      happening now") — still useful here. */}
-                  <div className="text-2xs text-muted-foreground">
-                    Last sync: Confluence {formatLastSyncedShort(confluenceStatus?.lastSyncedAt ?? null)} · GitHub {formatLastSyncedShort(githubStatus?.lastSyncedAt ?? null)}
-                  </div>
-                </div>
-              </TooltipContent>
-            </Tooltip>
-          )}
+          {/* Win #21 — removed the "Analyzing changes…" pill block.
+              Per-row drafter spinners (Win #19) + freshness auto-refetch
+              on sync done (Win #22) replace the global indicator. */}
           {/* Sync-service status surface — user-facing, plain English.
               Default state (everything healthy) renders nothing —
               absence of error is the signal, and the Refresh button
