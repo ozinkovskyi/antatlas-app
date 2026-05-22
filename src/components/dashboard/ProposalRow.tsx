@@ -21,6 +21,7 @@ const DRAFT_ABSTAIN_COPY: Record<NonNullable<DocUpdateProposal["draftError"]>, s
   "no-consent":
     "AntAtlas hasn't been allowed to send doc bodies to Claude. Toggle on in Settings → Confluence to enable AI drafts.",
   "low-confidence": "The drafter wasn't confident enough to suggest a body.",
+  "low-signal": "Not enough signal to draft confidently.",
   evergreen: "This doc is marked evergreen — the drafter never edits evergreen docs.",
   "macro-bearing":
     "This page contains Confluence macros, so the drafter abstained to avoid stripping them.",
