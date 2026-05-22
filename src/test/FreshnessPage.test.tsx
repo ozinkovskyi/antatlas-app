@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { FreshnessItem } from "@/data/types";
@@ -90,6 +90,38 @@ vi.mock("@/lib/reviewState", async () => {
 
 vi.mock("@/hooks/use-toast", () => ({
   useToast: () => ({ toast: mockToast }),
+}));
+
+// Win #32 — stub DetailPanel so we can drive `onApproveStarted` and
+// `onClose` from the test without standing up the full ProposalsSection
+// / ProposalRow / hook graph. Captures the item shape so we can assert
+// the panel is rendered with the item the page selected.
+vi.mock("@/components/dashboard/DetailPanel", () => ({
+  default: ({
+    item,
+    onClose,
+    onApproveStarted,
+  }: {
+    item: { id: string; status: string };
+    onClose: () => void;
+    onApproveStarted?: () => void;
+  }) => (
+    <div
+      data-testid="detail-panel"
+      data-item-id={item.id}
+      data-item-status={item.status}
+    >
+      <button
+        data-testid="detail-panel-fire-approve"
+        onClick={() => onApproveStarted?.()}
+      >
+        fire-approve
+      </button>
+      <button data-testid="detail-panel-fire-close" onClick={onClose}>
+        fire-close
+      </button>
+    </div>
+  ),
 }));
 
 vi.mock("@tanstack/react-query", async () => {
@@ -760,6 +792,106 @@ describe("FreshnessPage (post-Option D)", () => {
       renderPage();
       fireEvent.click(screen.getByTestId("refresh-cancel"));
       expect(mockCancelRefreshMutate).toHaveBeenCalled();
+    });
+  });
+
+  // Win #32 — defer the post-Approve panel close until the doc's chip
+  // actually flips to fresh. Without this defer, the panel disappears
+  // ~3-10s before the table chip turns green, producing a visible jump.
+  describe("Win #32 — defer sidebar close until doc flips to fresh", () => {
+    it("clicking Approve does NOT close the panel while the item is still drifting", () => {
+      const yellow = makeItem({ id: "win32-a", status: "yellow" });
+      mockUseFreshnessPages.mockReturnValue({ data: [yellow] });
+      renderPage();
+      fireEvent.click(screen.getByText(yellow.pageTitle));
+      // Panel opened on the yellow item.
+      expect(screen.getByTestId("detail-panel")).toHaveAttribute(
+        "data-item-status",
+        "yellow",
+      );
+      // Approve was clicked inside the panel.
+      fireEvent.click(screen.getByTestId("detail-panel-fire-approve"));
+      // Critical assertion: panel still rendered. No premature close.
+      expect(screen.getByTestId("detail-panel")).toBeInTheDocument();
+    });
+
+    it("auto-closes the panel ~700ms AFTER the pending item flips to status=green", () => {
+      vi.useFakeTimers();
+      try {
+        const yellow = makeItem({ id: "win32-b", status: "yellow" });
+        mockUseFreshnessPages.mockReturnValue({ data: [yellow] });
+        const { rerender } = renderPage();
+        fireEvent.click(screen.getByText(yellow.pageTitle));
+        fireEvent.click(screen.getByTestId("detail-panel-fire-approve"));
+        expect(screen.getByTestId("detail-panel")).toBeInTheDocument();
+        // Worker writeback + COMPUTE_FRESHNESS runs; freshness refetch
+        // returns the same id with the chip flipped to green.
+        mockUseFreshnessPages.mockReturnValue({
+          data: [{ ...yellow, status: "green" as const }],
+        });
+        rerender(
+          <TooltipProvider>
+            <MemoryRouter>
+              <FreshnessPage />
+            </MemoryRouter>
+          </TooltipProvider>,
+        );
+        // Panel must still be open immediately after the chip turns
+        // green — the watcher delays close so the user visibly sees
+        // the chip transition first.
+        expect(screen.getByTestId("detail-panel")).toBeInTheDocument();
+        // After the 700ms delay → panel auto-closes.
+        act(() => {
+          vi.advanceTimersByTime(800);
+        });
+        expect(screen.queryByTestId("detail-panel")).not.toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("does NOT auto-close when a DIFFERENT item flips to green", () => {
+      vi.useFakeTimers();
+      try {
+        const yellowA = makeItem({ id: "win32-c-A", status: "yellow", pageTitle: "Page A" });
+        const yellowB = makeItem({ id: "win32-c-B", status: "yellow", pageTitle: "Page B" });
+        mockUseFreshnessPages.mockReturnValue({ data: [yellowA, yellowB] });
+        const { rerender } = renderPage();
+        fireEvent.click(screen.getByText("Page A"));
+        fireEvent.click(screen.getByTestId("detail-panel-fire-approve"));
+        // Page B flips green; the panel is open on Page A.
+        mockUseFreshnessPages.mockReturnValue({
+          data: [yellowA, { ...yellowB, status: "green" as const }],
+        });
+        rerender(
+          <TooltipProvider>
+            <MemoryRouter>
+              <FreshnessPage />
+            </MemoryRouter>
+          </TooltipProvider>,
+        );
+        // Even after the 700ms watcher delay would have fired, the panel
+        // must stay open — only the PENDING item's transition closes it.
+        act(() => {
+          vi.advanceTimersByTime(800);
+        });
+        expect(screen.getByTestId("detail-panel")).toHaveAttribute(
+          "data-item-id",
+          "win32-c-A",
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("manual close (X / Esc) closes immediately and clears the pending flag", () => {
+      const yellow = makeItem({ id: "win32-d", status: "yellow" });
+      mockUseFreshnessPages.mockReturnValue({ data: [yellow] });
+      renderPage();
+      fireEvent.click(screen.getByText(yellow.pageTitle));
+      fireEvent.click(screen.getByTestId("detail-panel-fire-approve"));
+      fireEvent.click(screen.getByTestId("detail-panel-fire-close"));
+      expect(screen.queryByTestId("detail-panel")).not.toBeInTheDocument();
     });
   });
 });

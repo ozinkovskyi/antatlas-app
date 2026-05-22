@@ -125,10 +125,17 @@ function describeChangeTypes(groups: CommitGroup[]): string {
 interface DetailPanelProps {
   item: FreshnessItem;
   onClose: () => void;
+  // Win #32 — fired when an Approve click is registered. The panel no
+  // longer closes itself on Approve; instead it notifies the parent so
+  // FreshnessPage can hold the panel open until the doc's freshness chip
+  // actually flips to fresh (avoids the visible "panel disappears /
+  // chip then turns green" jump). When this prop is absent, Approve does
+  // nothing extra — pure decoupling.
+  onApproveStarted?: () => void;
   onGenerate?: (item: FreshnessItem) => void;
 }
 
-export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelProps) {
+export default function DetailPanel({ item, onClose, onApproveStarted, onGenerate }: DetailPanelProps) {
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") { e.preventDefault(); onClose(); }
@@ -365,7 +372,7 @@ export default function DetailPanel({ item, onClose, onGenerate }: DetailPanelPr
                 matchStatus={item.matchStatus}
                 matchConfidence={item.matchConfidence}
                 pageId={item.pageId}
-                onApproved={onClose}
+                onApproved={onApproveStarted}
               />
             )}
 
@@ -527,9 +534,9 @@ function ProposalsSection({
   // can also fire Mark-Updated for the same page (freshness chip flips
   // to Fresh immediately on approve click).
   pageId?: string;
-  // Win #29 — closes the sidebar after Approve. User's mental model
-  // post-click is "done with this page"; leaving the panel open feels
-  // stuck.
+  // Win #32 — fires when ProposalRow's Approve button is clicked. The
+  // panel no longer closes here; the parent (FreshnessPage) decides when
+  // to close, waiting until the doc's freshness chip flips to fresh.
   onApproved?: () => void;
 }) {
   const { data: proposals, isLoading } = useProposals({ matchId, status: "open" });

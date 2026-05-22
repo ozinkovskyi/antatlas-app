@@ -77,7 +77,58 @@ export default function FreshnessPage() {
     () => (selectedItemId === null ? null : docData.find((i) => i.id === selectedItemId) ?? null),
     [docData, selectedItemId],
   );
-  const setSelectedItem = (next: FreshnessItem | null) => setSelectedItemId(next?.id ?? null);
+  // Win #32 — defer the post-Approve panel close until the doc's
+  // freshness chip actually flips to fresh. Without this, the panel
+  // disappears synchronously on click and the chip transition (1-10s
+  // later, after writeback + COMPUTE_FRESHNESS) produces a visible UI
+  // jump. We hold the panel open and observe `selectedItem.status`;
+  // when it becomes "green" for the pending id, we close.
+  const [pendingApproveItemId, setPendingApproveItemId] = useState<string | null>(null);
+  const setSelectedItem = (next: FreshnessItem | null) => {
+    setSelectedItemId(next?.id ?? null);
+    // Clear pending on any selection change (manual close, click another row).
+    setPendingApproveItemId(null);
+  };
+  // Win #32 watcher: close ONLY when the pending item's chip turns green.
+  //
+  // The chip flip is instantaneous because `useMarkPageUpdated.onMutate`
+  // writes the optimistic green into the freshness cache the moment
+  // the user clicks Approve (`useFreshness.ts:280-294`). The watcher
+  // would otherwise fire in the same render cycle as the chip change
+  // and the user perceives "panel closed first, chip changed second"
+  // — opposite of what we want.
+  //
+  // Hold the panel open for ~700ms AFTER the green transition so the
+  // user visibly registers the chip change before the panel unmounts.
+  // If the chip flickers back to yellow/red mid-wait (e.g. a stale
+  // server refetch lands before COMPUTE_FRESHNESS runs — see Win #27),
+  // cleanup cancels the timer and the watcher re-arms when the chip
+  // stabilizes back to green.
+  //
+  // Dep array uses primitive `id` + `status` (not the selectedItem
+  // object) so plain freshness refetches with unchanged status don't
+  // restart the timer.
+  useEffect(() => {
+    if (pendingApproveItemId === null) return;
+    if (selectedItem === null) return;
+    if (selectedItem.id !== pendingApproveItemId) return;
+    if (selectedItem.status !== "green") return;
+    const t = window.setTimeout(() => {
+      setSelectedItemId(null);
+      setPendingApproveItemId(null);
+    }, 700);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingApproveItemId, selectedItem?.id, selectedItem?.status]);
+  // Win #32 safety: if the chip never flips green within 30s (e.g. other
+  // open proposals on the same doc keep it yellow/red), clear the pending
+  // flag — do NOT close. Panel stays open; user closes manually if they
+  // want. Avoids leaking a dangling "waiting" flag forever.
+  useEffect(() => {
+    if (pendingApproveItemId === null) return;
+    const t = window.setTimeout(() => setPendingApproveItemId(null), 30_000);
+    return () => window.clearTimeout(t);
+  }, [pendingApproveItemId]);
   const { stored } = useReviewState();
   const refreshFreshness = useRefreshFreshness();
   const cancelRefresh = useCancelRefresh();
@@ -554,6 +605,7 @@ export default function FreshnessPage() {
         <DetailPanel
           item={selectedItem}
           onClose={() => setSelectedItem(null)}
+          onApproveStarted={() => setPendingApproveItemId(selectedItem.id)}
           onGenerate={handleGenerateFromTable}
         />
       )}
