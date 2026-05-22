@@ -15,6 +15,12 @@ interface ListResponse {
   proposals: DocUpdateProposal[];
 }
 
+// Win #19 — how long after a proposal is created we keep polling for its
+// draft. Drafter wall-time is 14-90s today; 10min is generous and covers
+// retry-in-flight cases without polling forever on a truly dead worker.
+const DRAFT_PENDING_WINDOW_MS = 10 * 60_000;
+const DRAFT_POLL_INTERVAL_MS = 5_000;
+
 export function useProposals(params: { matchId?: string | null; status?: DocProposalStatus } = {}) {
   const api = useApi();
   const { matchId, status = "open" } = params;
@@ -31,6 +37,43 @@ export function useProposals(params: { matchId?: string | null; status?: DocProp
       return res.proposals;
     },
     enabled: matchId !== null,
+    // Win #19 — auto-refresh the list while ANY proposal is mid-draft so
+    // the per-row spinner + Approve button auto-reveal as drafts settle.
+    // Stops polling when every proposal has either drafted (draftedAt
+    // set) or abstained (draftError set), OR when the pending proposal
+    // is older than DRAFT_PENDING_WINDOW_MS (worker probably dead;
+    // user can hit Retry to manually re-enqueue — Win #20).
+    refetchInterval: (query) => {
+      const list = query.state.data ?? [];
+      const now = Date.now();
+      const hasFreshPending = list.some(
+        (p) =>
+          p.draftedAt === null &&
+          p.draftError === null &&
+          now - new Date(p.createdAt).getTime() < DRAFT_PENDING_WINDOW_MS,
+      );
+      return hasFreshPending ? DRAFT_POLL_INTERVAL_MS : false;
+    },
+  });
+}
+
+// Win #20 — manual re-enqueue when the drafter appears stalled. Hits
+// the org-scoped API endpoint; invalidates the proposals list cache so
+// the row immediately reverts to "Generating…" (draft fields cleared
+// server-side) and the polling from useProposals picks up the new run.
+interface RetryDraftInput {
+  id: string;
+}
+
+export function useRetryProposalDraft() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: RetryDraftInput) =>
+      api.post<{ status: "retry_enqueued" }>(`/api/v1/proposals/${id}/retry-draft`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["proposals"] });
+    },
   });
 }
 

@@ -40,6 +40,7 @@ vi.mock("../hooks/useProposals", () => ({
   useDismissProposal: () => ({ mutate: mockDismissMutate, isPending: false }),
   useApproveProposal: () => ({ mutate: mockApproveProposalMutate, isPending: false }),
   useProposalDetail: (id: string | null) => mockUseProposalDetail(id),
+  useRetryProposalDraft: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 // E3 — ProposalRow uses useLlmFeatures to gate the Approve button on consent.

@@ -21,6 +21,7 @@ vi.mock("@/hooks/useFreshness", () => ({
 vi.mock("@/hooks/useProposals", () => ({
   useApproveProposal: () => ({ mutate: mockApproveMutate, isPending: false }),
   useProposalDetail: (id: string | null) => mockUseProposalDetail(id),
+  useRetryProposalDraft: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 vi.mock("@/hooks/useLlmFeatures", () => ({
@@ -127,16 +128,40 @@ describe("ProposalRow — draft state header (E3)", () => {
     expect(banner.textContent).toMatch(/confluence macros/i);
   });
 
-  it("renders 'Drafter pending…' when neither draftedAt nor draftError is set", () => {
+  // Win #19 — pending state is now a real loader with elapsed counter
+  // (not the old muted "Drafter pending…" text). The list polls 5s while
+  // pending, so a Staff Eng can SEE work happening.
+  it("renders the generating-loader when neither draftedAt nor draftError is set", () => {
     render(
       <ProposalRow
-        proposal={buildProposal({ draftedAt: null, draftError: null })}
+        proposal={buildProposal({ draftedAt: null, draftError: null, createdAt: new Date().toISOString() })}
         matchStatus="auto_linked"
         onDismiss={vi.fn()}
         pending={false}
       />,
     );
-    expect(screen.getByTestId("proposal-drafter-pending")).toBeInTheDocument();
+    const loader = screen.getByTestId("proposal-drafter-loading");
+    expect(loader).toBeInTheDocument();
+    expect(loader).toHaveAttribute("data-stalled", "false");
+    expect(loader.textContent).toMatch(/Generating suggested update/);
+  });
+
+  // Win #19 / Win #20 — once the proposal has been pending for >5min, the
+  // loader switches to "stalled" mode and surfaces a Retry button that
+  // hits POST /api/v1/proposals/:id/retry-draft.
+  it("surfaces a Retry button when the pending draft has been alive for > 5min", () => {
+    const oldCreatedAt = new Date(Date.now() - 6 * 60_000).toISOString();
+    render(
+      <ProposalRow
+        proposal={buildProposal({ draftedAt: null, draftError: null, createdAt: oldCreatedAt })}
+        matchStatus="auto_linked"
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+    const loader = screen.getByTestId("proposal-drafter-loading");
+    expect(loader).toHaveAttribute("data-stalled", "true");
+    expect(screen.getByTestId("proposal-drafter-retry")).toBeInTheDocument();
   });
 });
 

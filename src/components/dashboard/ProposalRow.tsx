@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Loader2, Lock, Sparkles } from "lucide-react
 import { Link } from "react-router-dom";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ProposalDiffView } from "@/components/dashboard/ProposalDiffView";
-import { useApproveProposal, useProposalDetail } from "@/hooks/useProposals";
+import { useApproveProposal, useProposalDetail, useRetryProposalDraft } from "@/hooks/useProposals";
 import { useMarkPageUpdated } from "@/hooks/useFreshness";
 import { useLlmFeatures } from "@/hooks/useLlmFeatures";
 import { useToast } from "@/hooks/use-toast";
@@ -370,7 +370,14 @@ export function ProposalRow({
 //   • drafted (no draftError, has draftedAt) → "Drafted Xm ago"
 //   • abstain (draftError set)               → structured banner
 //   • pending (no draftError, no draftedAt)  → "Drafter pending"
+// Win #19 — after this many seconds with no completion, surface a Retry
+// button so the user can re-enqueue a stuck drafter (Win #20). Generous
+// vs measured drafter wall-times (14-90s); avoids false-alarming on slow
+// but still-progressing Sonnet runs.
+const DRAFT_STALLED_AFTER_SEC = 300; // 5 minutes
+
 function DraftStateLine({ proposal }: { proposal: DocUpdateProposal }) {
+  const retry = useRetryProposalDraft();
   if (proposal.draftError) {
     return (
       <div
@@ -397,9 +404,35 @@ function DraftStateLine({ proposal }: { proposal: DocUpdateProposal }) {
       </div>
     );
   }
+  // Win #19 — real spinner with elapsed counter. The list polls every 5s
+  // via useProposals while ANY proposal is mid-draft, so this auto-flips
+  // to the drafted-line above when draftedAt lands.
+  const elapsedSec = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(proposal.createdAt).getTime()) / 1000),
+  );
+  const stalled = elapsedSec >= DRAFT_STALLED_AFTER_SEC;
   return (
-    <div data-testid="proposal-drafter-pending" className="text-2xs text-muted-foreground italic">
-      Drafter pending…
+    <div
+      data-testid="proposal-drafter-loading"
+      data-stalled={stalled ? "true" : "false"}
+      className="inline-flex items-center gap-1.5 text-2xs text-muted-foreground"
+    >
+      <Loader2 className="h-3 w-3 animate-spin" />
+      <span>
+        {stalled ? "Draft generation appears stalled" : "Generating suggested update"} · {elapsedSec}s
+      </span>
+      {stalled && (
+        <button
+          type="button"
+          data-testid="proposal-drafter-retry"
+          onClick={() => retry.mutate({ id: proposal.id })}
+          disabled={retry.isPending}
+          className="ml-1 rounded border border-border px-1.5 py-0.5 text-2xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
+        >
+          {retry.isPending ? "Retrying…" : "Retry"}
+        </button>
+      )}
     </div>
   );
 }
