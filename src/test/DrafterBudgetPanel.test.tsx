@@ -129,4 +129,35 @@ describe("DrafterBudgetPanel (Win #23)", () => {
       screen.queryByRole("switch", { name: /unlimited drafter budget/i }),
     ).not.toBeInTheDocument();
   });
+
+  // K3 — Max page size editable here too (moved from the consent section).
+  it("renders Max page size as an editable input pre-filled with the stored KB value", () => {
+    mockHookState.data = { ...BASE, drafterMaxBodyBytes: 250_000 };
+    render(<DrafterBudgetPanel />);
+    const input = screen.getByTestId("drafter-max-body-input") as HTMLInputElement;
+    expect(input.value).toBe("250");
+    expect(input).not.toBeDisabled();
+  });
+
+  it("editing Max page size and blurring sends drafterMaxBodyBytes in bytes", () => {
+    mockHookState.data = BASE;
+    render(<DrafterBudgetPanel />);
+    const input = screen.getByTestId("drafter-max-body-input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "200" } });
+    fireEvent.blur(input);
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+    expect(mockMutate.mock.calls[0]![0]).toEqual({ drafterMaxBodyBytes: 200_000 });
+  });
+
+  it("Max page size out of range (>500) toasts + resets, no mutate", () => {
+    mockHookState.data = BASE;
+    render(<DrafterBudgetPanel />);
+    const input = screen.getByTestId("drafter-max-body-input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "9999" } });
+    fireEvent.blur(input);
+    expect(mockMutate).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenCalledTimes(1);
+    const callArg = mockToast.mock.calls[0]![0] as { variant?: string };
+    expect(callArg.variant).toBe("destructive");
+  });
 });
