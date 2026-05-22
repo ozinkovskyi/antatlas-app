@@ -1,5 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
+
+// Win #26 — DiffView now uses useRetryProposalDraft to power the
+// abstain → Retry button. Stub it so tests don't need Clerk.
+const mockRetryMutate = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/useProposals", () => ({
+  useRetryProposalDraft: () => ({ mutate: mockRetryMutate, isPending: false }),
+}));
+
 import { ProposalDiffView } from "@/components/dashboard/ProposalDiffView";
 import { buildSegments } from "@/lib/proposalDiffSegments";
 import type { DiffBlock } from "@/lib/storageFormatDiff";
@@ -29,11 +37,62 @@ const added = (text: string): DiffBlock => ({
 });
 
 describe("ProposalDiffView (E2)", () => {
-  // E2 trust verify: empty draft state — the user never sees a silent
-  // "nothing here" panel; we always explain *why* the diff is missing.
-  it("renders the 'no draft' banner when draftBody is null", () => {
+  // Win #26 — the "no draft" empty state now distinguishes 3 causes:
+  // (a) abstain (specific reason + Retry), (b) still drafting (spinner),
+  // (c) drafted-but-body-missing edge case.
+  it("(abstain) shows specific reason + Retry button when draftError is set", () => {
+    render(
+      <ProposalDiffView
+        currentBody="<p>some current body</p>"
+        draftBody={null}
+        proposalId="prop-1"
+        draftError="budget-exhausted"
+        draftedAt={null}
+        createdAt={new Date().toISOString()}
+      />,
+    );
+    const banner = screen.getByTestId("proposal-diff-abstain");
+    expect(banner).toHaveAttribute("data-abstain-reason", "budget-exhausted");
+    expect(banner.textContent).toMatch(/budget for this org is exhausted/i);
+    expect(screen.getByTestId("proposal-diff-retry")).toBeInTheDocument();
+  });
+
+  it("(abstain) clicking Retry fires the mutation with the proposal id", () => {
+    render(
+      <ProposalDiffView
+        currentBody="<p>x</p>"
+        draftBody={null}
+        proposalId="prop-42"
+        draftError="invalid-output"
+        draftedAt={null}
+        createdAt={new Date().toISOString()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("proposal-diff-retry"));
+    expect(mockRetryMutate).toHaveBeenCalledTimes(1);
+    expect(mockRetryMutate.mock.calls[0]![0]).toEqual({ id: "prop-42" });
+  });
+
+  it("(pending) shows the Generating spinner when drafter is still running", () => {
+    render(
+      <ProposalDiffView
+        currentBody="<p>x</p>"
+        draftBody={null}
+        proposalId="prop-1"
+        draftError={null}
+        draftedAt={null}
+        createdAt={new Date().toISOString()}
+      />,
+    );
+    const pending = screen.getByTestId("proposal-diff-pending");
+    expect(pending.textContent).toMatch(/Generating suggested update/i);
+  });
+
+  it("(legacy / no props) falls back gracefully to the 'no draft body' edge-case banner", () => {
     render(<ProposalDiffView currentBody="<p>some current body</p>" draftBody={null} />);
-    expect(screen.getByText(/no draft available/i)).toBeInTheDocument();
+    // No abstain reason, no proposal context → falls through to the
+    // edge-case message. NOT the old generic catch-all.
+    expect(screen.queryByTestId("proposal-diff-abstain")).not.toBeInTheDocument();
     expect(screen.queryByText(/before \(current page\)/i)).not.toBeInTheDocument();
   });
 

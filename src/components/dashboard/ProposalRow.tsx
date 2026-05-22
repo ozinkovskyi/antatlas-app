@@ -8,6 +8,7 @@ import { useMarkPageUpdated } from "@/hooks/useFreshness";
 import { useLlmFeatures } from "@/hooks/useLlmFeatures";
 import { useToast } from "@/hooks/use-toast";
 import { DISMISS_CATEGORIES, type DismissCategory, type DocUpdateProposal } from "@/data/types";
+import { DRAFT_ABSTAIN_COPY } from "@/lib/draftAbstainCopy";
 import type { MatchStatus } from "@/data/types";
 
 // E3 — ProposalRow renders a single doc-update proposal in the
@@ -17,19 +18,8 @@ import type { MatchStatus } from "@/data/types";
 // accept-rate without parsing free-text. View diff lazy-loads
 // ProposalDetail.
 
-const DRAFT_ABSTAIN_COPY: Record<NonNullable<DocUpdateProposal["draftError"]>, string> = {
-  "no-consent":
-    "AntAtlas hasn't been allowed to use page content for AI drafts. Toggle on in Settings → Confluence to enable suggestions.",
-  "low-confidence": "The drafter wasn't confident enough to suggest a body.",
-  "low-signal": "Not enough signal to draft confidently.",
-  evergreen: "This doc is marked evergreen — the drafter never edits evergreen docs.",
-  "macro-bearing":
-    "This page contains Confluence macros, so the drafter abstained to avoid stripping them.",
-  oversized: "The page is larger than the drafter's 50KB working limit.",
-  "budget-exhausted":
-    "The hourly drafting budget for this org is exhausted. Try again in a while.",
-  "invalid-output": "The drafter returned an invalid body and abstained.",
-};
+// Shared abstain copy lives in lib so both row + diff surfaces stay
+// in lockstep when reasons change.
 
 const DISMISS_CATEGORY_LABEL: Record<DismissCategory, string> = {
   "wrong-scope": "Wrong scope — the doc doesn't cover this code",
@@ -277,6 +267,10 @@ export function ProposalRow({
               currentBodyError={detail.data.currentBodyError}
               signalCount={proposal.draftSignalIds.length}
               draftStrippedMacros={proposal.draftStrippedMacros}
+              proposalId={proposal.id}
+              draftError={proposal.draftError}
+              draftedAt={proposal.draftedAt}
+              createdAt={proposal.createdAt}
             />
           )}
         </div>

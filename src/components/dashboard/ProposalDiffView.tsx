@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, Lock } from "lucide-react";
 import { storageFormatDiff, type DiffBlock } from "@/lib/storageFormatDiff";
 import { buildSegments } from "@/lib/proposalDiffSegments";
+import { DRAFT_ABSTAIN_COPY } from "@/lib/draftAbstainCopy";
+import { useRetryProposalDraft } from "@/hooks/useProposals";
+import type { DocUpdateProposal } from "@/data/types";
 
 // E2 — side-by-side rendered diff of current Confluence body vs the
 // drafter's proposed body.
@@ -26,6 +29,13 @@ export interface ProposalDiffViewProps {
   // doc has `allowMacroStrip=true`. Rendered as a warning banner above
   // the diff so the reviewer can sanity-check the implications.
   draftStrippedMacros?: boolean;
+  // Win #26 — surface specific abstain / pending state when draftBody
+  // is null. Without these, the empty state was a useless generic
+  // "no draft available" message regardless of root cause.
+  proposalId?: string;
+  draftError?: NonNullable<DocUpdateProposal["draftError"]> | null;
+  draftedAt?: string | null;
+  createdAt?: string;
 }
 
 export function ProposalDiffView({
@@ -34,7 +44,12 @@ export function ProposalDiffView({
   signalCount,
   currentBodyError,
   draftStrippedMacros = false,
+  proposalId,
+  draftError,
+  draftedAt,
+  createdAt,
 }: ProposalDiffViewProps) {
+  const retry = useRetryProposalDraft();
   const blocks: DiffBlock[] = useMemo(() => {
     if (!currentBody || !draftBody) return [];
     return storageFormatDiff(currentBody, draftBody);
@@ -82,16 +97,64 @@ export function ProposalDiffView({
     });
   };
 
-  // Loading / abstain / fetch-error states. We render an inline banner so
-  // the empty state isn't silent — every entry tells the reader exactly
-  // why the diff isn't visible.
+  // Win #26 — when no draftBody exists, distinguish the three causes so
+  // the reviewer sees the actual reason (abstain vs still-running vs
+  // edge-case). Was previously a single useless catch-all message.
   if (!draftBody) {
+    // 1) Abstain — show specific reason + Retry button (Win #25 endpoint).
+    if (draftError !== null && draftError !== undefined) {
+      return (
+        <div
+          data-testid="proposal-diff-abstain"
+          data-abstain-reason={draftError}
+          className="rounded-md border border-border bg-muted/30 p-4 text-xs text-muted-foreground"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex-1 min-w-0">
+              <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                <Lock className="h-3 w-3" />
+                Drafter abstained
+              </span>
+              <div className="mt-1">{DRAFT_ABSTAIN_COPY[draftError]}</div>
+            </div>
+            {proposalId !== undefined && (
+              <button
+                type="button"
+                data-testid="proposal-diff-retry"
+                onClick={() => retry.mutate({ id: proposalId })}
+                disabled={retry.isPending}
+                className="flex-shrink-0 rounded border border-border px-2 py-1 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
+              >
+                {retry.isPending ? "Retrying…" : "Retry"}
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+    // 2) Still drafting — show spinner + elapsed counter.
+    if (draftedAt === null && createdAt) {
+      const elapsedSec = Math.max(
+        0,
+        Math.floor((Date.now() - new Date(createdAt).getTime()) / 1000),
+      );
+      return (
+        <div
+          data-testid="proposal-diff-pending"
+          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/30 p-4 text-xs text-muted-foreground"
+        >
+          <Loader2 className="h-3 w-3 animate-spin" />
+          <span>Generating suggested update · {elapsedSec}s</span>
+        </div>
+      );
+    }
+    // 3) Edge case — draftedAt set but body missing (DB inconsistency).
     return (
       <div className="rounded-md border border-border bg-muted/30 p-4 text-xs text-muted-foreground">
-        <div className="font-medium text-foreground">No draft available</div>
+        <div className="font-medium text-foreground">No draft body</div>
         <div className="mt-1">
-          The drafter hasn't produced a draft for this proposal yet, or it
-          abstained (e.g. low confidence, macro-bearing page, budget exhausted).
+          The proposal is marked drafted but the body is missing. Hit
+          Retry on the proposal row to regenerate.
         </div>
       </div>
     );
