@@ -74,6 +74,9 @@ vi.mock("@/components/settings/FreshnessTuningPanel", () => ({
 vi.mock("@/components/settings/RetentionPanel", () => ({
   RetentionPanel: () => null,
 }));
+vi.mock("@/components/settings/DrafterBudgetPanel", () => ({
+  DrafterBudgetPanel: () => null,
+}));
 
 import SettingsPage from "../pages/SettingsPage";
 import { TooltipProvider } from "../components/ui/tooltip";

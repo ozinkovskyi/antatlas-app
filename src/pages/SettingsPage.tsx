@@ -14,6 +14,7 @@ import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { FreshnessTuningPanel } from "@/components/settings/FreshnessTuningPanel";
 import { RetentionPanel } from "@/components/settings/RetentionPanel";
+import { DrafterBudgetPanel } from "@/components/settings/DrafterBudgetPanel";
 import { ConfluenceAiDraftsSection } from "@/components/settings/ConfluenceAiDraftsSection";
 
 const densityOptions: { value: Density; label: string; description: string; lineCount: number; gap: string }[] = [
@@ -527,6 +528,7 @@ export default function SettingsPage() {
           <div className="overflow-hidden">
             <div className="space-y-5 pt-3">
               <FreshnessTuningPanel />
+              <DrafterBudgetPanel />
               <RetentionPanel />
             </div>
           </div>

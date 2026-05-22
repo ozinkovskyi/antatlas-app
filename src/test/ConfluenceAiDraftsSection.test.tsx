@@ -66,53 +66,13 @@ describe("ConfluenceAiDraftsSection (D1)", () => {
     expect(toggle).toHaveAttribute("data-state", "checked");
   });
 
-  // Win #23 — budget is now an editable input. When not unlimited, it
-  // shows the current value. When >= the unlimited sentinel, the input
-  // is empty and disabled with placeholder "Unlimited".
-  it("renders the hourly drafting budget as an editable input", () => {
-    mockHookState.data = { docBodyToLLM: false, drafterTokenBudgetPerHour: 25000 };
-    render(<ConfluenceAiDraftsSection />);
-    const input = screen.getByTestId("drafter-budget-input") as HTMLInputElement;
-    expect(input.value).toBe("25000");
-    expect(input).not.toBeDisabled();
-  });
-
-  it("Win #23 — when budget >= sentinel, the Unlimited switch is ON and the input is disabled", () => {
-    mockHookState.data = { docBodyToLLM: false, drafterTokenBudgetPerHour: 2_000_000_000 };
-    render(<ConfluenceAiDraftsSection />);
-    const unlimited = screen.getByTestId("drafter-budget-unlimited");
-    expect(unlimited).toHaveAttribute("data-state", "checked");
-    const input = screen.getByTestId("drafter-budget-input") as HTMLInputElement;
-    expect(input).toBeDisabled();
-    expect(input.placeholder).toBe("Unlimited");
-  });
-
-  it("Win #23 — flipping Unlimited ON sends the sentinel value", () => {
+  // Win #23 — budget controls moved to DrafterBudgetPanel (own Advanced
+  // section). This section no longer renders the input. Sanity-check it.
+  it("Win #23 — does NOT render the drafter-budget-input here (moved to Advanced)", () => {
     mockHookState.data = { docBodyToLLM: false, drafterTokenBudgetPerHour: 10000 };
     render(<ConfluenceAiDraftsSection />);
-    fireEvent.click(screen.getByTestId("drafter-budget-unlimited"));
-    expect(mockMutate).toHaveBeenCalledTimes(1);
-    expect(mockMutate.mock.calls[0]![0]).toEqual({ drafterTokenBudgetPerHour: 2_000_000_000 });
-  });
-
-  it("Win #23 — flipping Unlimited OFF reverts to the prior numeric value", () => {
-    mockHookState.data = { docBodyToLLM: false, drafterTokenBudgetPerHour: 2_000_000_000 };
-    render(<ConfluenceAiDraftsSection />);
-    fireEvent.click(screen.getByTestId("drafter-budget-unlimited"));
-    expect(mockMutate).toHaveBeenCalledTimes(1);
-    const payload = mockMutate.mock.calls[0]![0] as { drafterTokenBudgetPerHour: number };
-    expect(payload.drafterTokenBudgetPerHour).toBeLessThan(2_000_000_000);
-    expect(payload.drafterTokenBudgetPerHour).toBeGreaterThanOrEqual(100);
-  });
-
-  it("Win #23 — editing the input and blurring sends drafterTokenBudgetPerHour", () => {
-    mockHookState.data = { docBodyToLLM: false, drafterTokenBudgetPerHour: 10000 };
-    render(<ConfluenceAiDraftsSection />);
-    const input = screen.getByTestId("drafter-budget-input") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "50000" } });
-    fireEvent.blur(input);
-    expect(mockMutate).toHaveBeenCalledTimes(1);
-    expect(mockMutate.mock.calls[0]![0]).toEqual({ drafterTokenBudgetPerHour: 50000 });
+    expect(screen.queryByTestId("drafter-budget-input")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("drafter-budget-unlimited")).not.toBeInTheDocument();
   });
 
   it("flipping the toggle calls update with docBodyToLLM=true", () => {

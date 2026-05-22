@@ -53,6 +53,9 @@ vi.mock("@/components/settings/FreshnessTuningPanel", () => ({
 vi.mock("@/components/settings/RetentionPanel", () => ({
   RetentionPanel: () => <div data-testid="retention-stub" />,
 }));
+vi.mock("@/components/settings/DrafterBudgetPanel", () => ({
+  DrafterBudgetPanel: () => <div data-testid="drafter-budget-stub" />,
+}));
 
 import SettingsPage from "../pages/SettingsPage";
 import { TooltipProvider } from "../components/ui/tooltip";
