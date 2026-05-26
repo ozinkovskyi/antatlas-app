@@ -11,6 +11,10 @@ export interface TeamMember {
   role: string;
   joinedAt: string;
   deactivatedAt: string | null;
+  // B1 — Clerk-resolved display name + email; falls back to clerkUserId
+  // when the user was deleted from Clerk or the resolver errored.
+  displayName: string;
+  email: string | null;
 }
 
 interface ListResponse {
@@ -27,6 +31,8 @@ export function useTeamMembers() {
           {
             id: "mock-1",
             clerkUserId: "user_mock_owner",
+            displayName: "Mock Owner",
+            email: "owner@mock.test",
             role: "owner",
             joinedAt: new Date("2026-01-01").toISOString(),
             deactivatedAt: null,

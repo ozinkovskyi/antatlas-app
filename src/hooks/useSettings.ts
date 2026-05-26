@@ -3,11 +3,21 @@ import { useApi } from "./useApi";
 import settingsFixtures from "@/data/settingsFixtures.json";
 import { isMock, getDemoSession } from "@/lib/demoMode";
 
+interface AttributionRef {
+  clerkUserId: string;
+  displayName: string;
+}
+
 interface ConnectionAttribution {
   // A6 — both ids may be null on pre-A4 rows; UI renders "Unknown".
   originallyConnectedByClerkUserId?: string | null;
   lastRefreshedByClerkUserId?: string | null;
   lastTokenRefreshAt?: string | null;
+  // B1 — Clerk-resolved {clerkUserId, displayName} objects. Backend
+  // fills these alongside the raw id columns so the UI can render the
+  // display name and use the id only as a fallback / tooltip.
+  originallyConnectedBy?: AttributionRef | null;
+  lastRefreshedBy?: AttributionRef | null;
 }
 
 export interface SettingsResponse {

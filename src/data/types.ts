@@ -269,6 +269,10 @@ export interface DocUpdateProposal {
   appliedByClerkUserId: string | null;
   dismissedByClerkUserId: string | null;
   dismissedAt: string | null;
+  // B1 — Clerk-resolved display name pair. Null when the underlying id
+  // is null OR the resolver failed; UI falls back to the raw id.
+  appliedBy?: { clerkUserId: string; displayName: string } | null;
+  dismissedBy?: { clerkUserId: string; displayName: string } | null;
   confluenceDraftLink: string | null;
   applyError: ApplyErrorReason | null;
   // T2 — Confluence response body (truncated to 8KB) when the write failed

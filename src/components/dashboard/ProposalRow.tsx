@@ -575,15 +575,17 @@ function ApplyStateLine({
           <Sparkles className="h-2.5 w-2.5" />
           Applied as a Confluence draft
         </div>
-        {/* A5 — surface approver identity so a multi-user pilot can answer
-            "who clicked Approve?". We render the raw clerkUserId for now;
-            a follow-up will join Clerk display names. */}
+        {/* A5/B1 — surface approver identity. B1 added Clerk display-name
+            resolution in the backend; if it succeeded we render the name,
+            otherwise we fall back to the raw clerkUserId so the field is
+            never blank when we have data. */}
         {proposal.appliedByClerkUserId && (
           <div
             data-testid="proposal-applied-by"
             className="mt-0.5 text-muted-foreground"
+            title={proposal.appliedByClerkUserId}
           >
-            Approved by {proposal.appliedByClerkUserId}
+            Approved by {proposal.appliedBy?.displayName ?? proposal.appliedByClerkUserId}
             {proposal.appliedAt && (
               <span> on {new Date(proposal.appliedAt).toLocaleDateString()}</span>
             )}

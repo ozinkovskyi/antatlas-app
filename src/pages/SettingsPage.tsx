@@ -560,21 +560,33 @@ function AttributionLine({
     originallyConnectedByClerkUserId?: string | null;
     lastRefreshedByClerkUserId?: string | null;
     lastTokenRefreshAt?: string | null;
+    originallyConnectedBy?: { clerkUserId: string; displayName: string } | null;
+    lastRefreshedBy?: { clerkUserId: string; displayName: string } | null;
   } | null;
 }) {
   if (!attribution) return null;
-  const original = attribution.originallyConnectedByClerkUserId ?? "Unknown";
-  const refresher = attribution.lastRefreshedByClerkUserId;
+  // B1 — prefer resolved display name; fall back to raw clerkUserId; then
+  // to "Unknown" only when nothing at all is captured.
+  const originalName =
+    attribution.originallyConnectedBy?.displayName ??
+    attribution.originallyConnectedByClerkUserId ??
+    "Unknown";
+  const refresherName =
+    attribution.lastRefreshedBy?.displayName ??
+    attribution.lastRefreshedByClerkUserId;
   const refreshedAt = attribution.lastTokenRefreshAt;
+  const showRefresher =
+    refresherName &&
+    attribution.lastRefreshedByClerkUserId !==
+      attribution.originallyConnectedByClerkUserId;
   return (
     <div
       data-testid="connection-attribution"
       className="mt-0.5 text-2xs text-muted-foreground"
+      title={attribution.originallyConnectedByClerkUserId ?? undefined}
     >
-      Connected by {original}
-      {refresher && refresher !== attribution.originallyConnectedByClerkUserId && (
-        <> · last refreshed by {refresher}</>
-      )}
+      Connected by {originalName}
+      {showRefresher && <> · last refreshed by {refresherName}</>}
       {refreshedAt && (
         <> on {new Date(refreshedAt).toLocaleDateString()}</>
       )}
@@ -931,10 +943,11 @@ function OrganizationMembersSection() {
               className="px-4 py-2.5 flex items-center justify-between"
             >
               <div className="min-w-0">
-                <div className="text-sm font-medium text-foreground truncate">
-                  {m.clerkUserId}
+                <div className="text-sm font-medium text-foreground truncate" title={m.clerkUserId}>
+                  {m.displayName ?? m.clerkUserId}
                 </div>
                 <div className="text-2xs text-muted-foreground">
+                  {m.email ? <span>{m.email} · </span> : null}
                   {m.role} · joined {new Date(m.joinedAt).toLocaleDateString()}
                 </div>
               </div>
