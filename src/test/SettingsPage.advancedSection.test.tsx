@@ -28,6 +28,7 @@ vi.mock("@/hooks/useSettings", () => ({
     },
   }),
 }));
+vi.mock("@/hooks/useTeamMembers", () => ({ useTeamMembers: () => ({ data: [], isLoading: false, isError: false }) }));
 vi.mock("@/hooks/useMe", () => ({
   useMe: () => ({
     data: {

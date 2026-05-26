@@ -45,6 +45,7 @@ vi.mock("@/hooks/useSettings", () => ({
   }),
 }));
 
+vi.mock("@/hooks/useTeamMembers", () => ({ useTeamMembers: () => ({ data: [], isLoading: false, isError: false }) }));
 vi.mock("@/hooks/useMe", () => ({
   useMe: () => ({ data: { userId: "u-1", org: { id: "org-1", name: "Acme", clerkOrgId: null }, connections: { github: { connected: true }, confluence: { connected: false } } } }),
 }));

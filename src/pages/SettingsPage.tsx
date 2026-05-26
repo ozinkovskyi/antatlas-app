@@ -16,6 +16,7 @@ import { FreshnessTuningPanel } from "@/components/settings/FreshnessTuningPanel
 import { RetentionPanel } from "@/components/settings/RetentionPanel";
 import { DrafterBudgetPanel } from "@/components/settings/DrafterBudgetPanel";
 import { ConfluenceAiDraftsSection } from "@/components/settings/ConfluenceAiDraftsSection";
+import { useTeamMembers } from "@/hooks/useTeamMembers";
 
 const densityOptions: { value: Density; label: string; description: string; lineCount: number; gap: string }[] = [
   { value: "compact",     label: "Compact",     description: "More rows visible",   lineCount: 5, gap: "gap-[3px]" },
@@ -537,18 +538,11 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* Members placeholder */}
-      <section className="rounded-lg border border-border bg-card">
-        <div className="border-b border-border px-4 py-3">
-          <h2 className="text-sm font-semibold text-foreground">Organization members</h2>
-        </div>
-        <div className="px-4 py-6 text-center">
-          <Users className="h-5 w-5 text-muted-foreground mx-auto mb-2" />
-          <p className="text-sm text-muted-foreground">
-            Team management and champion assignments coming soon.
-          </p>
-        </div>
-      </section>
+      {/* A8 — Organization members (Tier A). Lists every membership row
+          for the resolved org. Raw clerkUserIds are shown today; display
+          names are a Tier B / follow-up enrichment. */}
+      <OrganizationMembersSection />
+
       </div>
     </div>
   );
@@ -889,6 +883,75 @@ function GitHubIntegrationRow({
         )}
       </div>
     </div>
+  );
+}
+
+// A8 — replaces the "coming soon" placeholder with a real members list.
+// One row per OrganizationMember, including deactivated rows. Empty
+// state nudges the user to add teammates via Clerk — Tier A relies on
+// the Clerk webhook (A2) to sync membership and does not ship its own
+// invite flow.
+function OrganizationMembersSection() {
+  const { data: members, isLoading, isError } = useTeamMembers();
+  const onlyOwner =
+    !isLoading && !isError && (members?.length ?? 0) <= 1;
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-4 py-3 flex items-center justify-between">
+        <h2 className="text-sm font-semibold text-foreground">Organization members</h2>
+        {!isLoading && !isError && (
+          <span className="text-2xs text-muted-foreground">
+            {members?.length ?? 0} {members?.length === 1 ? "member" : "members"}
+          </span>
+        )}
+      </div>
+      {isLoading ? (
+        <div className="px-4 py-6 text-center text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin mx-auto mb-2" />
+          Loading members…
+        </div>
+      ) : isError ? (
+        <div className="px-4 py-6 text-center text-sm text-muted-foreground">
+          Failed to load members.
+        </div>
+      ) : onlyOwner ? (
+        <div className="px-4 py-6 text-center">
+          <Users className="h-5 w-5 text-muted-foreground mx-auto mb-2" />
+          <p className="text-sm text-muted-foreground">
+            You're the only member right now. Invite teammates in your Clerk
+            organization — they'll appear here once they accept.
+          </p>
+        </div>
+      ) : (
+        <div className="divide-y divide-border">
+          {members?.map((m) => (
+            <div
+              key={m.id}
+              data-testid="team-member-row"
+              className="px-4 py-2.5 flex items-center justify-between"
+            >
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-foreground truncate">
+                  {m.clerkUserId}
+                </div>
+                <div className="text-2xs text-muted-foreground">
+                  {m.role} · joined {new Date(m.joinedAt).toLocaleDateString()}
+                </div>
+              </div>
+              {m.deactivatedAt ? (
+                <span className="text-2xs font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                  Deactivated
+                </span>
+              ) : (
+                <span className="text-2xs font-medium text-success">
+                  Active
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
