@@ -575,6 +575,20 @@ function ApplyStateLine({
           <Sparkles className="h-2.5 w-2.5" />
           Applied as a Confluence draft
         </div>
+        {/* A5 — surface approver identity so a multi-user pilot can answer
+            "who clicked Approve?". We render the raw clerkUserId for now;
+            a follow-up will join Clerk display names. */}
+        {proposal.appliedByClerkUserId && (
+          <div
+            data-testid="proposal-applied-by"
+            className="mt-0.5 text-muted-foreground"
+          >
+            Approved by {proposal.appliedByClerkUserId}
+            {proposal.appliedAt && (
+              <span> on {new Date(proposal.appliedAt).toLocaleDateString()}</span>
+            )}
+          </div>
+        )}
         {proposal.confluenceDraftLink && (
           <a
             data-testid="proposal-applied-link"

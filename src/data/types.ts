@@ -263,6 +263,12 @@ export interface DocUpdateProposal {
   // F3 — apply state (set by approve + F1's write-back).
   applyingAt: string | null;
   appliedAt: string | null;
+  // A5 — Clerk user id of whoever Approved / Dismissed this proposal.
+  // Both null on still-open rows; populated on flip in the API. UI renders
+  // "Approved by <X>" / "Dismissed by <X>" on the row + detail view.
+  appliedByClerkUserId: string | null;
+  dismissedByClerkUserId: string | null;
+  dismissedAt: string | null;
   confluenceDraftLink: string | null;
   applyError: ApplyErrorReason | null;
   // T2 — Confluence response body (truncated to 8KB) when the write failed
