@@ -451,6 +451,32 @@ export default function FreshnessPage() {
                 </Tooltip>
               );
             }
+            // Multi-worker orphan state — ≥2 worker processes alive AND
+            // they're running different gitShas (round-robin shares
+            // jobs across them, so ~50% of work runs stale code). The
+            // boot guard refuses NEW joiners with this mismatch, but
+            // PRE-guard orphans need explicit operator cleanup. This
+            // pill is the discoverability surface — without it the
+            // user would only notice when telemetry looks weird.
+            if (workerHealth.multiWorker && workerHealth.workerShaSkew) {
+              const pids = (workerHealth.workers ?? []).map((x) => x.pid);
+              return (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      data-testid="multi-worker-pill"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-2xs font-medium text-destructive"
+                    >
+                      <AlertCircle className="h-3 w-3" />
+                      Multiple workers detected
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="max-w-xs">
+                    Two or more sync processes are running on different builds. Some refreshes may use stale code. Run <code className="font-mono text-xs">pnpm dev:restart</code> to clean up. (pids: {pids.join(", ")})
+                  </TooltipContent>
+                </Tooltip>
+              );
+            }
             if (w.gitSha !== workerHealth.api.gitSha) {
               // Deploy-skew escalation: a skew that has lingered past
               // SKEW_ESCALATE_AFTER_MS is operationally different from

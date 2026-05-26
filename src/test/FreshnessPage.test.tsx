@@ -436,6 +436,114 @@ describe("FreshnessPage (post-Option D)", () => {
       const chip = screen.getByTestId("worker-version-chip");
       expect(chip.textContent).not.toMatch(/oldbbb2|newaaa1|gitSha|pid|heartbeat/i);
     });
+
+    // ────────────────────────────────────────────────────────────
+    // Multi-worker orphan pill (PR3 — covers the case where two
+    // BullMQ workers are alive on different gitShas, round-robin'ing
+    // jobs across stale + fresh code. Discoverability surface for the
+    // boot guard's already-existing refusal mechanism.
+    // ────────────────────────────────────────────────────────────
+
+    it("renders the red 'Multiple workers detected' pill when workers[] has mixed gitShas", () => {
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "abc1234", startedAt: new Date().toISOString() },
+          worker: makeWorker({ pid: 1000, gitSha: "abc1234" }),
+          workers: [
+            makeWorker({ pid: 1000, gitSha: "abc1234" }),
+            makeWorker({ pid: 2000, gitSha: "stale99" }),
+          ],
+          multiWorker: true,
+          workerShaSkew: true,
+        },
+      });
+      renderPage();
+      const pill = screen.getByTestId("multi-worker-pill");
+      expect(pill).toBeInTheDocument();
+      expect(pill.textContent).toMatch(/Multiple workers detected/);
+    });
+
+    it("does NOT render the multi-worker pill when workers[] is single OR all match", () => {
+      // multiWorker=true but workerShaSkew=false (intentional scale-out,
+      // all on same sha) → no pill. The pill is specifically for the
+      // ORPHAN hazard (mixed shas), not for scale-out.
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "abc1234", startedAt: new Date().toISOString() },
+          worker: makeWorker({ pid: 1000, gitSha: "abc1234" }),
+          workers: [
+            makeWorker({ pid: 1000, gitSha: "abc1234" }),
+            makeWorker({ pid: 2000, gitSha: "abc1234" }),
+          ],
+          multiWorker: true,
+          workerShaSkew: false,
+        },
+      });
+      renderPage();
+      expect(screen.queryByTestId("multi-worker-pill")).not.toBeInTheDocument();
+      // Healthy state should also not show the skew chip.
+      expect(screen.queryByTestId("worker-version-chip")).not.toBeInTheDocument();
+    });
+
+    it("multi-worker pill PRECEDES the api↔worker skew pill (orphan is the worse failure)", () => {
+      // api on newaaa1, worker[0] on newaaa1 (matches api), worker[1]
+      // on oldbbb2 (orphan). The legacy `worker:` field = workers[0]
+      // matches api, so skew check would render nothing — but the
+      // orphan IS the dominant signal here.
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "newaaa1", startedAt: new Date().toISOString() },
+          worker: makeWorker({ pid: 1000, gitSha: "newaaa1" }),
+          workers: [
+            makeWorker({ pid: 1000, gitSha: "newaaa1" }),
+            makeWorker({ pid: 2000, gitSha: "oldbbb2" }),
+          ],
+          multiWorker: true,
+          workerShaSkew: true,
+        },
+      });
+      renderPage();
+      expect(screen.getByTestId("multi-worker-pill")).toBeInTheDocument();
+      expect(screen.queryByTestId("worker-version-chip")).not.toBeInTheDocument();
+    });
+
+    it("offline pill still wins over the multi-worker pill (offline is the worst failure)", () => {
+      // Defensive: if the endpoint somehow reports worker:null while
+      // also reporting multiWorker:true (shouldn't happen — but the
+      // priority order must be unambiguous), offline takes precedence.
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "abc1234", startedAt: new Date().toISOString() },
+          worker: null,
+          workers: [],
+          multiWorker: true, // inconsistent with worker:null but we test the priority
+          workerShaSkew: true,
+        },
+      });
+      renderPage();
+      expect(screen.getByTestId("worker-offline-pill")).toBeInTheDocument();
+      expect(screen.queryByTestId("multi-worker-pill")).not.toBeInTheDocument();
+    });
+
+    it("multi-worker pill copy does NOT leak the conflicting gitShas (just the pids for cleanup)", () => {
+      mockUseWorkerHealth.mockReturnValue({
+        data: {
+          api: { pid: 1, gitSha: "newaaa1", startedAt: new Date().toISOString() },
+          worker: makeWorker({ pid: 1000, gitSha: "newaaa1" }),
+          workers: [
+            makeWorker({ pid: 1000, gitSha: "newaaa1" }),
+            makeWorker({ pid: 2000, gitSha: "stalebb" }),
+          ],
+          multiWorker: true,
+          workerShaSkew: true,
+        },
+      });
+      renderPage();
+      const pill = screen.getByTestId("multi-worker-pill");
+      // Pids in tooltip are operator-actionable (kill <pid>); gitShas
+      // would only confuse the reader.
+      expect(pill.textContent).not.toMatch(/newaaa1|stalebb|gitSha/i);
+    });
   });
 
   it("does NOT render the old in-page tab toggle (regression guard for Option D)", () => {

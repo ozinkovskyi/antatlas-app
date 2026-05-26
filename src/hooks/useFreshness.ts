@@ -595,6 +595,7 @@ export interface WorkerHealthRecord {
 }
 export interface WorkerHealthResponse {
   api: ApiHealthRecord;
+  /** @deprecated use `workers[]` when present. Kept = `workers[0] ?? null` by the API for back-compat. */
   worker: WorkerHealthRecord | null;
   // ISO timestamp of when api.gitSha first diverged from worker.gitSha
   // in the current episode. null while in sync OR worker is offline.
@@ -602,6 +603,15 @@ export interface WorkerHealthResponse {
   // SKEW_ESCALATE_AFTER_MS (currently 10 min) — operator-visible
   // signal that the auto-recovery watchdog isn't catching up.
   skewSince?: string | null;
+  /** Per-pid live worker records. Optional for back-compat with older
+   *  API builds — treat undefined the same as a single-element array
+   *  containing `worker`. */
+  workers?: WorkerHealthRecord[];
+  /** True when ≥2 worker processes are alive. */
+  multiWorker?: boolean;
+  /** True when ≥2 workers exist AND they're on distinct gitShas —
+   *  the orphan round-robin hazard. */
+  workerShaSkew?: boolean;
 }
 // Poll cadence (5s) is tighter than the worker's 30s heartbeat so
 // the "Worker offline" pill appears within ~5s of a heartbeat TTL
@@ -618,16 +628,20 @@ export function useWorkerHealth(intervalMs: number = 5_000) {
         // record so demo UIs don't show an "offline" pill that
         // would confuse the audience.
         const now = new Date().toISOString();
+        const workerRec = {
+          pid: 0,
+          gitSha: "mock000",
+          bootedAt: now,
+          lastHeartbeatAt: now,
+          lastJobCompletedAt: null,
+          waitingCount: 0,
+        };
         return Promise.resolve({
           api: { pid: 0, gitSha: "mock000", startedAt: now },
-          worker: {
-            pid: 0,
-            gitSha: "mock000",
-            bootedAt: now,
-            lastHeartbeatAt: now,
-            lastJobCompletedAt: null,
-            waitingCount: 0,
-          },
+          worker: workerRec,
+          workers: [workerRec],
+          multiWorker: false,
+          workerShaSkew: false,
           skewSince: null,
         });
       }
