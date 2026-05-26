@@ -21,11 +21,13 @@ interface ListResponse {
 const DRAFT_PENDING_WINDOW_MS = 10 * 60_000;
 const DRAFT_POLL_INTERVAL_MS = 5_000;
 
-export function useProposals(params: { matchId?: string | null; status?: DocProposalStatus } = {}) {
+export function useProposals(
+  params: { matchId?: string | null; status?: DocProposalStatus; assignedTo?: "me" } = {},
+) {
   const api = useApi();
-  const { matchId, status = "open" } = params;
+  const { matchId, status = "open", assignedTo } = params;
   return useQuery({
-    queryKey: ["proposals", { matchId: matchId ?? null, status }, isMock()],
+    queryKey: ["proposals", { matchId: matchId ?? null, status, assignedTo: assignedTo ?? null }, isMock()],
     queryFn: async () => {
       if (isMock()) {
         const all = matchId ? (proposalsByMatchId[matchId] ?? []) : [];
@@ -33,6 +35,8 @@ export function useProposals(params: { matchId?: string | null; status?: DocProp
       }
       const qs = new URLSearchParams({ status });
       if (matchId) qs.set("matchId", matchId);
+      // B14 — `?assignedTo=me` narrows the list to Champion-owned proposals.
+      if (assignedTo === "me") qs.set("assignedTo", "me");
       const res = await api.get<ListResponse>(`/api/v1/proposals?${qs.toString()}`);
       return res.proposals;
     },
