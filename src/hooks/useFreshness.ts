@@ -450,6 +450,12 @@ export interface ConfluenceStatus {
   // When non-null, the UI shows "Cancelling…" until syncStage flips to
   // "cancelled".
   syncCancelRequestedAt?: string | null;
+  // A6 — connector attribution. Both ids may be null on pre-A4 rows; UI
+  // renders "Unknown" then. `lastTokenRefreshAt` is wall-clock of the
+  // last OAuth completion (distinct from row `updatedAt`).
+  originallyConnectedByClerkUserId?: string | null;
+  lastRefreshedByClerkUserId?: string | null;
+  lastTokenRefreshAt?: string | null;
 }
 
 function buildMockConfluenceStatus(): ConfluenceStatus {

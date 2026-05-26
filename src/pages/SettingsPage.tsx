@@ -278,11 +278,13 @@ export default function SettingsPage() {
                   ? `https://github.com/settings/installations/${settings.github.installationId}`
                   : undefined
               : undefined}
+            attribution={settings?.github}
           />
           <ConfluenceIntegrationRow
             connected={!!settings?.confluence.connected}
             detail={settings?.confluence.connected ? settings.confluence.siteUrl ?? "Connected" : "Not connected"}
             href={settings?.confluence.connected && settings.confluence.siteUrl ? `${settings.confluence.siteUrl}/wiki` : undefined}
+            attribution={settings?.confluence}
           />
         </div>
       </section>
@@ -552,14 +554,54 @@ export default function SettingsPage() {
   );
 }
 
+// A6 — small footer rendered under the integration `detail` line so
+// reviewers can answer "who connected this?" and "when was it last
+// refreshed?" at a glance. Both ids may be null on pre-A4 connections;
+// in that case we render "Unknown" rather than nothing so the absence
+// is visible (not "we have data and chose not to show it").
+function AttributionLine({
+  attribution,
+}: {
+  attribution?: {
+    originallyConnectedByClerkUserId?: string | null;
+    lastRefreshedByClerkUserId?: string | null;
+    lastTokenRefreshAt?: string | null;
+  } | null;
+}) {
+  if (!attribution) return null;
+  const original = attribution.originallyConnectedByClerkUserId ?? "Unknown";
+  const refresher = attribution.lastRefreshedByClerkUserId;
+  const refreshedAt = attribution.lastTokenRefreshAt;
+  return (
+    <div
+      data-testid="connection-attribution"
+      className="mt-0.5 text-2xs text-muted-foreground"
+    >
+      Connected by {original}
+      {refresher && refresher !== attribution.originallyConnectedByClerkUserId && (
+        <> · last refreshed by {refresher}</>
+      )}
+      {refreshedAt && (
+        <> on {new Date(refreshedAt).toLocaleDateString()}</>
+      )}
+    </div>
+  );
+}
+
 function ConfluenceIntegrationRow({
   connected,
   detail,
   href,
+  attribution,
 }: {
   connected: boolean;
   detail: string;
   href?: string;
+  attribution?: {
+    originallyConnectedByClerkUserId?: string | null;
+    lastRefreshedByClerkUserId?: string | null;
+    lastTokenRefreshAt?: string | null;
+  };
 }) {
   const api = useApi();
   const { toast } = useToast();
@@ -618,6 +660,7 @@ function ConfluenceIntegrationRow({
                 <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">{detail}</a>
               ) : detail}
             </div>
+            {connected && <AttributionLine attribution={attribution} />}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -757,10 +800,16 @@ function GitHubIntegrationRow({
   connected,
   detail,
   href,
+  attribution,
 }: {
   connected: boolean;
   detail: string;
   href?: string;
+  attribution?: {
+    originallyConnectedByClerkUserId?: string | null;
+    lastRefreshedByClerkUserId?: string | null;
+    lastTokenRefreshAt?: string | null;
+  };
 }) {
   const api = useApi();
   const { toast } = useToast();
@@ -813,6 +862,7 @@ function GitHubIntegrationRow({
               <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline">{detail}</a>
             ) : detail}
           </div>
+          {connected && <AttributionLine attribution={attribution} />}
         </div>
       </div>
       <div className="flex items-center gap-2">

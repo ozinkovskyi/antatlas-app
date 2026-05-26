@@ -3,9 +3,16 @@ import { useApi } from "./useApi";
 import settingsFixtures from "@/data/settingsFixtures.json";
 import { isMock, getDemoSession } from "@/lib/demoMode";
 
-interface SettingsResponse {
-  github: { connected: boolean; accountLogin?: string; accountType?: string; createdAt?: string; installationId?: number };
-  confluence: { connected: boolean; siteUrl?: string; lastSyncedAt?: string | null };
+interface ConnectionAttribution {
+  // A6 — both ids may be null on pre-A4 rows; UI renders "Unknown".
+  originallyConnectedByClerkUserId?: string | null;
+  lastRefreshedByClerkUserId?: string | null;
+  lastTokenRefreshAt?: string | null;
+}
+
+export interface SettingsResponse {
+  github: { connected: boolean; accountLogin?: string; accountType?: string; createdAt?: string; installationId?: number } & ConnectionAttribution;
+  confluence: { connected: boolean; siteUrl?: string; lastSyncedAt?: string | null } & ConnectionAttribution;
   slack: { connected: boolean; channelName?: string };
   champions: { id: string; clerkUserId: string; displayName: string; email?: string; serviceName: string }[];
 }
