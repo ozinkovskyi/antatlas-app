@@ -17,6 +17,7 @@ import { RetentionPanel } from "@/components/settings/RetentionPanel";
 import { DrafterBudgetPanel } from "@/components/settings/DrafterBudgetPanel";
 import { ConfluenceAiDraftsSection } from "@/components/settings/ConfluenceAiDraftsSection";
 import { useTeamMembers } from "@/hooks/useTeamMembers";
+import { useAuditEvents } from "@/hooks/useAuditLog";
 
 const densityOptions: { value: Density; label: string; description: string; lineCount: number; gap: string }[] = [
   { value: "compact",     label: "Compact",     description: "More rows visible",   lineCount: 5, gap: "gap-[3px]" },
@@ -542,6 +543,10 @@ export default function SettingsPage() {
           for the resolved org. Raw clerkUserIds are shown today; display
           names are a Tier B / follow-up enrichment. */}
       <OrganizationMembersSection />
+      {/* B2 — Recent Activity panel. Surfaces OrgAuditEvent rows (A7) so
+          the customer can answer "who did what this week" without going
+          to the database. */}
+      <RecentActivitySection />
 
       </div>
     </div>
@@ -895,6 +900,65 @@ function GitHubIntegrationRow({
         )}
       </div>
     </div>
+  );
+}
+
+// B2 — surfaces OrgAuditEvent rows (A7) so the customer can see "who
+// did what this week" without DB access. Last 20 events, action chip,
+// actor name, relative time.
+function RecentActivitySection() {
+  const { data, isLoading, isError } = useAuditEvents();
+  const items = data?.items ?? [];
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-4 py-3 flex items-center justify-between">
+        <h2 className="text-sm font-semibold text-foreground">Recent activity</h2>
+        {!isLoading && !isError && (
+          <span className="text-2xs text-muted-foreground">
+            {items.length} {items.length === 1 ? "event" : "events"}
+          </span>
+        )}
+      </div>
+      {isLoading ? (
+        <div className="px-4 py-6 text-center text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin mx-auto mb-2" />
+          Loading activity…
+        </div>
+      ) : isError ? (
+        <div className="px-4 py-6 text-center text-sm text-muted-foreground">
+          Failed to load activity.
+        </div>
+      ) : items.length === 0 ? (
+        <div className="px-4 py-6 text-center text-sm text-muted-foreground">
+          No activity yet. Mutations like settings changes and sync triggers
+          will appear here as they happen.
+        </div>
+      ) : (
+        <div className="divide-y divide-border">
+          {items.map((ev) => (
+            <div
+              key={ev.id}
+              data-testid="audit-event-row"
+              className="px-4 py-2 flex items-center justify-between gap-2"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-medium text-foreground truncate">
+                  <span className="font-mono text-2xs text-muted-foreground mr-1.5">
+                    {ev.action}
+                  </span>
+                  {ev.actor && (
+                    <span title={ev.actor.clerkUserId}>by {ev.actor.displayName}</span>
+                  )}
+                </div>
+              </div>
+              <span className="text-2xs text-muted-foreground whitespace-nowrap">
+                {new Date(ev.createdAt).toLocaleString()}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
