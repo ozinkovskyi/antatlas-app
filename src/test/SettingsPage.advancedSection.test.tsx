@@ -28,7 +28,7 @@ vi.mock("@/hooks/useSettings", () => ({
     },
   }),
 }));
-vi.mock("@/hooks/useTeamMembers", () => ({ useTeamMembers: () => ({ data: [], isLoading: false, isError: false }) }));
+vi.mock("@/hooks/useTeamMembers", () => ({ useTeamMembers: () => ({ data: [], isLoading: false, isError: false }), useUpdateMemberRole: () => ({ mutate: vi.fn(), isPending: false }), useRemoveMember: () => ({ mutate: vi.fn(), isPending: false }) }));
 vi.mock("@/hooks/useAuditLog", () => ({ useAuditEvents: () => ({ data: { items: [], total: 0, page: 1, pageSize: 20 }, isLoading: false, isError: false }) }));
 vi.mock("@/hooks/useMe", () => ({
   useMe: () => ({

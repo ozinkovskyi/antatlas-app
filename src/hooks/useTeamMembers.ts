@@ -1,6 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./useApi";
 import { isMock } from "@/lib/demoMode";
+
+export type OrgMemberRole = "Owner" | "Approver" | "Viewer";
 
 // A8 — minimal members surface. Tier A surfaces raw clerkUserIds; a
 // Tier B / follow-up enrichment will join Clerk display names. Until
@@ -42,5 +44,28 @@ export function useTeamMembers() {
       const res = await api.get<ListResponse>("/api/v1/team/members");
       return res.members;
     },
+  });
+}
+
+// B11 — Owner-only mutations. UI surfaces these as buttons on each row,
+// disabled when caller is not Owner (gated separately via useMe.role).
+// 403 from backend is the second safety net.
+
+export function useUpdateMemberRole() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, role }: { id: string; role: OrgMemberRole }) =>
+      api.patch<{ member: TeamMember }>(`/api/v1/team/members/${id}`, { role }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["team-members"] }),
+  });
+}
+
+export function useRemoveMember() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.del<unknown>(`/api/v1/team/members/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["team-members"] }),
   });
 }

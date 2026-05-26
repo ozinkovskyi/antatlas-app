@@ -16,7 +16,8 @@ import { FreshnessTuningPanel } from "@/components/settings/FreshnessTuningPanel
 import { RetentionPanel } from "@/components/settings/RetentionPanel";
 import { DrafterBudgetPanel } from "@/components/settings/DrafterBudgetPanel";
 import { ConfluenceAiDraftsSection } from "@/components/settings/ConfluenceAiDraftsSection";
-import { useTeamMembers } from "@/hooks/useTeamMembers";
+import { useTeamMembers, useUpdateMemberRole, useRemoveMember } from "@/hooks/useTeamMembers";
+import { useMe } from "@/hooks/useMe";
 import { useAuditEvents } from "@/hooks/useAuditLog";
 
 const densityOptions: { value: Density; label: string; description: string; lineCount: number; gap: string }[] = [
@@ -969,6 +970,12 @@ function RecentActivitySection() {
 // invite flow.
 function OrganizationMembersSection() {
   const { data: members, isLoading, isError } = useTeamMembers();
+  const { data: me } = useMe();
+  const updateRole = useUpdateMemberRole();
+  const removeMember = useRemoveMember();
+  // B10/B11 — UI gating: Owner-only buttons. Backend re-checks via
+  // requireRole so this is convenience, not security.
+  const isOwner = me?.membership?.role === "Owner";
   const onlyOwner =
     !isLoading && !isError && (members?.length ?? 0) <= 1;
   return (
@@ -981,6 +988,20 @@ function OrganizationMembersSection() {
           </span>
         )}
       </div>
+      {isOwner && (
+        <div className="border-b border-border px-4 py-2 text-2xs text-muted-foreground bg-muted/30">
+          To invite teammates, add them in your{" "}
+          <a
+            href="https://dashboard.clerk.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline hover:text-foreground"
+          >
+            Clerk dashboard
+          </a>
+          — they'll appear here once they accept. Use the buttons below to promote, demote, or remove members.
+        </div>
+      )}
       {isLoading ? (
         <div className="px-4 py-6 text-center text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin mx-auto mb-2" />
@@ -1015,15 +1036,54 @@ function OrganizationMembersSection() {
                   {m.role} · joined {new Date(m.joinedAt).toLocaleDateString()}
                 </div>
               </div>
-              {m.deactivatedAt ? (
-                <span className="text-2xs font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-                  Deactivated
-                </span>
-              ) : (
-                <span className="text-2xs font-medium text-success">
-                  Active
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                {m.deactivatedAt ? (
+                  <span className="text-2xs font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                    Deactivated
+                  </span>
+                ) : (
+                  <span className="text-2xs font-medium text-success">
+                    Active
+                  </span>
+                )}
+                {isOwner && !m.deactivatedAt && m.clerkUserId !== me?.userId && (
+                  <>
+                    {m.role === "Viewer" && (
+                      <button
+                        onClick={() => updateRole.mutate({ id: m.id, role: "Approver" })}
+                        disabled={updateRole.isPending}
+                        className="text-2xs px-1.5 py-0.5 border border-border rounded hover:bg-muted transition-colors disabled:opacity-50"
+                      >
+                        Promote
+                      </button>
+                    )}
+                    {m.role === "Approver" && (
+                      <button
+                        onClick={() => updateRole.mutate({ id: m.id, role: "Viewer" })}
+                        disabled={updateRole.isPending}
+                        className="text-2xs px-1.5 py-0.5 border border-border rounded hover:bg-muted transition-colors disabled:opacity-50"
+                      >
+                        Demote
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {
+                        if (
+                          confirm(
+                            `Remove ${m.displayName ?? m.clerkUserId} from this org? They'll lose access immediately. To fully off-board them, also remove from your Clerk dashboard.`,
+                          )
+                        ) {
+                          removeMember.mutate(m.id);
+                        }
+                      }}
+                      disabled={removeMember.isPending}
+                      className="text-2xs px-1.5 py-0.5 border border-border rounded text-muted-foreground hover:text-destructive hover:border-destructive transition-colors disabled:opacity-50"
+                    >
+                      Remove
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           ))}
         </div>

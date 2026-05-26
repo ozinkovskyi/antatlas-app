@@ -114,6 +114,9 @@ export function makeApiClient(getToken: () => Promise<string | null>) {
       request<T>(path, { method: "POST", body: JSON.stringify(body) }),
     put: <T>(path: string, body: unknown) =>
       request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
+    // B11 — PATCH for partial-update endpoints (e.g. team member role).
+    patch: <T>(path: string, body: unknown) =>
+      request<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
     del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
   };
 }
