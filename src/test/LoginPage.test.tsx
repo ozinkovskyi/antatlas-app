@@ -13,6 +13,10 @@ const mockSetActive = vi.fn();
 const mockCreate = vi.fn();
 const mockPrepareSecondFactor = vi.fn();
 const mockAttemptSecondFactor = vi.fn();
+const mockSignOut = vi.fn();
+const mockClerkSession: { session: { tasks?: { key: string }[]; status?: string } | null } = {
+  session: null,
+};
 
 vi.mock("@clerk/clerk-react", () => ({
   useSignIn: () => ({
@@ -28,6 +32,15 @@ vi.mock("@clerk/clerk-react", () => ({
   // status check that drives /onboarding vs /dashboard. We stub useAuth so
   // useApi can destructure.
   useAuth: () => ({ getToken: async () => "test-token", isLoaded: true, isSignedIn: false }),
+  // S1.fix — LoginPage now reads useClerk().session to detect Clerk
+  // session-task blockers (e.g. "choose-organization") and useClerk().
+  // signOut() to recover from "Session already exists" 400s.
+  useClerk: () => ({
+    get session() {
+      return mockClerkSession.session;
+    },
+    signOut: mockSignOut,
+  }),
 }));
 
 // LoginPage's navigateAfterAuth() reads /api/v1/github/status to decide
@@ -52,6 +65,7 @@ function renderLogin() {
 describe("LoginPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockClerkSession.session = null;
   });
 
   it("renders email and password fields", () => {
@@ -179,5 +193,142 @@ describe("LoginPage", () => {
     renderLogin();
     expect(screen.getByText(/don't have an account/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /sign up/i })).toBeInTheDocument();
+  });
+});
+
+describe("LoginPage — S1 review fix: Clerk session-task blockers", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockClerkSession.session = null;
+  });
+
+  // ADR-001 — AntAtlas doesn't use Clerk Organizations. When a Clerk
+  // admin auto-enables the `choose-organization` session task by turning
+  // on Organizations in the dashboard, every existing user lands in a
+  // pending state we cannot recover from inside AntAtlas. Surface a
+  // clear, actionable error pointing the admin at the right toggle.
+  it("surfaces an actionable error when sign-in completes but Clerk has a choose-organization task", async () => {
+    mockCreate.mockResolvedValue({ status: "complete", createdSessionId: "sess-pending" });
+    mockSetActive.mockResolvedValue(undefined);
+    mockClerkSession.session = {
+      status: "pending",
+      tasks: [{ key: "choose-organization" }],
+    };
+
+    renderLogin();
+    fireEvent.change(screen.getByPlaceholderText("you@company.com"), {
+      target: { value: "user@example.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("••••••••"), {
+      target: { value: "password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/choose-organization/i)).toBeInTheDocument();
+    });
+    // Navigation must NOT happen — the session is blocked.
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("surfaces a generic pending-task error when session is pending without a known task key", async () => {
+    mockCreate.mockResolvedValue({ status: "complete", createdSessionId: "sess-unknown" });
+    mockSetActive.mockResolvedValue(undefined);
+    mockClerkSession.session = {
+      status: "pending",
+      tasks: [{ key: "some-unknown-task" }],
+    };
+
+    renderLogin();
+    fireEvent.change(screen.getByPlaceholderText("you@company.com"), {
+      target: { value: "user@example.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("••••••••"), {
+      target: { value: "pw" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/pending state we can't complete/i)).toBeInTheDocument();
+    });
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("recovers from 'Session already exists' by signing out + surfacing the underlying blocker copy", async () => {
+    // Clerk returns code=session_exists when a prior pending session is
+    // still in the browser. We catch this specifically, call signOut so
+    // the next attempt is clean, then point the user at the right fix.
+    mockCreate.mockRejectedValue({
+      errors: [
+        {
+          code: "session_exists",
+          message: "You're already signed in.",
+        },
+      ],
+    });
+    mockSignOut.mockResolvedValue(undefined);
+    mockClerkSession.session = {
+      status: "pending",
+      tasks: [{ key: "choose-organization" }],
+    };
+
+    renderLogin();
+    fireEvent.change(screen.getByPlaceholderText("you@company.com"), {
+      target: { value: "user@example.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("••••••••"), {
+      target: { value: "pw" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(mockSignOut).toHaveBeenCalled();
+      expect(screen.getByText(/choose-organization/i)).toBeInTheDocument();
+    });
+  });
+
+  it("recovers from 'Session already exists' with no detectable blocker — generic copy", async () => {
+    mockCreate.mockRejectedValue({
+      errors: [{ code: "session_exists", message: "You're already signed in." }],
+    });
+    mockSignOut.mockResolvedValue(undefined);
+    // No detectable blocker — session is null after signOut.
+    mockClerkSession.session = null;
+
+    renderLogin();
+    fireEvent.change(screen.getByPlaceholderText("you@company.com"), {
+      target: { value: "user@example.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("••••••••"), {
+      target: { value: "pw" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(mockSignOut).toHaveBeenCalled();
+      expect(screen.getByText(/stuck.*signed you out/i)).toBeInTheDocument();
+    });
+  });
+
+  it("happy-path complete + active session navigates as before (no false positive on healthy session)", async () => {
+    mockCreate.mockResolvedValue({ status: "complete", createdSessionId: "sess-good" });
+    mockSetActive.mockResolvedValue(undefined);
+    mockClerkSession.session = {
+      status: "active",
+      tasks: [],
+    };
+
+    renderLogin();
+    fireEvent.change(screen.getByPlaceholderText("you@company.com"), {
+      target: { value: "user@example.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("••••••••"), {
+      target: { value: "pw" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith("/dashboard");
+    });
   });
 });
