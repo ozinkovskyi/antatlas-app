@@ -1002,4 +1002,53 @@ describe("FreshnessPage (post-Option D)", () => {
       expect(screen.queryByTestId("detail-panel")).not.toBeInTheDocument();
     });
   });
+
+  // S2.review-fix — MyQueuePage's "Open" button deeplinks here with
+  // `?matchId=...`. FreshnessPage must find the row whose matchId
+  // equals the param and open its DetailPanel; otherwise the deeplink
+  // is a dead pointer.
+  describe("matchId deeplink from MyQueuePage", () => {
+    it("opens the DetailPanel for the row whose matchId matches the URL param", () => {
+      const item = makeItem({ id: "fs-target", matchId: "match-42", pageTitle: "Target row" });
+      const other = makeItem({ id: "fs-other", matchId: "match-99", pageTitle: "Other row" });
+      mockUseFreshnessPages.mockReturnValue({ data: [item, other] });
+      render(
+        <TooltipProvider>
+          <MemoryRouter initialEntries={["/dashboard?matchId=match-42"]}>
+            <FreshnessPage />
+          </MemoryRouter>
+        </TooltipProvider>,
+      );
+      const panel = screen.getByTestId("detail-panel");
+      expect(panel.getAttribute("data-item-id")).toBe("fs-target");
+    });
+
+    it("toasts when no row in the loaded data carries the requested matchId", () => {
+      mockUseFreshnessPages.mockReturnValue({
+        data: [makeItem({ id: "fs-1", matchId: "match-different" })],
+      });
+      render(
+        <TooltipProvider>
+          <MemoryRouter initialEntries={["/dashboard?matchId=match-missing"]}>
+            <FreshnessPage />
+          </MemoryRouter>
+        </TooltipProvider>,
+      );
+      // No panel should be auto-opened.
+      expect(screen.queryByTestId("detail-panel")).not.toBeInTheDocument();
+      // Toast surfaces a graceful "we couldn't find it" message.
+      expect(mockToast).toHaveBeenCalledTimes(1);
+      const toastArgs = mockToast.mock.calls[0]![0] as { title: string };
+      expect(toastArgs.title).toMatch(/couldn't open/i);
+    });
+
+    it("does NOT toast or open anything when the URL has no matchId param (no-op on normal nav)", () => {
+      mockUseFreshnessPages.mockReturnValue({
+        data: [makeItem({ id: "fs-1", matchId: "match-1" })],
+      });
+      renderPage();
+      expect(screen.queryByTestId("detail-panel")).not.toBeInTheDocument();
+      expect(mockToast).not.toHaveBeenCalled();
+    });
+  });
 });

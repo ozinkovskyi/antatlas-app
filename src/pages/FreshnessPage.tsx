@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { RefreshCw, AlertCircle, Loader2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import SummaryBar from "@/components/dashboard/SummaryBar";
@@ -177,6 +178,33 @@ export default function FreshnessPage() {
   // Elapsed time uses CLIENT time since click — no server clock involvement, always sane
   const [elapsedMs, setElapsedMs] = useState(0);
   const { toast } = useToast();
+
+  // S2.review-fix — deeplink from MyQueuePage's "Open" button. When
+  // the URL carries `?matchId=...`, find the freshness row whose
+  // match matches and open its DetailPanel. The param is consumed
+  // once and stripped so refreshing the page doesn't keep re-opening
+  // the drawer after the user closes it. Toast when the row isn't
+  // loaded (filter, deleted, paged out) so the user isn't left
+  // wondering where it went.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedMatchId = searchParams.get("matchId");
+  useEffect(() => {
+    if (!linkedMatchId || docData.length === 0) return;
+    const hit = docData.find((d) => d.matchId === linkedMatchId);
+    if (hit) {
+      setSelectedItemId(hit.id);
+    } else {
+      toast({
+        title: "Couldn't open that row",
+        description:
+          "The matching freshness row isn't loaded — it may be filtered out or no longer exists.",
+      });
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete("matchId");
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedMatchId, docData.length]);
 
   // Hand off from optimistic to backend state as soon as backend confirms anything new
   useEffect(() => {
