@@ -55,6 +55,14 @@ vi.mock("@/hooks/useSyncStatus", () => ({
   useSyncStatus: () => ({ data: [], hasActiveOrgSync: false, getRepoSync: () => null }),
 }));
 
+// L2 — ClerkOrgSection (mounted by SettingsPage for Owner) needs Clerk SDK stub.
+vi.mock("@clerk/clerk-react", () => ({
+  useOrganizationList: () => ({ isLoaded: true, userMemberships: { data: [] } }),
+}));
+vi.mock("@/hooks/useLinkClerkOrg", () => ({
+  useLinkClerkOrg: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
 vi.mock("@/components/settings/FreshnessTuningPanel", () => ({
   FreshnessTuningPanel: () => <div data-testid="freshness-tuning-stub" />,
 }));

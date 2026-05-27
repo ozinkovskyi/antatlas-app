@@ -51,6 +51,16 @@ vi.mock("@/hooks/useSyncStatus", () => ({
   useSyncStatus: () => ({ data: [], hasActiveOrgSync: false, getRepoSync: () => null }),
 }));
 
+// L2 — ClerkOrgSection (mounted by SettingsPage for Owner) reads
+// useOrganizationList from Clerk SDK. Tests don't care about its output;
+// stub to empty so the section renders the empty/loading state cleanly.
+vi.mock("@clerk/clerk-react", () => ({
+  useOrganizationList: () => ({ isLoaded: true, userMemberships: { data: [] } }),
+}));
+vi.mock("@/hooks/useLinkClerkOrg", () => ({
+  useLinkClerkOrg: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
 // Stub the heavy panels with identifiable markers — the test only
 // cares whether they're in the DOM, not what they render.
 vi.mock("@/components/settings/FreshnessTuningPanel", () => ({

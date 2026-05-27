@@ -16,6 +16,7 @@ import { FreshnessTuningPanel } from "@/components/settings/FreshnessTuningPanel
 import { RetentionPanel } from "@/components/settings/RetentionPanel";
 import { DrafterBudgetPanel } from "@/components/settings/DrafterBudgetPanel";
 import { ConfluenceAiDraftsSection } from "@/components/settings/ConfluenceAiDraftsSection";
+import { ClerkOrgSection } from "@/components/settings/ClerkOrgSection";
 import { useTeamMembers, useUpdateMemberRole, useRemoveMember } from "@/hooks/useTeamMembers";
 import { useAuditEvents } from "@/hooks/useAuditLog";
 
@@ -553,6 +554,10 @@ export default function SettingsPage() {
         </div>
       )}
 
+      {/* L2 — Clerk org link card. Owner-only. Lets the owner self-serve
+          the manual SQL bridge between AntAtlas Org and Clerk Org so
+          team invites from Clerk dashboard land in the members list. */}
+      <ClerkOrgSection />
       {/* A8 — Organization members (Tier A). Lists every membership row
           for the resolved org. Raw clerkUserIds are shown today; display
           names are a Tier B / follow-up enrichment. */}
