@@ -3,11 +3,11 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-// S2.3 — TopBar surfaces the caller's role in the chrome so users know
-// what they can do before clicking anything. Test pins:
-//   • chip renders when useMe returns a membership
-//   • chip is hidden when membership is missing (org with no membership row)
-//   • per-role tone class
+// S2.3 — TopBar surfaces the caller's role inside the Account dropdown
+// (moved out of the always-visible header on 2026-05-27 — see TopBar
+// docstring). Tests open the dropdown via the account-trigger button,
+// then assert chip presence + per-role tone. Orphan users (no
+// membership) get no row at all.
 
 const mockUseMe = vi.fn();
 const mockUseUser = vi.fn();
@@ -25,6 +25,25 @@ vi.mock("react-router-dom", async (importOriginal) => {
   const real = await importOriginal<typeof import("react-router-dom")>();
   return { ...real, useNavigate: () => mockUseNavigate() };
 });
+
+// Radix DropdownMenu uses pointerEvents/PointerCapture which jsdom can't
+// dispatch from fireEvent.click — content stays gated. Stub the menu so
+// the trigger renders as its child and content renders inline. Tests can
+// then read role-chip + role-row directly without orchestrating the
+// pointer dance. Layout-wise this is equivalent (Trigger uses `asChild`
+// in TopBar, so the actual rendered DOM in production is the same button).
+vi.mock("@/components/ui/dropdown-menu", () => ({
+  DropdownMenu: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  DropdownMenuTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  DropdownMenuContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DropdownMenuItem: ({ children, onSelect }: { children: React.ReactNode; onSelect?: () => void }) => (
+    <div onClick={onSelect}>{children}</div>
+  ),
+  DropdownMenuLabel: ({ children, ...rest }: { children: React.ReactNode } & React.HTMLAttributes<HTMLDivElement>) => (
+    <div {...rest}>{children}</div>
+  ),
+  DropdownMenuSeparator: () => <hr />,
+}));
 
 import TopBar from "../components/dashboard/TopBar";
 
@@ -103,5 +122,6 @@ describe("TopBar — role chip", () => {
     });
     renderBar();
     expect(screen.queryByTestId("topbar-role-chip")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("topbar-role-row")).not.toBeInTheDocument();
   });
 });

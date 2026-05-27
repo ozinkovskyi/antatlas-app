@@ -101,12 +101,15 @@ describe("MyQueuePage", () => {
     expect(screen.getByTestId("my-queue-error")).toBeInTheDocument();
   });
 
-  it("shows the empty state when the user has no assigned proposals", () => {
+  it("shows the empty state when the queue is empty", () => {
     mockUseProposals.mockReturnValue({ data: [], isLoading: false, isError: false });
     render(<MyQueuePage />);
     const empty = screen.getByTestId("my-queue-empty");
     expect(empty).toBeInTheDocument();
-    expect(empty).toHaveTextContent(/Nothing assigned to you/);
+    // Copy update 2026-05-27: My queue is now org-wide for Owner/Approver,
+    // so the empty state no longer mentions Champion-assignment as the
+    // remedy. New copy reflects "nothing to act on right now".
+    expect(empty).toHaveTextContent(/No open proposals/);
   });
 
   it("renders one row per proposal with title + state badge + Open link", () => {

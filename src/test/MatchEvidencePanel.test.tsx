@@ -555,3 +555,58 @@ describe("MatchEvidencePanel — every backend SignalType renders without undefi
     expect(container.textContent ?? "").not.toMatch(/undefined/i);
   });
 });
+
+// S2.4-extension — isViewer prop hides every write affordance while keeping
+// the read-only audit surface (header, target, freshness, signals) intact.
+describe("MatchEvidencePanel — isViewer hides write affordances", () => {
+  it("hides Approve / Reject / Defer / Edit on reviewable statuses", () => {
+    render(
+      <MatchEvidencePanel
+        evidence={makeEvidence({ status: "needs_review", freshness: null })}
+        isViewer
+        onEdit={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId("review-actions")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("action-approve")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("action-reject")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("action-defer")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("action-edit")).not.toBeInTheDocument();
+  });
+
+  it("hides Restore on rejected/deferred", () => {
+    render(
+      <MatchEvidencePanel
+        evidence={makeEvidence({ status: "rejected", freshness: null })}
+        isViewer
+      />,
+    );
+    expect(screen.queryByTestId("review-actions-restore")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("action-restore")).not.toBeInTheDocument();
+  });
+
+  it("hides Re-open for review on confirmed", () => {
+    render(
+      <MatchEvidencePanel
+        evidence={makeEvidence({ status: "confirmed" })}
+        isViewer
+        onEdit={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId("review-actions-unconfirm")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("action-unconfirm")).not.toBeInTheDocument();
+  });
+
+  it("still renders evidence + target + freshness for Viewer (drawer stays a useful audit surface)", () => {
+    render(
+      <MatchEvidencePanel
+        evidence={makeEvidence({ status: "auto_linked" })}
+        isViewer
+      />,
+    );
+    expect(screen.getByTestId("match-status-banner")).toBeInTheDocument();
+    expect(screen.getByTestId("match-target")).toBeInTheDocument();
+    expect(screen.getByTestId("match-freshness")).toBeInTheDocument();
+    expect(screen.getByTestId("evidence-strong")).toBeInTheDocument();
+  });
+});

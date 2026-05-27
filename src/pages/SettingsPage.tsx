@@ -16,8 +16,7 @@ import { FreshnessTuningPanel } from "@/components/settings/FreshnessTuningPanel
 import { RetentionPanel } from "@/components/settings/RetentionPanel";
 import { DrafterBudgetPanel } from "@/components/settings/DrafterBudgetPanel";
 import { ConfluenceAiDraftsSection } from "@/components/settings/ConfluenceAiDraftsSection";
-import { ClerkOrgSection } from "@/components/settings/ClerkOrgSection";
-import { useTeamMembers, useUpdateMemberRole, useRemoveMember } from "@/hooks/useTeamMembers";
+import { useTeamMembers, useUpdateMemberRole } from "@/hooks/useTeamMembers";
 import { useAuditEvents } from "@/hooks/useAuditLog";
 
 const densityOptions: { value: Density; label: string; description: string; lineCount: number; gap: string }[] = [
@@ -328,13 +327,16 @@ export default function SettingsPage() {
                 {syncingRepos ? "Syncing..." : "Done on GitHub? Sync now"}
               </button>
             )}
-            <button
-              onClick={handleManageRepos}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
-            >
-              <ExternalLink className="h-3 w-3" />
-              Manage access on GitHub
-            </button>
+            {isOwner && (
+              <button
+                onClick={handleManageRepos}
+                data-testid="manage-access-github"
+                className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+              >
+                <ExternalLink className="h-3 w-3" />
+                Manage access on GitHub
+              </button>
+            )}
           </div>
         </div>
 
@@ -554,10 +556,6 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {/* L2 — Clerk org link card. Owner-only. Lets the owner self-serve
-          the manual SQL bridge between AntAtlas Org and Clerk Org so
-          team invites from Clerk dashboard land in the members list. */}
-      <ClerkOrgSection />
       {/* A8 — Organization members (Tier A). Lists every membership row
           for the resolved org. Raw clerkUserIds are shown today; display
           names are a Tier B / follow-up enrichment. */}
@@ -589,12 +587,14 @@ function AttributionLine({
   } | null;
 }) {
   if (!attribution) return null;
-  // B1 — prefer resolved display name; fall back to raw clerkUserId; then
-  // to "Unknown" only when nothing at all is captured.
+  // B1 — prefer resolved display name; fall back to raw clerkUserId.
+  // 2026-05-27: if neither is captured (legacy connections from before
+  // attribution tracking), hide the whole row rather than render a
+  // confidence-destroying "Connected by Unknown" string.
   const originalName =
     attribution.originallyConnectedBy?.displayName ??
     attribution.originallyConnectedByClerkUserId ??
-    "Unknown";
+    null;
   const refresherName =
     attribution.lastRefreshedBy?.displayName ??
     attribution.lastRefreshedByClerkUserId;
@@ -603,15 +603,20 @@ function AttributionLine({
     refresherName &&
     attribution.lastRefreshedByClerkUserId !==
       attribution.originallyConnectedByClerkUserId;
+  if (!originalName && !showRefresher) return null;
   return (
     <div
       data-testid="connection-attribution"
       className="mt-0.5 text-2xs text-muted-foreground"
       title={attribution.originallyConnectedByClerkUserId ?? undefined}
     >
-      Connected by {originalName}
-      {showRefresher && <> · last refreshed by {refresherName}</>}
-      {refreshedAt && (
+      {originalName && <>Connected by {originalName}</>}
+      {showRefresher && (
+        <>
+          {originalName && " · "}last refreshed by {refresherName}
+        </>
+      )}
+      {refreshedAt && originalName && (
         <> on {new Date(refreshedAt).toLocaleDateString()}</>
       )}
     </div>
@@ -925,6 +930,45 @@ function GitHubIntegrationRow({
 // B2 — surfaces OrgAuditEvent rows (A7) so the customer can see "who
 // did what this week" without DB access. Last 20 events, action chip,
 // actor name, relative time.
+// Pilot feedback 2026-05-27 — the raw machine action strings
+// (`confluence.sync.requested` etc) are devops jargon, not customer
+// signal. Map known actions to sentence-cased human labels; fall back
+// to a humanized split for unknown values so we never render a bare
+// machine string. The full action string lives in the row's `title`
+// attribute for support / debugging.
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  "org.created": "Organization created",
+  "org.clerk_linked": "Linked to Clerk organization",
+  "org.member.seeded": "Member added (dev seed)",
+  "member.removed": "Member removed",
+  "member.role.changed": "Member role changed",
+  "github.connected": "GitHub connected",
+  "github.sync.requested": "GitHub sync started",
+  "confluence.sync.requested": "Confluence sync started",
+  "confluence.sync.cancelled": "Confluence sync cancelled",
+  "repo.deleted": "Repository removed",
+  "repo.sync.requested": "Repository sync started",
+  "sync.requested": "Sync started",
+  "settings.freshness.updated": "Freshness settings updated",
+  "settings.slack.updated": "Slack settings updated",
+  "settings.llm_features.updated": "AI features updated",
+  "doc_source.evergreen.toggled": "Evergreen flag changed",
+  "doc_source.macro_strip.toggled": "Macro-strip setting changed",
+  "champion.created": "Champion assigned",
+  "champion.deleted": "Champion removed",
+  "proposal.approved": "Doc update approved",
+  "proposal.dismissed": "Doc update dismissed",
+  "proposal.draft.retried": "Draft retry requested",
+};
+
+function humanizeAuditAction(action: string): string {
+  const known = AUDIT_ACTION_LABELS[action];
+  if (known) return known;
+  // Fallback: "x.y.z" → "X y z". Replace underscores with spaces too.
+  const words = action.replace(/_/g, " ").split(".").join(" ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 function RecentActivitySection() {
   const { data, isLoading, isError } = useAuditEvents();
   const items = data?.items ?? [];
@@ -961,12 +1005,12 @@ function RecentActivitySection() {
               className="px-4 py-2 flex items-center justify-between gap-2"
             >
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-medium text-foreground truncate">
-                  <span className="font-mono text-2xs text-muted-foreground mr-1.5">
-                    {ev.action}
-                  </span>
+                <div className="text-xs font-medium text-foreground flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                  <span title={ev.action}>{humanizeAuditAction(ev.action)}</span>
                   {ev.actor && (
-                    <span title={ev.actor.clerkUserId}>by {ev.actor.displayName}</span>
+                    <span title={ev.actor.clerkUserId} className="truncate text-muted-foreground font-normal">
+                      by {ev.actor.displayName}
+                    </span>
                   )}
                 </div>
               </div>
@@ -990,7 +1034,6 @@ function OrganizationMembersSection() {
   const { data: members, isLoading, isError } = useTeamMembers();
   const { data: me } = useMe();
   const updateRole = useUpdateMemberRole();
-  const removeMember = useRemoveMember();
   // B10/B11 — UI gating: Owner-only buttons. Backend re-checks via
   // requireRole so this is convenience, not security.
   const isOwner = me?.membership?.role === "Owner";
@@ -1006,36 +1049,6 @@ function OrganizationMembersSection() {
           </span>
         )}
       </div>
-      {isOwner && (
-        <div
-          data-testid="members-help"
-          className="border-b border-border px-4 py-2.5 text-2xs text-muted-foreground bg-muted/30 space-y-1"
-        >
-          <p>
-            Invite teammates from your{" "}
-            <a
-              href="https://dashboard.clerk.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline hover:text-foreground"
-            >
-              Clerk dashboard
-            </a>
-            . They appear here once they accept. New Clerk{" "}
-            <code className="rounded bg-card px-1 py-0.5 font-mono">admin</code>{" "}
-            members land as <span className="text-foreground">Owner</span>;{" "}
-            <code className="rounded bg-card px-1 py-0.5 font-mono">basic_member</code>{" "}
-            lands as <span className="text-foreground">Viewer</span>.
-          </p>
-          <p>
-            Roles:{" "}
-            <span className="text-foreground">Owner</span> manages settings + members,{" "}
-            <span className="text-foreground">Approver</span> reviews proposals,{" "}
-            <span className="text-foreground">Viewer</span> reads only. Promote a
-            Viewer to Approver when they're ready to act on doc-update suggestions.
-          </p>
-        </div>
-      )}
       {isLoading ? (
         <div className="px-4 py-6 text-center text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin mx-auto mb-2" />
@@ -1071,10 +1084,11 @@ function OrganizationMembersSection() {
                   </div>
                   <RoleChip role={m.role} />
                 </div>
-                <div className="text-2xs text-muted-foreground">
-                  {m.email ? <span>{m.email} · </span> : null}
-                  joined {new Date(m.joinedAt).toLocaleDateString()}
-                </div>
+                {m.email && (
+                  <div className="text-2xs text-muted-foreground">
+                    {m.email}
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 {m.deactivatedAt ? (
@@ -1086,42 +1100,14 @@ function OrganizationMembersSection() {
                     Active
                   </span>
                 )}
-                {isOwner && !m.deactivatedAt && m.clerkUserId !== me?.userId && (
-                  <>
-                    {m.role === "Viewer" && (
-                      <button
-                        onClick={() => updateRole.mutate({ id: m.id, role: "Approver" })}
-                        disabled={updateRole.isPending}
-                        className="text-2xs px-1.5 py-0.5 border border-border rounded hover:bg-muted transition-colors disabled:opacity-50"
-                      >
-                        Promote
-                      </button>
-                    )}
-                    {m.role === "Approver" && (
-                      <button
-                        onClick={() => updateRole.mutate({ id: m.id, role: "Viewer" })}
-                        disabled={updateRole.isPending}
-                        className="text-2xs px-1.5 py-0.5 border border-border rounded hover:bg-muted transition-colors disabled:opacity-50"
-                      >
-                        Demote
-                      </button>
-                    )}
-                    <button
-                      onClick={() => {
-                        if (
-                          confirm(
-                            `Remove ${m.displayName ?? m.clerkUserId} from this org? They'll lose access immediately. To fully off-board them, also remove from your Clerk dashboard.`,
-                          )
-                        ) {
-                          removeMember.mutate(m.id);
-                        }
-                      }}
-                      disabled={removeMember.isPending}
-                      className="text-2xs px-1.5 py-0.5 border border-border rounded text-muted-foreground hover:text-destructive hover:border-destructive transition-colors disabled:opacity-50"
-                    >
-                      Remove
-                    </button>
-                  </>
+                {isOwner && !m.deactivatedAt && m.clerkUserId !== me?.userId && m.role === "Viewer" && (
+                  <button
+                    onClick={() => updateRole.mutate({ id: m.id, role: "Approver" })}
+                    disabled={updateRole.isPending}
+                    className="text-2xs px-1.5 py-0.5 border border-border rounded hover:bg-muted transition-colors disabled:opacity-50"
+                  >
+                    Promote
+                  </button>
                 )}
               </div>
             </div>

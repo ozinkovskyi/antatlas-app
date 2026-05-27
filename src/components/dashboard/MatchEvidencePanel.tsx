@@ -81,11 +81,16 @@ interface ReviewHandlers {
 interface Props extends ReviewHandlers {
   evidence: MatchEvidence;
   pending?: boolean;
+  // S2.4-extension — when true, hide every write affordance (Approve / Reject /
+  // Defer / Edit / Restore / Re-open). Evidence, signals, freshness, and target
+  // stay visible so the drawer remains a useful read-only audit surface.
+  isViewer?: boolean;
 }
 
 export default function MatchEvidencePanel({
   evidence,
   pending = false,
+  isViewer = false,
   onApprove,
   onReject,
   onDefer,
@@ -107,10 +112,10 @@ export default function MatchEvidencePanel({
   // `rejected`/`deferred` get a Restore CTA so reviewers acting from the
   // drawer aren't stuck on an archived row.
   const showReviewActions =
-    status === "needs_review" || status === "auto_linked" || status === "unmapped";
+    !isViewer && (status === "needs_review" || status === "auto_linked" || status === "unmapped");
   const showApprove = status === "needs_review" || status === "auto_linked";
-  const showRestore = status === "rejected" || status === "deferred";
-  const showUnconfirm = status === "confirmed";
+  const showRestore = !isViewer && (status === "rejected" || status === "deferred");
+  const showUnconfirm = !isViewer && status === "confirmed";
 
   return (
     <section

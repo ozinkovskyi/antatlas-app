@@ -84,14 +84,6 @@ vi.mock("@/hooks/useSyncStatus", () => ({
   useSyncStatus: () => ({ data: [], hasActiveOrgSync: false, getRepoSync: () => null }),
 }));
 
-// L2 — ClerkOrgSection (mounted by SettingsPage for Owner) needs Clerk SDK stub.
-vi.mock("@clerk/clerk-react", () => ({
-  useOrganizationList: () => ({ isLoaded: true, userMemberships: { data: [] } }),
-}));
-vi.mock("@/hooks/useLinkClerkOrg", () => ({
-  useLinkClerkOrg: () => ({ mutate: vi.fn(), isPending: false }),
-}));
-
 vi.mock("@/components/settings/FreshnessTuningPanel", () => ({
   FreshnessTuningPanel: () => <div data-testid="freshness-tuning-stub" />,
 }));
@@ -143,13 +135,15 @@ describe("SettingsPage — members role chips", () => {
 
   it("does not duplicate the role text in the meta line below the chip", () => {
     // Regression guard: chip + meta-line both saying "Owner" would be visual noise.
+    // Also (2026-05-27): the meta line is now the email only — "joined <date>"
+    // was removed per pilot feedback (visual noise; joined-date lives in audit).
     renderPage();
     const rows = screen.getAllByTestId("team-member-row");
     const ownerRow = rows.find((r) => r.textContent?.includes("Alice Owner"));
     expect(ownerRow).toBeDefined();
-    // The meta line should now say "joined …" not "Owner · joined …".
     const meta = ownerRow!.querySelector(".text-2xs.text-muted-foreground");
-    expect(meta?.textContent).toMatch(/joined/);
+    expect(meta?.textContent).toBe("alice@acme.com");
     expect(meta?.textContent).not.toMatch(/Owner/);
+    expect(meta?.textContent).not.toMatch(/joined/);
   });
 });

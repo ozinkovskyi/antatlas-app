@@ -43,7 +43,6 @@ export default function TopBar() {
         <span className="truncate text-sm font-semibold tracking-tight text-foreground">{me?.org.name ?? "—"}</span>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        {me?.membership && <RoleChip role={me.membership.role} />}
         <ThemeToggle />
         <button
           type="button"
@@ -56,6 +55,7 @@ export default function TopBar() {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
+              data-testid="topbar-account-trigger"
               className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-muted transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-medium">
@@ -66,6 +66,15 @@ export default function TopBar() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuLabel className="font-normal text-xs text-muted-foreground">Account</DropdownMenuLabel>
+            {me?.membership && (
+              <DropdownMenuLabel
+                data-testid="topbar-role-row"
+                className="flex items-center justify-between gap-2 font-normal text-xs text-muted-foreground"
+              >
+                <span>Role</span>
+                <RoleChip role={me.membership.role} />
+              </DropdownMenuLabel>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem className="cursor-pointer text-sm" onSelect={handleLogout}>
               <LogOut className="mr-2 h-3.5 w-3.5" strokeWidth={1.75} />
@@ -78,12 +87,11 @@ export default function TopBar() {
   );
 }
 
-// S2.3 — first-contact trust signal per the Staff-Eng review:
-// surface the caller's role in the chrome so they know what they're
-// allowed to do before clicking anything. Same palette as the
-// SettingsPage role chip — Owner=success, Approver=accent,
-// Viewer=muted — so a user moving between TopBar + Members reads the
-// same visual language.
+// S2.3 — caller's role in the chrome. 2026-05-27: moved from the always-
+// visible header into the Account dropdown to reduce header noise (pilot
+// feedback). Same palette as the SettingsPage role chip — Owner=success,
+// Approver=accent, Viewer=muted — so the visual language stays uniform
+// between Account menu + Members list.
 const ROLE_CHIP_STYLE: Record<"Owner" | "Approver" | "Viewer", string> = {
   Owner: "text-success bg-success/10 border-success/20",
   Approver: "text-accent bg-accent/10 border-accent/20",
@@ -96,7 +104,7 @@ function RoleChip({ role }: { role: "Owner" | "Approver" | "Viewer" }) {
       data-testid="topbar-role-chip"
       data-role={role}
       title={`Your role in this org: ${role}`}
-      className={`hidden sm:inline-flex shrink-0 rounded border px-1.5 py-0.5 text-2xs font-medium ${ROLE_CHIP_STYLE[role]}`}
+      className={`inline-flex shrink-0 rounded border px-1.5 py-0.5 text-2xs font-medium ${ROLE_CHIP_STYLE[role]}`}
     >
       {role}
     </span>

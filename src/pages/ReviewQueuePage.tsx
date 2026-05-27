@@ -19,6 +19,7 @@ import {
 } from "@/hooks/useMatchEvidence";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
+import { useMe } from "@/hooks/useMe";
 import MatchEvidencePanel from "@/components/dashboard/MatchEvidencePanel";
 import {
   Dialog,
@@ -320,6 +321,7 @@ function RowActions({
   item,
   focused,
   pending,
+  isViewer,
   onApprove,
   onReject,
   onDefer,
@@ -329,12 +331,34 @@ function RowActions({
   item: ReviewQueueItem;
   focused: boolean;
   pending: boolean;
+  isViewer: boolean;
   onApprove: (item: ReviewQueueItem) => void;
   onReject: (item: ReviewQueueItem) => void;
   onDefer: (item: ReviewQueueItem) => void;
   onAssign: (item: ReviewQueueItem) => void;
   onRestore: (item: ReviewQueueItem) => void;
 }) {
+  // Viewers see no write controls (parity with the confirmed-row "—" cell).
+  // Backend re-enforces via requireRole on matches.ts; this is UX polish so
+  // the action column collapses instead of showing buttons that 403 on click.
+  if (isViewer) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            data-testid={`row-actions-viewer-${item.matchId}`}
+            className="text-muted-foreground/40 text-2xs"
+          >
+            —
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top">
+          Read-only — Approver role required to act on matches.
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+
   if (item.status === "confirmed") {
     return (
       <Tooltip>
@@ -489,6 +513,8 @@ export default function ReviewQueuePage() {
   // Repo diagnostics deeplink lands here with `?repoId=…` to scope the
   // queue to matches whose target is one repository.
   const repoId = searchParams.get("repoId") ?? "";
+  const { data: me } = useMe();
+  const isViewer = me?.membership?.role === "Viewer";
   const [page, setPage] = useState(1);
   const [selectedItem, setSelectedItem] = useState<ReviewQueueItem | null>(null);
   const [rejectingItem, setRejectingItem] = useState<ReviewQueueItem | null>(null);
@@ -823,6 +849,11 @@ export default function ReviewQueuePage() {
         if (tag === "INPUT" || tag === "TEXTAREA") return;
       }
       if (items.length === 0 && e.key !== "?" && e.key !== "/") return;
+      // Viewers keep navigation (j/k/Enter/?/Slash) but cannot trigger writes.
+      // Mirrors RowActions hiding the buttons + backend requireRole on matches.ts.
+      if (isViewer && (e.key === "a" || e.key === "r" || e.key === "d" || e.key === "u")) {
+        return;
+      }
       switch (e.key) {
         case "j":
         case "ArrowDown":
@@ -919,7 +950,7 @@ export default function ReviewQueuePage() {
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [items, focusedIndex, selectedItem, rejectingItem, helpOpen, pendingMatchId, handleApprove, handleReject, handleDefer, handleAssign, handleRestore]);
+  }, [items, focusedIndex, selectedItem, rejectingItem, helpOpen, pendingMatchId, isViewer, handleApprove, handleReject, handleDefer, handleAssign, handleRestore]);
 
   const activeTab = activeTabFor(status);
   const tabs = useMemo(
@@ -1233,6 +1264,7 @@ export default function ReviewQueuePage() {
                         item={item}
                         focused={focused}
                         pending={pendingMatchId === item.matchId}
+                        isViewer={isViewer}
                         onApprove={handleApprove}
                         onReject={handleReject}
                         onDefer={handleDefer}
@@ -1291,6 +1323,7 @@ export default function ReviewQueuePage() {
         // that row mid-flight, could fire a second mutation against the same
         // match.
         pending={selectedItem ? pendingMatchId === selectedItem.matchId : false}
+        isViewer={isViewer}
         onClose={() => setSelectedItem(null)}
         onRequestReject={(item) => {
           setSelectedItem(null);
@@ -1571,6 +1604,7 @@ function KeyboardHelpDialog({ open, onClose }: { open: boolean; onClose: () => v
 function MatchDrawer({
   item,
   pending,
+  isViewer,
   onClose,
   onRequestReject,
   onApprove,
@@ -1581,6 +1615,7 @@ function MatchDrawer({
 }: {
   item: ReviewQueueItem | null;
   pending: boolean;
+  isViewer: boolean;
   onClose: () => void;
   onRequestReject: (item: ReviewQueueItem) => void;
   onApprove: (item: ReviewQueueItem) => void;
@@ -1674,6 +1709,7 @@ function MatchDrawer({
               <MatchEvidencePanel
                 evidence={data}
                 pending={pending}
+                isViewer={isViewer}
                 onApprove={() => onApprove(item)}
                 onReject={() => onRequestReject(item)}
                 onDefer={() => onDefer(item)}

@@ -4,12 +4,12 @@ import { useProposals } from "@/hooks/useProposals";
 import { useMe } from "@/hooks/useMe";
 import type { DocUpdateProposal } from "@/data/types";
 
-// S2.1 — "My queue" surfaces proposals where the current user is a
-// Champion of the matched service (backend filter `?assignedTo=me`).
-// Empty when the user holds no Championships; that's intentional — the
-// page exists to demonstrate the Champion gate, not to duplicate the
-// org-wide Freshness view. Owners + Approvers still see all open
-// proposals on the default Freshness surface.
+// S2.1 — "My queue" lists doc-update proposals that need attention.
+// 2026-05-27: backend filter `?assignedTo=me` now returns the org-wide
+// open list for Owner + Approver (the acting roles); Viewer keeps the
+// Champion-only filter (typically empty). The "Yours" badge still
+// highlights Champion-owned rows so an Owner who is also Champion of
+// a service can visually pick out their own subset.
 
 export default function MyQueuePage() {
   const me = useMe();
@@ -25,8 +25,9 @@ export default function MyQueuePage() {
             <ListChecks className="h-4 w-4" /> My queue
           </h1>
           <p className="mt-1 text-xs text-muted-foreground max-w-2xl">
-            Doc-update proposals for services you Champion. Approve to write
+            Open doc-update proposals that need attention. Approve to write
             back to the doc; dismiss if the suggested change is wrong.
+            Rows you Champion are marked with the "Yours" badge.
           </p>
         </div>
         {role && (
@@ -75,11 +76,11 @@ function EmptyState() {
       <div className="mx-auto mb-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-success/10">
         <ListChecks className="h-4 w-4 text-success" />
       </div>
-      <p className="text-xs font-semibold text-foreground">Nothing assigned to you.</p>
+      <p className="text-xs font-semibold text-foreground">No open proposals.</p>
       <p className="mt-1 max-w-md mx-auto text-2xs text-muted-foreground">
-        This queue shows proposals on services you Champion. If you expected
-        items here, ask an Owner to assign you as Champion of the matching
-        service in Settings → Champions.
+        Nothing in the queue right now. New proposals appear here as the
+        engine detects doc drift across your synced repos and Confluence
+        pages.
       </p>
     </div>
   );

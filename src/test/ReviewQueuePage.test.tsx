@@ -30,6 +30,14 @@ vi.mock("../hooks/use-toast", () => ({
   useToast: () => ({ toast: mockToast }),
 }));
 
+// useMe powers Viewer/Approver/Owner role gating on the page. Default is Owner
+// so the pre-existing test cases (which all assert action buttons) keep passing
+// without per-test setup. The Viewer-gating describe block overrides this.
+const mockUseMe = vi.fn();
+vi.mock("../hooks/useMe", () => ({
+  useMe: () => mockUseMe(),
+}));
+
 import ReviewQueuePage from "../pages/ReviewQueuePage";
 import { TooltipProvider } from "../components/ui/tooltip";
 
@@ -115,6 +123,14 @@ const baseEvidence = {
 describe("ReviewQueuePage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUseMe.mockReturnValue({
+      data: {
+        userId: "u-owner",
+        org: { id: "o-1", name: "Acme", clerkOrgId: null },
+        membership: { role: "Owner", joinedAt: "2026-01-01T00:00:00Z" },
+        connections: { github: { connected: false }, confluence: { connected: false } },
+      },
+    });
     // Default: no row selected → useMatchEvidence is called with null and returns idle.
     mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
     mockUseQueueSummary.mockReturnValue({
@@ -1753,5 +1769,86 @@ describe("ReviewQueuePage", () => {
       expect(lastSearch).toContain("status=trusted");
       expect(lastSearch).toContain("spaceId=spc-abc");
     });
+  });
+});
+
+// S2.4-extension — Viewer role gating on Review queue.
+// Row buttons, drawer buttons, and write keyboard shortcuts all hide for
+// Viewers. Backend (matches.ts requireRole) is the real gate; this is the UX
+// half so the reviewer doesn't click into 403s. Navigation keys (j/k/Enter/?,
+// /) stay live so a Viewer can still scroll the queue and open evidence.
+describe("ReviewQueuePage — Viewer role gating", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseMatchEvidence.mockReturnValue({ data: undefined, isLoading: false, error: null });
+    mockUseQueueSummary.mockReturnValue({
+      data: {
+        tabs: { open: 1, trusted: 0, archive: 0 },
+        buckets: { needs_review: 1, auto_linked: 0, unmapped: 0, confirmed: 0, rejected: 0, deferred: 0 },
+      },
+    });
+    mockUseReviewQueue.mockReturnValue(pageOf([baseItem]));
+  });
+
+  function asViewer() {
+    mockUseMe.mockReturnValue({
+      data: {
+        userId: "u-viewer",
+        org: { id: "o-1", name: "Acme", clerkOrgId: null },
+        membership: { role: "Viewer", joinedAt: "2026-05-01T00:00:00Z" },
+        connections: { github: { connected: false }, confluence: { connected: false } },
+      },
+    });
+  }
+
+  function asApprover() {
+    mockUseMe.mockReturnValue({
+      data: {
+        userId: "u-approver",
+        org: { id: "o-1", name: "Acme", clerkOrgId: null },
+        membership: { role: "Approver", joinedAt: "2026-05-01T00:00:00Z" },
+        connections: { github: { connected: false }, confluence: { connected: false } },
+      },
+    });
+  }
+
+  it("renders the read-only cell instead of row action buttons for Viewer", () => {
+    asViewer();
+    renderPage();
+    expect(screen.getByTestId("row-actions-viewer-match-1")).toBeInTheDocument();
+    expect(screen.queryByTestId("approve-match-1")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("reject-match-1")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("defer-match-1")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("assign-match-1")).not.toBeInTheDocument();
+  });
+
+  it("renders action buttons for Approver (regression guard — the gate is role-conditional)", () => {
+    asApprover();
+    renderPage();
+    expect(screen.queryByTestId("row-actions-viewer-match-1")).not.toBeInTheDocument();
+    expect(screen.getByTestId("approve-match-1")).toBeInTheDocument();
+    expect(screen.getByTestId("reject-match-1")).toBeInTheDocument();
+    expect(screen.getByTestId("defer-match-1")).toBeInTheDocument();
+  });
+
+  it("write shortcuts (a/r/d/u) no-op for Viewer", () => {
+    asViewer();
+    renderPage();
+    fireEvent.keyDown(document, { key: "a" });
+    fireEvent.keyDown(document, { key: "r" });
+    fireEvent.keyDown(document, { key: "d" });
+    fireEvent.keyDown(document, { key: "u" });
+    expect(mockApproveMutate).not.toHaveBeenCalled();
+    expect(mockRejectMutate).not.toHaveBeenCalled();
+    expect(mockDeferMutate).not.toHaveBeenCalled();
+    expect(mockReviveMutate).not.toHaveBeenCalled();
+  });
+
+  it("navigation shortcuts (?, /) still work for Viewer (read-only reviewers can scan)", () => {
+    asViewer();
+    renderPage();
+    // ? opens the keyboard help dialog
+    fireEvent.keyDown(document, { key: "?" });
+    expect(screen.getByText("Keyboard shortcuts")).toBeInTheDocument();
   });
 });
