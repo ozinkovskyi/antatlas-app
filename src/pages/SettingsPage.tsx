@@ -17,7 +17,6 @@ import { RetentionPanel } from "@/components/settings/RetentionPanel";
 import { DrafterBudgetPanel } from "@/components/settings/DrafterBudgetPanel";
 import { ConfluenceAiDraftsSection } from "@/components/settings/ConfluenceAiDraftsSection";
 import { useTeamMembers, useUpdateMemberRole, useRemoveMember } from "@/hooks/useTeamMembers";
-import { useMe } from "@/hooks/useMe";
 import { useAuditEvents } from "@/hooks/useAuditLog";
 
 const densityOptions: { value: Density; label: string; description: string; lineCount: number; gap: string }[] = [
@@ -29,6 +28,12 @@ const densityOptions: { value: Density; label: string; description: string; line
 export default function SettingsPage() {
   const { density, setDensity } = useDensity();
   const { data: settings } = useSettings();
+  // S2.5 — Owner-only UI gating for forms that PUT settings. Backend
+  // already enforces via requireRole("Owner") on the matching endpoints;
+  // hiding the forms is the UX polish so Approvers don't see Save
+  // buttons that 403 on click.
+  const { data: meData } = useMe();
+  const isOwner = meData?.membership?.role === "Owner";
   const deleteRepo = useDeleteRepo();
   const api = useApi();
   const queryClient = useQueryClient();
@@ -423,19 +428,22 @@ export default function SettingsPage() {
                             {isSyncing ? "Sync in progress" : "Re-sync this repo"}
                           </TooltipContent>
                         </Tooltip>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button
-                              onClick={() => setConfirmDeleteId(repo.id)}
-                              className="rounded-md border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent side="top">
-                            Remove repository
-                          </TooltipContent>
-                        </Tooltip>
+                        {isOwner && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                data-testid={`repo-delete-${repo.id}`}
+                                onClick={() => setConfirmDeleteId(repo.id)}
+                                className="rounded-md border border-border p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive transition-colors"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="top">
+                              Remove repository
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
                       </>
                     )}
                   </div>
@@ -509,36 +517,41 @@ export default function SettingsPage() {
           peers like "Sync status" or "Appearance".
           Wrapped in a single <div> so the page's `space-y-5` treats
           toggle + collapsed-grid as ONE block — no phantom gap above
-          the zero-height grid when collapsed. */}
-      <div>
-        <button
-          type="button"
-          data-testid="settings-advanced-toggle"
-          aria-expanded={advancedExpanded}
-          aria-controls="settings-advanced-content"
-          onClick={() => setAdvancedExpanded(!advancedExpanded)}
-          className="w-full flex items-center justify-between px-1 py-2 text-left text-sm font-semibold text-foreground hover:opacity-80 transition-opacity"
-        >
-          <h2 className="text-sm font-semibold text-foreground">Advanced settings</h2>
-          <ChevronDown
-            className={`h-4 w-4 text-muted-foreground transition-transform duration-300 ease-in-out ${advancedExpanded ? "rotate-180" : ""}`}
-          />
-        </button>
-        <div
-          id="settings-advanced-content"
-          data-testid="settings-advanced-content"
-          data-expanded={advancedExpanded ? "true" : "false"}
-          className={`grid transition-[grid-template-rows] duration-300 ease-in-out ${advancedExpanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
-        >
-          <div className="overflow-hidden">
-            <div className="space-y-5 pt-3">
-              <FreshnessTuningPanel />
-              <DrafterBudgetPanel />
-              <RetentionPanel />
+          the zero-height grid when collapsed.
+          S2.5 — Owner-only. Each panel inside PUTs org-policy settings;
+          backend 403s non-Owners. Approvers/Viewers don't see the
+          disclosure at all. */}
+      {isOwner && (
+        <div data-testid="settings-advanced-block">
+          <button
+            type="button"
+            data-testid="settings-advanced-toggle"
+            aria-expanded={advancedExpanded}
+            aria-controls="settings-advanced-content"
+            onClick={() => setAdvancedExpanded(!advancedExpanded)}
+            className="w-full flex items-center justify-between px-1 py-2 text-left text-sm font-semibold text-foreground hover:opacity-80 transition-opacity"
+          >
+            <h2 className="text-sm font-semibold text-foreground">Advanced settings</h2>
+            <ChevronDown
+              className={`h-4 w-4 text-muted-foreground transition-transform duration-300 ease-in-out ${advancedExpanded ? "rotate-180" : ""}`}
+            />
+          </button>
+          <div
+            id="settings-advanced-content"
+            data-testid="settings-advanced-content"
+            data-expanded={advancedExpanded ? "true" : "false"}
+            className={`grid transition-[grid-template-rows] duration-300 ease-in-out ${advancedExpanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+          >
+            <div className="overflow-hidden">
+              <div className="space-y-5 pt-3">
+                <FreshnessTuningPanel />
+                <DrafterBudgetPanel />
+                <RetentionPanel />
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* A8 — Organization members (Tier A). Lists every membership row
           for the resolved org. Raw clerkUserIds are shown today; display

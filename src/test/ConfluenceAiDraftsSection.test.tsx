@@ -29,6 +29,14 @@ vi.mock("@/hooks/use-toast", () => ({
   useToast: () => ({ toast: mockToast }),
 }));
 
+// S2.5 — section is Owner-only. Default to Owner so the original D1
+// tests (Switch interaction) continue to work. S2.5 sub-suite below
+// overrides for Approver / Viewer.
+const mockUseMe = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/useMe", () => ({
+  useMe: () => mockUseMe(),
+}));
+
 import { ConfluenceAiDraftsSection } from "../components/settings/ConfluenceAiDraftsSection";
 
 beforeEach(() => {
@@ -36,6 +44,9 @@ beforeEach(() => {
   mockHookState.data = undefined;
   mockHookState.isLoading = false;
   mockHookState.updateIsPending = false;
+  mockUseMe.mockReturnValue({
+    data: { membership: { role: "Owner", joinedAt: "2026-01-01T00:00:00Z" } },
+  });
 });
 
 describe("ConfluenceAiDraftsSection (D1)", () => {
@@ -131,5 +142,37 @@ describe("ConfluenceAiDraftsSection (D1)", () => {
     const callArg = mockToast.mock.calls[0]![0] as { title: string; variant?: string };
     expect(callArg.title).toMatch(/failed/i);
     expect(callArg.variant).toBe("destructive");
+  });
+});
+
+describe("ConfluenceAiDraftsSection — S2.5 Owner gating", () => {
+  it("Approver sees the read-only chip, not the toggle", () => {
+    mockHookState.data = { docBodyToLLM: true, drafterTokenBudgetPerHour: 10000 };
+    mockUseMe.mockReturnValue({
+      data: { membership: { role: "Approver", joinedAt: "2026-01-01T00:00:00Z" } },
+    });
+    render(<ConfluenceAiDraftsSection />);
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    const chip = screen.getByTestId("ai-drafts-readonly");
+    expect(chip).toHaveTextContent("On");
+  });
+
+  it("Viewer sees the read-only chip with current state", () => {
+    mockHookState.data = { docBodyToLLM: false, drafterTokenBudgetPerHour: 10000 };
+    mockUseMe.mockReturnValue({
+      data: { membership: { role: "Viewer", joinedAt: "2026-01-01T00:00:00Z" } },
+    });
+    render(<ConfluenceAiDraftsSection />);
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    const chip = screen.getByTestId("ai-drafts-readonly");
+    expect(chip).toHaveTextContent("Off");
+  });
+
+  it("orphan user (no membership) also lands on the read-only path", () => {
+    mockHookState.data = { docBodyToLLM: true, drafterTokenBudgetPerHour: 10000 };
+    mockUseMe.mockReturnValue({ data: { membership: undefined } });
+    render(<ConfluenceAiDraftsSection />);
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.getByTestId("ai-drafts-readonly")).toBeInTheDocument();
   });
 });

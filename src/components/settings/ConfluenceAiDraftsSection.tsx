@@ -1,6 +1,7 @@
-import { Loader2 } from "lucide-react";
+import { Loader2, Lock } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { useLlmFeatures, useUpdateLlmFeatures } from "@/hooks/useLlmFeatures";
+import { useMe } from "@/hooks/useMe";
 import { useToast } from "@/hooks/use-toast";
 
 // D1 — AI-drafted suggestions consent section. Mounts under the Confluence
@@ -16,9 +17,14 @@ import { useToast } from "@/hooks/use-toast";
 export function ConfluenceAiDraftsSection() {
   const { data, isLoading } = useLlmFeatures();
   const updateMutation = useUpdateLlmFeatures();
+  const { data: me } = useMe();
   const { toast } = useToast();
 
   const docBodyToLLM = data?.docBodyToLLM ?? false;
+  // S2.5 — consent toggles are Owner-only (backend enforces via
+  // requireRole). Non-Owners see read-only state so they still know
+  // whether AI drafts are enabled in this org.
+  const isOwner = me?.membership?.role === "Owner";
 
   const handleToggle = (next: boolean) => {
     updateMutation.mutate(
@@ -51,13 +57,22 @@ export function ConfluenceAiDraftsSection() {
         <div className="flex flex-shrink-0 items-center gap-2 pt-0.5">
           {isLoading ? (
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-          ) : (
+          ) : isOwner ? (
             <Switch
               aria-label="Allow page content to be used for AI-drafted suggestions"
               checked={docBodyToLLM}
               onCheckedChange={handleToggle}
               disabled={updateMutation.isPending}
             />
+          ) : (
+            <span
+              data-testid="ai-drafts-readonly"
+              className="inline-flex items-center gap-1 rounded border border-border bg-surface-subtle px-1.5 py-0.5 text-2xs text-muted-foreground"
+              title="Owner-only. Ask an Owner to toggle this in Settings."
+            >
+              <Lock className="h-3 w-3" />
+              {docBodyToLLM ? "On" : "Off"}
+            </span>
           )}
         </div>
       </div>

@@ -35,6 +35,10 @@ vi.mock("@/hooks/useMe", () => ({
     data: {
       userId: "u-1",
       org: { id: "org-1", name: "Acme", clerkOrgId: null },
+      // S2.5 — Advanced settings is Owner-only. Owner is the default for
+      // this test so the disclosure renders and the existing toggle
+      // assertions still hold.
+      membership: { role: "Owner", joinedAt: "2026-01-01T00:00:00Z" },
       connections: { github: { connected: false }, confluence: { connected: false } },
     },
   }),
