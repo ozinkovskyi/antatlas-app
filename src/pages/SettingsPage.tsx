@@ -1002,17 +1002,33 @@ function OrganizationMembersSection() {
         )}
       </div>
       {isOwner && (
-        <div className="border-b border-border px-4 py-2 text-2xs text-muted-foreground bg-muted/30">
-          To invite teammates, add them in your{" "}
-          <a
-            href="https://dashboard.clerk.com/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline hover:text-foreground"
-          >
-            Clerk dashboard
-          </a>
-          — they'll appear here once they accept. Use the buttons below to promote, demote, or remove members.
+        <div
+          data-testid="members-help"
+          className="border-b border-border px-4 py-2.5 text-2xs text-muted-foreground bg-muted/30 space-y-1"
+        >
+          <p>
+            Invite teammates from your{" "}
+            <a
+              href="https://dashboard.clerk.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:text-foreground"
+            >
+              Clerk dashboard
+            </a>
+            . They appear here once they accept. New Clerk{" "}
+            <code className="rounded bg-card px-1 py-0.5 font-mono">admin</code>{" "}
+            members land as <span className="text-foreground">Owner</span>;{" "}
+            <code className="rounded bg-card px-1 py-0.5 font-mono">basic_member</code>{" "}
+            lands as <span className="text-foreground">Viewer</span>.
+          </p>
+          <p>
+            Roles:{" "}
+            <span className="text-foreground">Owner</span> manages settings + members,{" "}
+            <span className="text-foreground">Approver</span> reviews proposals,{" "}
+            <span className="text-foreground">Viewer</span> reads only. Promote a
+            Viewer to Approver when they're ready to act on doc-update suggestions.
+          </p>
         </div>
       )}
       {isLoading ? (
