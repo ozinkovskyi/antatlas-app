@@ -118,6 +118,19 @@ function MyQueueRow({ proposal }: { proposal: DocUpdateProposal }) {
             >
               {stateLabel}
             </span>
+            {/* S2.6 — defensive: every row on this page is "yours" per
+                the assignedTo=me filter, but the backend may also stamp
+                isYours=false on the rare race where the user's
+                championship was removed mid-request. Render the badge
+                only when the API agrees so the UX stays honest. */}
+            {proposal.isYours && (
+              <span
+                data-testid={`my-queue-yours-${proposal.id}`}
+                className="inline-flex items-center gap-1 rounded border border-accent/30 bg-accent/10 px-1 py-0.5 text-[10px] font-medium uppercase tracking-wide text-accent"
+              >
+                Yours
+              </span>
+            )}
             {url ? (
               <a
                 href={url}

@@ -285,7 +285,16 @@ export interface DocUpdateProposal {
     repoId: string | null;
     specId: string | null;
     serviceId: string | null;
+    // S2.6 — joined service name from the proposal list response,
+    // used by the API to compute `isYours` server-side. Optional
+    // because the match may have no linked service node.
+    service?: { name: string } | null;
   };
+  // S2.6 — true when the requesting user is Champion of the proposal's
+  // matched service. Stamped by the proposals list endpoint. UI uses
+  // this to surface a small "Yours" badge so Owners + Approvers can
+  // tell at a glance which proposals fall to them.
+  isYours?: boolean;
   confluenceDraftLink: string | null;
   applyError: ApplyErrorReason | null;
   // T2 — Confluence response body (truncated to 8KB) when the write failed

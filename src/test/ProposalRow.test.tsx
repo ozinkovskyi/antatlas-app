@@ -1045,3 +1045,41 @@ describe("ProposalRow — S2.4 role gating", () => {
     expect(screen.getByTestId("proposal-viewer-hint")).toBeInTheDocument();
   });
 });
+
+describe("ProposalRow — S2.6 'Yours' badge", () => {
+  it("renders the Yours badge when proposal.isYours === true", () => {
+    render(
+      <ProposalRow
+        proposal={buildProposal({ isYours: true })}
+        matchStatus="auto_linked"
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+    expect(screen.getByTestId("proposal-yours-badge")).toBeInTheDocument();
+  });
+
+  it("does NOT render the badge when proposal.isYours === false", () => {
+    render(
+      <ProposalRow
+        proposal={buildProposal({ isYours: false })}
+        matchStatus="auto_linked"
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+    expect(screen.queryByTestId("proposal-yours-badge")).not.toBeInTheDocument();
+  });
+
+  it("does NOT render the badge when isYours is absent (back-compat with old payloads)", () => {
+    render(
+      <ProposalRow
+        proposal={buildProposal()}
+        matchStatus="auto_linked"
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+    expect(screen.queryByTestId("proposal-yours-badge")).not.toBeInTheDocument();
+  });
+});

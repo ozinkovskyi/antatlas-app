@@ -199,7 +199,22 @@ export function ProposalRow({
       className={`rounded-lg border ${tone} px-3 py-2 space-y-2`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-2xs font-semibold uppercase tracking-wider">{stateLabel}</span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-2xs font-semibold uppercase tracking-wider">{stateLabel}</span>
+          {/* S2.6 — "Yours" badge when the requesting user Champions
+              the matched service. Tells Owners + Approvers at a glance
+              which proposals are theirs to act on without filtering
+              to the My queue page. */}
+          {proposal.isYours && (
+            <span
+              data-testid="proposal-yours-badge"
+              title="You're the Champion of this service — your call to approve or reject."
+              className="inline-flex items-center gap-1 rounded border border-accent/30 bg-accent/10 px-1 py-0.5 text-[10px] font-medium uppercase tracking-wide text-accent"
+            >
+              Yours
+            </span>
+          )}
+        </div>
         <span className="text-2xs text-muted-foreground">{formatRelativeMinutes(proposal.createdAt)}</span>
       </div>
       {proposal.changeSummary && (

@@ -148,4 +148,20 @@ describe("MyQueuePage", () => {
     render(<MyQueuePage />);
     expect(screen.getByText("Untitled doc")).toBeInTheDocument();
   });
+
+  it("renders the Yours badge on rows the API stamps with isYours=true", () => {
+    // S2.6 — defensive: the backend marks isYours per-row. MyQueuePage
+    // trusts that stamp rather than assuming every row qualifies.
+    mockUseProposals.mockReturnValue({
+      data: [
+        makeProposal({ id: "p-yours", isYours: true }),
+        makeProposal({ id: "p-not", isYours: false }),
+      ],
+      isLoading: false,
+      isError: false,
+    });
+    render(<MyQueuePage />);
+    expect(screen.getByTestId("my-queue-yours-p-yours")).toBeInTheDocument();
+    expect(screen.queryByTestId("my-queue-yours-p-not")).not.toBeInTheDocument();
+  });
 });
