@@ -43,6 +43,7 @@ export default function TopBar() {
         <span className="truncate text-sm font-semibold tracking-tight text-foreground">{me?.org.name ?? "—"}</span>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
+        {me?.membership && <RoleChip role={me.membership.role} />}
         <ThemeToggle />
         <button
           type="button"
@@ -74,5 +75,30 @@ export default function TopBar() {
         </DropdownMenu>
       </div>
     </header>
+  );
+}
+
+// S2.3 — first-contact trust signal per the Staff-Eng review:
+// surface the caller's role in the chrome so they know what they're
+// allowed to do before clicking anything. Same palette as the
+// SettingsPage role chip — Owner=success, Approver=accent,
+// Viewer=muted — so a user moving between TopBar + Members reads the
+// same visual language.
+const ROLE_CHIP_STYLE: Record<"Owner" | "Approver" | "Viewer", string> = {
+  Owner: "text-success bg-success/10 border-success/20",
+  Approver: "text-accent bg-accent/10 border-accent/20",
+  Viewer: "text-muted-foreground bg-surface-subtle border-border",
+};
+
+function RoleChip({ role }: { role: "Owner" | "Approver" | "Viewer" }) {
+  return (
+    <span
+      data-testid="topbar-role-chip"
+      data-role={role}
+      title={`Your role in this org: ${role}`}
+      className={`hidden sm:inline-flex shrink-0 rounded border px-1.5 py-0.5 text-2xs font-medium ${ROLE_CHIP_STYLE[role]}`}
+    >
+      {role}
+    </span>
   );
 }
