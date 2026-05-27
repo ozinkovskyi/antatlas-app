@@ -91,6 +91,15 @@ vi.mock("../hooks/use-toast", () => ({
   useToast: () => ({ toast: mockToast }),
 }));
 
+// S2.4 — ProposalRow gates Approve/Reject on useMe().membership.role.
+// DetailPanel mounts ProposalRow, so stub useMe to Owner here. Tests
+// asserting Viewer behaviour live in ProposalRow.test.tsx.
+vi.mock("@/hooks/useMe", () => ({
+  useMe: () => ({
+    data: { membership: { role: "Owner", joinedAt: "2026-01-01T00:00:00Z" } },
+  }),
+}));
+
 import DetailPanel from "../components/dashboard/DetailPanel";
 
 const baseItem: FreshnessItem = {

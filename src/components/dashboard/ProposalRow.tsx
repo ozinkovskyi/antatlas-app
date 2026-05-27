@@ -6,6 +6,7 @@ import { ProposalDiffView } from "@/components/dashboard/ProposalDiffView";
 import { useApproveProposal, useProposalDetail, useRetryProposalDraft } from "@/hooks/useProposals";
 import { useMarkPageUpdated } from "@/hooks/useFreshness";
 import { useLlmFeatures } from "@/hooks/useLlmFeatures";
+import { useMe } from "@/hooks/useMe";
 import { useToast } from "@/hooks/use-toast";
 import { DISMISS_CATEGORIES, type DismissCategory, type DocUpdateProposal } from "@/data/types";
 import { DRAFT_ABSTAIN_COPY } from "@/lib/draftAbstainCopy";
@@ -68,6 +69,14 @@ export function ProposalRow({
   const detail = useProposalDetail(proposal.status === "open" ? proposal.id : null);
   const llmFeatures = useLlmFeatures();
   const approve = useApproveProposal();
+  // S2.4 — Viewers can't approve or dismiss (backend 403s anyway via
+  // requireRole). Hide both CTAs so the UI doesn't dangle clickable
+  // affordances that produce a toast on every press. Owner + Approver
+  // see the full action set; an undefined membership falls back to
+  // hiding (orphan-user safety — better to under-show than over-show).
+  const me = useMe();
+  const role = me.data?.membership?.role;
+  const canActOnProposal = role === "Owner" || role === "Approver";
   const markUpdated = useMarkPageUpdated();
   const { toast } = useToast();
 
@@ -305,16 +314,18 @@ export function ProposalRow({
             because (a) RTL + jsdom test reliably without userEvent and (b)
             the consent-grade UX needs the categories visible-on-screen
             after the click rather than disappearing on outside-click. */}
-        <button
-          type="button"
-          data-testid="proposal-reject"
-          disabled={pending}
-          aria-expanded={rejectOpen}
-          onClick={() => setRejectOpen((v) => !v)}
-          className="text-2xs text-muted-foreground hover:text-foreground disabled:opacity-40"
-        >
-          {rejectOpen ? "Cancel reject" : "Reject"}
-        </button>
+        {canActOnProposal && (
+          <button
+            type="button"
+            data-testid="proposal-reject"
+            disabled={pending}
+            aria-expanded={rejectOpen}
+            onClick={() => setRejectOpen((v) => !v)}
+            className="text-2xs text-muted-foreground hover:text-foreground disabled:opacity-40"
+          >
+            {rejectOpen ? "Cancel reject" : "Reject"}
+          </button>
+        )}
 
         {/* B2 — target-state chip inline before Approve. Shows live
             Confluence-side state so the user sees whether Approve can
@@ -330,41 +341,52 @@ export function ProposalRow({
           />
         )}
 
-        {/* Approve button — F3a: always disabled. The tooltip explains why
-            (no draft / no consent / writeback not yet enabled). */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="inline-block">
-              <button
-                type="button"
-                data-testid="proposal-approve"
-                disabled={approveDisabled || approve.isPending}
-                onClick={handleApprove}
-                className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-2xs font-medium text-foreground hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {approve.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-                Approve & publish to Confluence
-              </button>
-            </span>
-          </TooltipTrigger>
-          {approveTooltip && (
-            <TooltipContent side="top" className="max-w-xs text-xs">
-              {approveTooltip}
-              {!consentGranted && (
-                <>
-                  {" "}
-                  <Link
-                    to="/dashboard/settings"
-                    data-testid="proposal-enable-ai-link"
-                    className="underline underline-offset-2"
-                  >
-                    Enable AI drafts in Settings
-                  </Link>
-                </>
-              )}
-            </TooltipContent>
-          )}
-        </Tooltip>
+        {/* S2.4 — Approve is Approver+ only. Viewers see a read-only
+            hint instead of the disabled button to make the access
+            boundary obvious. Backend re-checks via requireRole. */}
+        {canActOnProposal ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-block">
+                <button
+                  type="button"
+                  data-testid="proposal-approve"
+                  disabled={approveDisabled || approve.isPending}
+                  onClick={handleApprove}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-2xs font-medium text-foreground hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {approve.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                  Approve & publish to Confluence
+                </button>
+              </span>
+            </TooltipTrigger>
+            {approveTooltip && (
+              <TooltipContent side="top" className="max-w-xs text-xs">
+                {approveTooltip}
+                {!consentGranted && (
+                  <>
+                    {" "}
+                    <Link
+                      to="/dashboard/settings"
+                      data-testid="proposal-enable-ai-link"
+                      className="underline underline-offset-2"
+                    >
+                      Enable AI drafts in Settings
+                    </Link>
+                  </>
+                )}
+              </TooltipContent>
+            )}
+          </Tooltip>
+        ) : (
+          <span
+            data-testid="proposal-viewer-hint"
+            className="inline-flex items-center gap-1 text-2xs text-muted-foreground"
+            title="Viewer role — ask an Owner to promote you to Approver to act on proposals."
+          >
+            <Lock className="h-3 w-3" /> Read-only
+          </span>
+        )}
       </div>
     </div>
   );

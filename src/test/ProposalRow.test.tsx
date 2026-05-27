@@ -13,6 +13,7 @@ const mockApproveMutate = vi.fn();
 const mockMarkUpdatedMutate = vi.fn();
 const mockUseLlmFeatures = vi.fn();
 const mockUseProposalDetail = vi.fn();
+const mockUseMe = vi.fn();
 
 vi.mock("@/hooks/useFreshness", () => ({
   useMarkPageUpdated: () => ({ mutate: mockMarkUpdatedMutate, isPending: false }),
@@ -31,6 +32,13 @@ vi.mock("@/hooks/useLlmFeatures", () => ({
 
 vi.mock("@/hooks/use-toast", () => ({
   useToast: () => ({ toast: vi.fn() }),
+}));
+
+// S2.4 — Approve + Reject are gated on Approver+ role. Default mock to
+// Owner so existing E3 tests (which all assume a fully-empowered user)
+// continue to pass without per-test plumbing.
+vi.mock("@/hooks/useMe", () => ({
+  useMe: () => mockUseMe(),
 }));
 
 import { ProposalRow } from "@/components/dashboard/ProposalRow";
@@ -84,6 +92,11 @@ beforeEach(() => {
     isLoading: false,
   });
   mockUseProposalDetail.mockReturnValue({ data: undefined, isLoading: false });
+  // Default: Owner so the Approve + Reject buttons render. Viewer-gate
+  // suite below overrides this.
+  mockUseMe.mockReturnValue({
+    data: { membership: { role: "Owner", joinedAt: "2026-01-01T00:00:00Z" } },
+  });
 });
 
 describe("ProposalRow — draft state header (E3)", () => {
@@ -961,5 +974,74 @@ describe("ProposalRow — apply state UI (F2)", () => {
       />,
     );
     expect(screen.getByTestId("proposal-retry")).toBeInTheDocument();
+  });
+});
+
+describe("ProposalRow — S2.4 role gating", () => {
+  it("Approver sees Approve + Reject CTAs", () => {
+    mockUseMe.mockReturnValue({
+      data: { membership: { role: "Approver", joinedAt: "2026-01-01T00:00:00Z" } },
+    });
+    render(
+      <ProposalRow
+        proposal={buildProposal()}
+        matchStatus="auto_linked"
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+    expect(screen.getByTestId("proposal-approve")).toBeInTheDocument();
+    expect(screen.getByTestId("proposal-reject")).toBeInTheDocument();
+    expect(screen.queryByTestId("proposal-viewer-hint")).not.toBeInTheDocument();
+  });
+
+  it("Owner sees Approve + Reject CTAs", () => {
+    mockUseMe.mockReturnValue({
+      data: { membership: { role: "Owner", joinedAt: "2026-01-01T00:00:00Z" } },
+    });
+    render(
+      <ProposalRow
+        proposal={buildProposal()}
+        matchStatus="auto_linked"
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+    expect(screen.getByTestId("proposal-approve")).toBeInTheDocument();
+    expect(screen.getByTestId("proposal-reject")).toBeInTheDocument();
+  });
+
+  it("Viewer sees neither Approve nor Reject — only the Read-only hint", () => {
+    mockUseMe.mockReturnValue({
+      data: { membership: { role: "Viewer", joinedAt: "2026-01-01T00:00:00Z" } },
+    });
+    render(
+      <ProposalRow
+        proposal={buildProposal()}
+        matchStatus="auto_linked"
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+    expect(screen.queryByTestId("proposal-approve")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("proposal-reject")).not.toBeInTheDocument();
+    expect(screen.getByTestId("proposal-viewer-hint")).toBeInTheDocument();
+  });
+
+  it("missing membership (orphan user) falls back to hidden CTAs", () => {
+    // Edge case: useMe returns no membership — better to under-show than
+    // over-show (the backend would 403 anyway).
+    mockUseMe.mockReturnValue({ data: { membership: undefined } });
+    render(
+      <ProposalRow
+        proposal={buildProposal()}
+        matchStatus="auto_linked"
+        onDismiss={vi.fn()}
+        pending={false}
+      />,
+    );
+    expect(screen.queryByTestId("proposal-approve")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("proposal-reject")).not.toBeInTheDocument();
+    expect(screen.getByTestId("proposal-viewer-hint")).toBeInTheDocument();
   });
 });
