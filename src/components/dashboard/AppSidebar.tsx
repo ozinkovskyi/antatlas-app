@@ -1,11 +1,12 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { Activity, BookOpen, ChevronsRight, Map, GitBranch, Settings, Inbox, Info } from "lucide-react";
+import { Activity, BookOpen, ChevronsRight, Map, GitBranch, Settings, Inbox, Info, ListChecks } from "lucide-react";
 import { AntAtlasWordmark } from "@/components/brand/AntAtlasLogoMark";
 
 const SHOW_PLACEHOLDER_NAV = import.meta.env.VITE_SHOW_PLACEHOLDER_NAV === "true";
 
 const navItems = [
   { to: "/dashboard", label: "Freshness", icon: Activity },
+  { to: "/dashboard/queue", label: "My queue", icon: ListChecks },
   { to: "/dashboard/coverage-gaps", label: "Coverage gaps", icon: BookOpen },
   { to: "/dashboard/review", label: "Review queue", icon: Inbox },
   ...(SHOW_PLACEHOLDER_NAV

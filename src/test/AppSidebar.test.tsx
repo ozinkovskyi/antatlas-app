@@ -20,6 +20,7 @@ import AppSidebar from "../components/dashboard/AppSidebar";
 // useful internally but premature to surface to pilot users).
 const NAV_EXPECTED = [
   { href: "/dashboard", label: "Freshness" },
+  { href: "/dashboard/queue", label: "My queue" },
   { href: "/dashboard/coverage-gaps", label: "Coverage gaps" },
   { href: "/dashboard/review", label: "Review queue" },
   { href: "/dashboard/settings", label: "Settings" },
@@ -44,14 +45,16 @@ describe("AppSidebar — nav structure", () => {
     }
   });
 
-  it("Coverage gaps sits between Freshness and Review queue (pipeline order)", () => {
+  it("My queue + Coverage gaps + Review queue sit between Freshness and Settings in order", () => {
     renderSidebar();
     const links = screen.getAllByRole("link");
     const labels = links.map((l) => l.textContent?.replace(/β/, "").trim() ?? "");
     const freshnessIdx = labels.findIndex((l) => l === "Freshness");
+    const queueIdx = labels.findIndex((l) => l === "My queue");
     const gapsIdx = labels.findIndex((l) => l === "Coverage gaps");
     const reviewIdx = labels.findIndex((l) => l === "Review queue");
-    expect(gapsIdx).toBe(freshnessIdx + 1);
+    expect(queueIdx).toBe(freshnessIdx + 1);
+    expect(gapsIdx).toBe(queueIdx + 1);
     expect(reviewIdx).toBe(gapsIdx + 1);
   });
 

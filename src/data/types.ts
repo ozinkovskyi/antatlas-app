@@ -273,6 +273,19 @@ export interface DocUpdateProposal {
   // is null OR the resolver failed; UI falls back to the raw id.
   appliedBy?: { clerkUserId: string; displayName: string } | null;
   dismissedBy?: { clerkUserId: string; displayName: string } | null;
+  // S2.1 — joined doc source (page title + URL) returned by the
+  // proposals list endpoint. Optional because mock fixtures and legacy
+  // callers don't include it.
+  docSource?: { id: string; title: string; url: string | null };
+  // S2.1 — joined match (status + target ids). Used by MyQueuePage so
+  // each row can deeplink to the underlying freshness row.
+  match?: {
+    id: string;
+    status: MatchStatus;
+    repoId: string | null;
+    specId: string | null;
+    serviceId: string | null;
+  };
   confluenceDraftLink: string | null;
   applyError: ApplyErrorReason | null;
   // T2 — Confluence response body (truncated to 8KB) when the write failed
