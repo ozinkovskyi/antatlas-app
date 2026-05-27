@@ -1,0 +1,147 @@
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+// S2.2 — Owner / Approver / Viewer chips render on every member row.
+// The test pins the chip presence + per-role styling so a future redesign
+// doesn't silently drop the visual signal.
+
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock("@/hooks/useApi", () => ({
+  useApi: () => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }),
+}));
+vi.mock("@tanstack/react-query", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@tanstack/react-query")>();
+  return { ...real, useQueryClient: () => ({ invalidateQueries: vi.fn() }) };
+});
+vi.mock("@/hooks/useDensity", () => ({
+  useDensity: () => ({ density: "default", setDensity: vi.fn() }),
+}));
+vi.mock("@/hooks/useSettings", () => ({
+  useSettings: () => ({
+    data: {
+      github: { connected: false },
+      confluence: { connected: false },
+      slack: { connected: false },
+      champions: [],
+    },
+  }),
+}));
+vi.mock("@/hooks/useAuditLog", () => ({
+  useAuditEvents: () => ({ data: { items: [], total: 0, page: 1, pageSize: 20 }, isLoading: false, isError: false }),
+}));
+
+const MEMBERS = [
+  {
+    id: "mem-1",
+    clerkUserId: "user_alice",
+    displayName: "Alice Owner",
+    email: "alice@acme.com",
+    role: "Owner" as const,
+    joinedAt: "2026-01-01T00:00:00Z",
+    deactivatedAt: null,
+  },
+  {
+    id: "mem-2",
+    clerkUserId: "user_bob",
+    displayName: "Bob Approver",
+    email: "bob@acme.com",
+    role: "Approver" as const,
+    joinedAt: "2026-02-01T00:00:00Z",
+    deactivatedAt: null,
+  },
+  {
+    id: "mem-3",
+    clerkUserId: "user_carol",
+    displayName: "Carol Viewer",
+    email: "carol@acme.com",
+    role: "Viewer" as const,
+    joinedAt: "2026-03-01T00:00:00Z",
+    deactivatedAt: null,
+  },
+];
+
+vi.mock("@/hooks/useTeamMembers", () => ({
+  useTeamMembers: () => ({ data: MEMBERS, isLoading: false, isError: false }),
+  useUpdateMemberRole: () => ({ mutate: vi.fn(), isPending: false }),
+  useRemoveMember: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("@/hooks/useMe", () => ({
+  useMe: () => ({
+    data: {
+      userId: "user_alice",
+      org: { id: "org-1", name: "Acme", clerkOrgId: null },
+      membership: { role: "Owner", joinedAt: "2026-01-01T00:00:00Z" },
+      connections: { github: { connected: false }, confluence: { connected: false } },
+    },
+  }),
+}));
+vi.mock("@/hooks/useRepos", () => ({
+  useRepos: () => ({ data: [] }),
+  useDeleteRepo: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+vi.mock("@/hooks/useSyncStatus", () => ({
+  useSyncStatus: () => ({ data: [], hasActiveOrgSync: false, getRepoSync: () => null }),
+}));
+
+vi.mock("@/components/settings/FreshnessTuningPanel", () => ({
+  FreshnessTuningPanel: () => <div data-testid="freshness-tuning-stub" />,
+}));
+vi.mock("@/components/settings/RetentionPanel", () => ({
+  RetentionPanel: () => <div data-testid="retention-stub" />,
+}));
+vi.mock("@/components/settings/DrafterBudgetPanel", () => ({
+  DrafterBudgetPanel: () => <div data-testid="drafter-budget-stub" />,
+}));
+
+import SettingsPage from "../pages/SettingsPage";
+import { TooltipProvider } from "../components/ui/tooltip";
+
+function renderPage() {
+  return render(
+    <TooltipProvider>
+      <MemoryRouter>
+        <SettingsPage />
+      </MemoryRouter>
+    </TooltipProvider>,
+  );
+}
+
+describe("SettingsPage — members role chips", () => {
+  it("renders one chip per role with the role label visible", () => {
+    renderPage();
+    expect(screen.getByTestId("role-chip-owner")).toHaveAttribute("data-role", "Owner");
+    expect(screen.getByTestId("role-chip-approver")).toHaveAttribute("data-role", "Approver");
+    expect(screen.getByTestId("role-chip-viewer")).toHaveAttribute("data-role", "Viewer");
+  });
+
+  it("Owner chip carries the success-tone classes (positive signal)", () => {
+    renderPage();
+    const owner = screen.getByTestId("role-chip-owner");
+    expect(owner.className).toMatch(/text-success/);
+  });
+
+  it("Approver chip carries accent-tone classes (informational)", () => {
+    renderPage();
+    const approver = screen.getByTestId("role-chip-approver");
+    expect(approver.className).toMatch(/text-accent/);
+  });
+
+  it("Viewer chip carries muted classes (read-only)", () => {
+    renderPage();
+    const viewer = screen.getByTestId("role-chip-viewer");
+    expect(viewer.className).toMatch(/text-muted-foreground/);
+  });
+
+  it("does not duplicate the role text in the meta line below the chip", () => {
+    // Regression guard: chip + meta-line both saying "Owner" would be visual noise.
+    renderPage();
+    const rows = screen.getAllByTestId("team-member-row");
+    const ownerRow = rows.find((r) => r.textContent?.includes("Alice Owner"));
+    expect(ownerRow).toBeDefined();
+    // The meta line should now say "joined …" not "Owner · joined …".
+    const meta = ownerRow!.querySelector(".text-2xs.text-muted-foreground");
+    expect(meta?.textContent).toMatch(/joined/);
+    expect(meta?.textContent).not.toMatch(/Owner/);
+  });
+});

@@ -1028,12 +1028,18 @@ function OrganizationMembersSection() {
               className="px-4 py-2.5 flex items-center justify-between"
             >
               <div className="min-w-0">
-                <div className="text-sm font-medium text-foreground truncate" title={m.clerkUserId}>
-                  {m.displayName ?? m.clerkUserId}
+                <div className="flex items-center gap-2 min-w-0">
+                  <div
+                    className="text-sm font-medium text-foreground truncate"
+                    title={m.clerkUserId}
+                  >
+                    {m.displayName ?? m.clerkUserId}
+                  </div>
+                  <RoleChip role={m.role} />
                 </div>
                 <div className="text-2xs text-muted-foreground">
                   {m.email ? <span>{m.email} · </span> : null}
-                  {m.role} · joined {new Date(m.joinedAt).toLocaleDateString()}
+                  joined {new Date(m.joinedAt).toLocaleDateString()}
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -1089,6 +1095,28 @@ function OrganizationMembersSection() {
         </div>
       )}
     </section>
+  );
+}
+
+// S2.2 — role chip used in the members list. Owner is the powerful
+// role (success tone), Approver is the everyday reviewer (accent), and
+// Viewer is read-only (muted). Colors mirror the StatusBadge palette in
+// ReviewQueuePage so the visual language stays consistent.
+const ROLE_CHIP_STYLE: Record<"Owner" | "Approver" | "Viewer", string> = {
+  Owner: "text-success bg-success/10 border-success/20",
+  Approver: "text-accent bg-accent/10 border-accent/20",
+  Viewer: "text-muted-foreground bg-surface-subtle border-border",
+};
+
+function RoleChip({ role }: { role: "Owner" | "Approver" | "Viewer" }) {
+  return (
+    <span
+      data-testid={`role-chip-${role.toLowerCase()}`}
+      data-role={role}
+      className={`shrink-0 rounded border px-1.5 py-0.5 text-2xs font-medium ${ROLE_CHIP_STYLE[role]}`}
+    >
+      {role}
+    </span>
   );
 }
 
