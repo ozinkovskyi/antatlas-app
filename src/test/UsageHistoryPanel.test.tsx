@@ -41,7 +41,7 @@ function makeResponse(
   return {
     rows: [],
     page: 1,
-    pageSize: 20,
+    pageSize: 10,
     total: 0,
     costUsdSum: "0.0000",
     tokensSum: 0,
@@ -110,7 +110,7 @@ describe("UsageHistoryPanel", () => {
     expect(table.textContent).toMatch(/claude-sonnet-4-6/);
     expect(screen.getByText("$0.022500")).toBeTruthy();
     expect(screen.getByTestId("usage-history-pagination").textContent).toMatch(
-      /Page 1 of 7 · 137 events · \$1\.4521 filtered/,
+      /Page 1 of 14 · 137 events · \$1\.4521 filtered/,
     );
   });
 
