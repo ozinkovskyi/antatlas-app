@@ -50,6 +50,9 @@ export default function SettingsPage() {
   // collapsed by default — they're org-policy knobs most users never
   // need to touch. Hiding them keeps the day-one Settings page lean.
   const [advancedExpanded, setAdvancedExpanded] = useState(false);
+  // Collapsed by default — same affordance as Advanced settings, but
+  // visible to every role (usage data is observational, not a knob).
+  const [aiUsageExpanded, setAiUsageExpanded] = useState(false);
   const REPO_COLLAPSE_THRESHOLD = 8;
 
   const { data: syncJobs, hasActiveOrgSync, getRepoSync } = useSyncStatus();
@@ -513,17 +516,39 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      {/* AI usage — read-only snapshot of current UTC-month token
-          consumption, estimated cost, and member-cap state. Polls
-          /api/v1/usage every 30 s. Visible to every member; no Owner
-          gate (observational, not configurational). */}
-      <UsagePanel />
-
-      {/* AI usage history — paginated journal of AiUsageEvent rows with
-          role + date-range filters and a CSV export. Sits below the
-          snapshot so heavy detail doesn't push the at-a-glance data off
-          the fold. */}
-      <UsageHistoryPanel />
+      {/* AI usage — flat disclosure (mirrors Advanced settings shell).
+          Collapsed by default so the Settings view stays compact for
+          the common case (sync status / members / activity). Visible
+          to every role because usage data is observational, not a
+          policy knob — non-Owners can still inspect cost. */}
+      <div data-testid="settings-ai-usage-block">
+        <button
+          type="button"
+          data-testid="settings-ai-usage-toggle"
+          aria-expanded={aiUsageExpanded}
+          aria-controls="settings-ai-usage-content"
+          onClick={() => setAiUsageExpanded(!aiUsageExpanded)}
+          className="w-full flex items-center justify-between px-1 py-2 text-left text-sm font-semibold text-foreground hover:opacity-80 transition-opacity"
+        >
+          <h2 className="text-sm font-semibold text-foreground">AI usage</h2>
+          <ChevronDown
+            className={`h-4 w-4 text-muted-foreground transition-transform duration-300 ease-in-out ${aiUsageExpanded ? "rotate-180" : ""}`}
+          />
+        </button>
+        <div
+          id="settings-ai-usage-content"
+          data-testid="settings-ai-usage-content"
+          data-expanded={aiUsageExpanded ? "true" : "false"}
+          className={`grid transition-[grid-template-rows] duration-300 ease-in-out ${aiUsageExpanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+        >
+          <div className="overflow-hidden">
+            <div className="space-y-5 pt-3">
+              <UsagePanel />
+              <UsageHistoryPanel />
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* Advanced settings — flat disclosure (no outer card chrome).
           The two panels below are already full-card components, so
