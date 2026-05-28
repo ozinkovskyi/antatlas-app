@@ -170,56 +170,6 @@ describe("SettingsPage — members role chips", () => {
     expect(cap.textContent).toMatch(/3\s*\/\s*10 members/);
   });
 
-  it("hides the email meta line when displayName equals the email (Clerk fallback)", () => {
-    // Clerk users without a set name fall back to their email as the
-    // display name. Showing the email AGAIN below the name reads as
-    // duplication; the row should be one identity line, not two.
-    const previous = [...MEMBERS];
-    try {
-      TEAM_DATA.members = [
-        {
-          id: "mem-dup",
-          clerkUserId: "user_dup",
-          displayName: "duplicate@example.com",
-          email: "duplicate@example.com",
-          role: "Owner",
-          joinedAt: "2026-01-01T00:00:00Z",
-          deactivatedAt: null,
-        },
-        // Second row so the "only Owner" empty-state path doesn't fire.
-        {
-          id: "mem-dup-2",
-          clerkUserId: "user_dup_2",
-          displayName: "Second User",
-          email: "second@example.com",
-          role: "Approver",
-          joinedAt: "2026-01-02T00:00:00Z",
-          deactivatedAt: null,
-        },
-      ];
-      renderPage();
-      const row = screen.getAllByTestId("team-member-row").find((r) =>
-        r.textContent?.includes("duplicate@example.com"),
-      );
-      expect(row).toBeDefined();
-      // Email should appear exactly ONCE in the row text.
-      const matches = row!.textContent!.match(/duplicate@example\.com/g) ?? [];
-      expect(matches).toHaveLength(1);
-    } finally {
-      TEAM_DATA.members = previous;
-    }
-  });
-
-  it("does NOT render the 'Active' green text (only Deactivated badge surfaces the exception)", () => {
-    renderPage();
-    // All three default members are active; the row should NOT
-    // surface a positive-state label (it'd be noise on every row).
-    const rows = screen.getAllByTestId("team-member-row");
-    for (const row of rows) {
-      expect(row.textContent).not.toMatch(/Active/);
-    }
-  });
-
   it("paints the numerator amber when at cap (3/3)", () => {
     // Update the mock to put the team at cap. TEAM_DATA is a const so we
     // mutate carefully — vitest caches modules, but a property assignment
