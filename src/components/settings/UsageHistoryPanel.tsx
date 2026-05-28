@@ -82,7 +82,11 @@ export function UsageHistoryPanel() {
   // display); paying for the 6/min re-render once per panel is free.
   const now = useNowTick(30_000);
   const [page, setPage] = useState(1);
-  const [pageSize] = useState(50);
+  // 20 rows is the chosen surface size — wide enough to give a meaningful
+  // glance at recent activity, narrow enough that the table doesn't
+  // dominate the Settings page vertical real estate. Backend allows up
+  // to 200; bump pageSize here if a denser view is ever asked for.
+  const [pageSize] = useState(20);
   const [from, setFrom] = useState<string>(isoStartOfUTCMonth(new Date()));
   const [to, setTo] = useState<string>(new Date().toISOString());
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
