@@ -29,7 +29,7 @@ vi.mock("@/hooks/useSettings", () => ({
   }),
 }));
 vi.mock("@/hooks/useTeamMembers", () => ({
-  useTeamMembers: () => ({ data: [], isLoading: false, isError: false }),
+  useTeamMembers: () => ({ data: { members: [], memberCap: 10, membersActive: 0, pendingRejections: [] }, isLoading: false, isError: false }),
   useUpdateMemberRole: () => ({ mutate: vi.fn(), isPending: false }),
   useRemoveMember: () => ({ mutate: vi.fn(), isPending: false }),
 }));

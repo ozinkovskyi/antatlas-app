@@ -45,7 +45,7 @@ vi.mock("@/hooks/useSettings", () => ({
   }),
 }));
 
-vi.mock("@/hooks/useTeamMembers", () => ({ useTeamMembers: () => ({ data: [], isLoading: false, isError: false }), useUpdateMemberRole: () => ({ mutate: vi.fn(), isPending: false }), useRemoveMember: () => ({ mutate: vi.fn(), isPending: false }) }));
+vi.mock("@/hooks/useTeamMembers", () => ({ useTeamMembers: () => ({ data: { members: [], memberCap: 10, membersActive: 0, pendingRejections: [] }, isLoading: false, isError: false }), useUpdateMemberRole: () => ({ mutate: vi.fn(), isPending: false }), useRemoveMember: () => ({ mutate: vi.fn(), isPending: false }) }));
 vi.mock("@/hooks/useAuditLog", () => ({ useAuditEvents: () => ({ data: { items: [], total: 0, page: 1, pageSize: 20 }, isLoading: false, isError: false }) }));
 vi.mock("@/hooks/useMe", () => ({
   useMe: () => ({ data: { userId: "u-1", org: { id: "org-1", name: "Acme", clerkOrgId: null }, membership: { role: "Owner", joinedAt: "2026-01-01T00:00:00Z" }, connections: { github: { connected: true }, confluence: { connected: false } } } }),

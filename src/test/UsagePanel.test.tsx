@@ -55,8 +55,8 @@ function makeUsage(overrides: Partial<OrgUsageResponse> = {}): OrgUsageResponse 
   return {
     periodStart: PERIOD_START,
     used: 0,
-    quota: 5_000_000,
-    hardCap: 10_000_000,
+    quota: 10_000_000,
+    hardCap: 20_000_000,
     pctUsed: 0,
     overageEnabled: false,
     pilotMode: true,
@@ -105,13 +105,13 @@ describe("UsagePanel", () => {
   });
 
   it("renders 'Approaching cap' at 85% of quota", () => {
-    mockHookState.data = makeUsage({ used: 4_250_000 }); // 4.25M / 5M = 85%
+    mockHookState.data = makeUsage({ used: 8_500_000 }); // 8.5M / 10M = 85%
     render(<UsagePanel />);
     expect(screen.getByTestId("usage-caption").textContent).toMatch(/Approaching cap/);
   });
 
   it("renders 'Cap reached' danger when ratio >= 1 and overage disabled", () => {
-    mockHookState.data = makeUsage({ used: 5_250_000, overageEnabled: false });
+    mockHookState.data = makeUsage({ used: 10_500_000, overageEnabled: false });
     render(<UsagePanel />);
     const caption = screen.getByTestId("usage-caption");
     expect(caption.textContent).toMatch(/Cap reached/);
@@ -119,7 +119,7 @@ describe("UsagePanel", () => {
   });
 
   it("renders 'On overage' warning when ratio >= 1 and overage enabled", () => {
-    mockHookState.data = makeUsage({ used: 5_500_000, overageEnabled: true });
+    mockHookState.data = makeUsage({ used: 11_000_000, overageEnabled: true });
     render(<UsagePanel />);
     const caption = screen.getByTestId("usage-caption");
     expect(caption.textContent).toMatch(/On overage/);
@@ -147,21 +147,12 @@ describe("UsagePanel", () => {
     expect(screen.getByText("$0.0030")).toBeTruthy();
   });
 
-  it("renders Pilot badge when pilotMode=true and hides it otherwise", () => {
-    mockHookState.data = makeUsage({ pilotMode: true });
-    const { unmount } = render(<UsagePanel />);
-    expect(screen.getByText("Pilot")).toBeTruthy();
-    unmount();
-
-    mockHookState.data = makeUsage({ pilotMode: false });
+  it("does NOT render the Members row (moved to Organization members section)", () => {
+    mockHookState.data = makeUsage({ pilotMode: true, membersActive: 3, memberCap: 5 });
     render(<UsagePanel />);
-    expect(screen.queryByText("Pilot")).toBeNull();
-  });
-
-  it("renders membersActive / memberCap with warning emphasis at cap", () => {
-    mockHookState.data = makeUsage({ membersActive: 5, memberCap: 5 });
-    render(<UsagePanel />);
-    expect(screen.getByTestId("usage-members-row").textContent).toMatch(/5 \/ 5/);
+    expect(screen.queryByTestId("usage-members-row")).toBeNull();
+    // The PILOT chip + members count live on the Organization members
+    // section header now (covered by SettingsPage.membersSection tests).
   });
 
   it("renders the period label and reset date", () => {
@@ -181,13 +172,13 @@ describe("UsagePanel", () => {
   });
 
   it("paints percentage in warning color at 85%", () => {
-    mockHookState.data = makeUsage({ used: 4_250_000, pctUsed: 85.0 });
+    mockHookState.data = makeUsage({ used: 8_500_000, pctUsed: 85.0 });
     render(<UsagePanel />);
     expect(screen.getByTestId("usage-pct").className).toMatch(/amber/);
   });
 
   it("paints percentage in danger color over the cap", () => {
-    mockHookState.data = makeUsage({ used: 5_500_000, pctUsed: 110.0 });
+    mockHookState.data = makeUsage({ used: 11_000_000, pctUsed: 110.0 });
     render(<UsagePanel />);
     expect(screen.getByTestId("usage-pct").className).toMatch(/destructive/);
   });

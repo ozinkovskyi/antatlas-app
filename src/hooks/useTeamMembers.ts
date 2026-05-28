@@ -19,30 +19,46 @@ export interface TeamMember {
   email: string | null;
 }
 
-interface ListResponse {
+// Single audit row written by the clerkWebhook member-cap gate when a
+// 6th member tries to join an at-cap org. Sized for the dropdown that
+// lists "Recent rejected invites" on the Organization members section.
+export interface PendingRejection {
+  id: string;
+  rejectedAt: string;
+  clerkUserId: string | null;
+}
+
+export interface TeamMembersResponse {
   members: TeamMember[];
+  memberCap: number;
+  membersActive: number;
+  pendingRejections: PendingRejection[];
 }
 
 export function useTeamMembers() {
   const api = useApi();
   return useQuery({
     queryKey: ["team-members", isMock()],
-    queryFn: async () => {
+    queryFn: async (): Promise<TeamMembersResponse> => {
       if (isMock()) {
-        return [
-          {
-            id: "mock-1",
-            clerkUserId: "user_mock_owner",
-            displayName: "Mock Owner",
-            email: "owner@mock.test",
-            role: "owner",
-            joinedAt: new Date("2026-01-01").toISOString(),
-            deactivatedAt: null,
-          },
-        ] satisfies TeamMember[];
+        return {
+          members: [
+            {
+              id: "mock-1",
+              clerkUserId: "user_mock_owner",
+              displayName: "Mock Owner",
+              email: "owner@mock.test",
+              role: "owner",
+              joinedAt: new Date("2026-01-01").toISOString(),
+              deactivatedAt: null,
+            },
+          ],
+          memberCap: 10,
+          membersActive: 1,
+          pendingRejections: [],
+        };
       }
-      const res = await api.get<ListResponse>("/api/v1/team/members");
-      return res.members;
+      return api.get<TeamMembersResponse>("/api/v1/team/members");
     },
   });
 }

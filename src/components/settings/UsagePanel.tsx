@@ -340,23 +340,11 @@ function UsageBody({ data, now }: { data: OrgUsageResponse; now: number }) {
         )}
       </div>
 
-      {/* Members row */}
-      <div className="flex items-center justify-between" data-testid="usage-members-row">
-        <div className="text-sm text-foreground flex items-center gap-2">
-          Members
-          {data.pilotMode && (
-            <span className="inline-flex items-center rounded-full bg-primary/10 text-primary px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide">
-              Pilot
-            </span>
-          )}
-        </div>
-        <div className="text-sm tabular-nums">
-          <span className={data.membersActive >= data.memberCap ? "text-amber-600 dark:text-amber-500 font-medium" : "text-foreground"}>
-            {data.membersActive}
-          </span>
-          <span className="text-muted-foreground"> / {data.memberCap}</span>
-        </div>
-      </div>
+      {/* Members row deliberately omitted — member-cap status is an
+          org-membership concern and lives at the Organization members
+          section header. Mixing it here confused the AI-usage mental
+          model. The API still ships memberCap/membersActive/pilotMode
+          for other consumers. */}
 
       {/* Breakdown table */}
       {data.breakdownByRole.length > 0 && (

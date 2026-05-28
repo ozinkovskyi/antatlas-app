@@ -61,8 +61,17 @@ const MEMBERS = [
   },
 ];
 
+// useTeamMembers now returns the full response shape: members +
+// memberCap + membersActive + pendingRejections. Reusable for cap-header
+// tests below.
+const TEAM_DATA = {
+  members: MEMBERS,
+  memberCap: 10,
+  membersActive: 3,
+  pendingRejections: [],
+};
 vi.mock("@/hooks/useTeamMembers", () => ({
-  useTeamMembers: () => ({ data: MEMBERS, isLoading: false, isError: false }),
+  useTeamMembers: () => ({ data: TEAM_DATA, isLoading: false, isError: false }),
   useUpdateMemberRole: () => ({ mutate: vi.fn(), isPending: false }),
   useRemoveMember: () => ({ mutate: vi.fn(), isPending: false }),
 }));
@@ -151,5 +160,35 @@ describe("SettingsPage — members role chips", () => {
     expect(meta?.textContent).toBe("alice@acme.com");
     expect(meta?.textContent).not.toMatch(/Owner/);
     expect(meta?.textContent).not.toMatch(/joined/);
+  });
+
+  // ── 10M tier sprint — cap indicator + Pilot chip on the section header
+
+  it("renders 'membersActive / memberCap members' in the section header", () => {
+    renderPage();
+    const cap = screen.getByTestId("org-members-cap");
+    expect(cap.textContent).toMatch(/3\s*\/\s*10 members/);
+  });
+
+  it("renders the Pilot chip when memberCap <= 10 (pilot heuristic)", () => {
+    renderPage();
+    expect(screen.getByTestId("org-members-pilot-chip")).toBeTruthy();
+  });
+
+  it("paints the numerator amber when at cap (3/3)", () => {
+    // Update the mock to put the team at cap. TEAM_DATA is a const so we
+    // mutate carefully — vitest caches modules, but a property assignment
+    // here lands before the next render.
+    TEAM_DATA.memberCap = 3;
+    TEAM_DATA.membersActive = 3;
+    try {
+      renderPage();
+      const cap = screen.getByTestId("org-members-cap");
+      const numerator = cap.querySelector("span");
+      expect(numerator?.className).toMatch(/amber/);
+    } finally {
+      TEAM_DATA.memberCap = 10;
+      TEAM_DATA.membersActive = 3;
+    }
   });
 });

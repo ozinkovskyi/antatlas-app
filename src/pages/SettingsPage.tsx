@@ -1045,7 +1045,16 @@ function RecentActivitySection() {
 // the Clerk webhook (A2) to sync membership and does not ship its own
 // invite flow.
 function OrganizationMembersSection() {
-  const { data: members, isLoading, isError } = useTeamMembers();
+  const { data, isLoading, isError } = useTeamMembers();
+  const members = data?.members;
+  const memberCap = data?.memberCap ?? 5;
+  const membersActive = data?.membersActive ?? 0;
+  // Pilot tier indicator. The team route doesn't echo pilotMode (it's
+  // not a team-shape concern), but the chip belongs here because tier
+  // semantics drive the cap. Mirror the per-org default until /me or
+  // similar surface it explicitly — a Pilot org's cap is 5/10 by
+  // convention so the chip is a safe heuristic for now.
+  const isPilot = memberCap <= 10;
   const { data: me } = useMe();
   const updateRole = useUpdateMemberRole();
   // B10/B11 — UI gating: Owner-only buttons. Backend re-checks via
@@ -1056,10 +1065,34 @@ function OrganizationMembersSection() {
   return (
     <section className="rounded-lg border border-border bg-card">
       <div className="border-b border-border px-4 py-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-foreground">Organization members</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-foreground">Organization members</h2>
+          {!isLoading && !isError && isPilot && (
+            <span
+              data-testid="org-members-pilot-chip"
+              className="inline-flex items-center rounded-full bg-primary/10 text-primary px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide"
+            >
+              Pilot
+            </span>
+          )}
+        </div>
         {!isLoading && !isError && (
-          <span className="text-2xs text-muted-foreground">
-            {members?.length ?? 0} {members?.length === 1 ? "member" : "members"}
+          <span
+            className="text-2xs tabular-nums"
+            data-testid="org-members-cap"
+          >
+            <span
+              className={
+                membersActive >= memberCap
+                  ? "text-amber-600 dark:text-amber-500 font-medium"
+                  : "text-foreground"
+              }
+            >
+              {membersActive}
+            </span>
+            <span className="text-muted-foreground">
+              {" / "}{memberCap} members
+            </span>
           </span>
         )}
       </div>
