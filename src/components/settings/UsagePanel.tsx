@@ -1,6 +1,15 @@
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Info, Loader2, RefreshCw } from "lucide-react";
 import { useOrgUsage, type OrgUsageResponse } from "@/hooks/useOrgUsage";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useToast } from "@/hooks/use-toast";
+
+// Minimum spinner display time. A refetch can complete in <50ms when the
+// counter row is hot in Postgres' page cache — the spinner barely flashes
+// and the click reads as "did nothing happened?". 500ms is the well-known
+// floor for "I saw the action take effect" without dragging the UX.
+const MIN_REFRESH_MS = 500;
 
 // Read-only "AI usage this period" card for the Settings page. Reads
 // GET /api/v1/usage every 30 s and renders tokens/quota progress, est
@@ -111,7 +120,50 @@ function formatRelative(iso: string, now: Date = new Date()): string {
 }
 
 export function UsagePanel() {
-  const { data, isLoading, error, refetch, isFetching } = useOrgUsage();
+  const { data, isLoading, error, refetch, isFetching, dataUpdatedAt } = useOrgUsage();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  // Local spinner-min latch. TanStack's isFetching can drop to false
+  // before MIN_REFRESH_MS elapses; this keeps the spinner visible long
+  // enough for the click to feel responsive.
+  const [refreshing, setRefreshing] = useState(false);
+  const showSpinner = refreshing || isFetching;
+
+  async function handleRefresh(): Promise<void> {
+    setRefreshing(true);
+    const startedAt = Date.now();
+    try {
+      // Invalidate BOTH the snapshot AND the history list so a single
+      // click refreshes the whole AI-usage surface, not just this card.
+      const [result] = await Promise.all([
+        refetch(),
+        queryClient.invalidateQueries({ queryKey: ["usage", "events"] }),
+      ]);
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < MIN_REFRESH_MS) {
+        await new Promise((r) => setTimeout(r, MIN_REFRESH_MS - elapsed));
+      }
+      if (result.error) {
+        toast({
+          title: "Couldn't refresh usage",
+          description:
+            result.error instanceof Error
+              ? result.error.message
+              : "Try again in a moment.",
+          variant: "destructive",
+        });
+      } else if (result.data) {
+        toast({
+          title: "Usage refreshed",
+          description: `${result.data.used.toLocaleString(
+            "en-US",
+          )} tokens · $${result.data.costUsdEstimated} this period`,
+        });
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   return (
     <section className="rounded-lg border border-border bg-card" data-testid="usage-panel">
@@ -124,16 +176,30 @@ export function UsagePanel() {
             </div>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => refetch()}
-          disabled={isFetching}
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted transition-colors disabled:opacity-60"
-          aria-label="Refresh usage"
-        >
-          <RefreshCw className={`h-3 w-3 ${isFetching ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          {dataUpdatedAt > 0 && (
+            <span
+              className="text-2xs text-muted-foreground tabular-nums"
+              data-testid="usage-updated-at"
+            >
+              Updated {formatRelative(new Date(dataUpdatedAt).toISOString())}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              void handleRefresh();
+            }}
+            disabled={showSpinner}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+            aria-label="Refresh usage"
+            data-testid="usage-refresh-btn"
+            data-loading={showSpinner ? "true" : "false"}
+          >
+            <RefreshCw className={`h-3 w-3 ${showSpinner ? "animate-spin" : ""}`} />
+            {showSpinner ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
       </div>
 
       <div className="px-4 py-4 space-y-5">

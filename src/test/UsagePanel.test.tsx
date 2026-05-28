@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render as rtlRender, screen, fireEvent } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { OrgUsageResponse } from "@/hooks/useOrgUsage";
@@ -10,11 +10,14 @@ const render = (ui: ReactElement) =>
 // ── Hook mock ────────────────────────────────────────────────────────────
 
 const mockRefetch = vi.hoisted(() => vi.fn());
+const mockInvalidate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const mockToast = vi.hoisted(() => vi.fn());
 const mockHookState = vi.hoisted(() => ({
   data: undefined as OrgUsageResponse | undefined,
   isLoading: false,
   isFetching: false,
   error: undefined as Error | undefined,
+  dataUpdatedAt: 0,
 }));
 
 vi.mock("@/hooks/useOrgUsage", async (importOriginal) => {
@@ -27,9 +30,22 @@ vi.mock("@/hooks/useOrgUsage", async (importOriginal) => {
       isFetching: mockHookState.isFetching,
       error: mockHookState.error,
       refetch: mockRefetch,
+      dataUpdatedAt: mockHookState.dataUpdatedAt,
     }),
   };
 });
+
+vi.mock("@tanstack/react-query", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@tanstack/react-query")>();
+  return {
+    ...real,
+    useQueryClient: () => ({ invalidateQueries: mockInvalidate }),
+  };
+});
+
+vi.mock("@/hooks/use-toast", () => ({
+  useToast: () => ({ toast: mockToast }),
+}));
 
 import { UsagePanel } from "../components/settings/UsagePanel";
 
@@ -60,7 +76,10 @@ describe("UsagePanel", () => {
     mockHookState.isLoading = false;
     mockHookState.isFetching = false;
     mockHookState.error = undefined;
-    mockRefetch.mockClear();
+    mockHookState.dataUpdatedAt = 0;
+    mockRefetch.mockReset();
+    mockInvalidate.mockClear();
+    mockToast.mockClear();
   });
 
   it("renders a loading state when the hook is loading", () => {
@@ -189,5 +208,89 @@ describe("UsagePanel", () => {
     expect(screen.getByTestId("usage-last-call").textContent).toMatch(
       /Last LLM call: 2h ago/,
     );
+  });
+
+  // ── Refresh button — feedback + cross-panel invalidation ─────────────
+
+  it("renders the 'Updated …' indicator when dataUpdatedAt is set", () => {
+    mockHookState.data = makeUsage();
+    mockHookState.dataUpdatedAt = Date.now() - 30_000; // 30 s ago
+    render(<UsagePanel />);
+    expect(screen.getByTestId("usage-updated-at").textContent).toMatch(
+      /Updated \d+m ago|Updated just now/,
+    );
+  });
+
+  it("Refresh click invalidates history events AND calls refetch", async () => {
+    mockHookState.data = makeUsage({ used: 1000, costUsdEstimated: "0.0010" });
+    mockRefetch.mockResolvedValue({
+      data: makeUsage({ used: 2000, costUsdEstimated: "0.0020" }),
+      error: null,
+    });
+    render(<UsagePanel />);
+
+    fireEvent.click(screen.getByTestId("usage-refresh-btn"));
+    await waitFor(() => {
+      expect(mockRefetch).toHaveBeenCalled();
+    });
+    expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["usage", "events"] });
+  });
+
+  it("Refresh shows a success toast with the new totals", async () => {
+    mockHookState.data = makeUsage();
+    mockRefetch.mockResolvedValue({
+      data: makeUsage({ used: 19741, costUsdEstimated: "0.0691" }),
+      error: null,
+    });
+    render(<UsagePanel />);
+
+    fireEvent.click(screen.getByTestId("usage-refresh-btn"));
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Usage refreshed",
+          description: expect.stringContaining("19,741 tokens"),
+        }),
+      );
+    });
+  });
+
+  it("Refresh shows a destructive toast when refetch returns an error", async () => {
+    mockHookState.data = makeUsage();
+    mockRefetch.mockResolvedValue({
+      data: undefined,
+      error: new Error("network"),
+    });
+    render(<UsagePanel />);
+
+    fireEvent.click(screen.getByTestId("usage-refresh-btn"));
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't refresh usage",
+          variant: "destructive",
+        }),
+      );
+    });
+  });
+
+  it("Refresh shows 'Refreshing…' label + disables the button while in flight", async () => {
+    mockHookState.data = makeUsage();
+    let resolveRefetch: (value: { data: OrgUsageResponse; error: null }) => void = () => undefined;
+    mockRefetch.mockReturnValue(
+      new Promise((res) => {
+        resolveRefetch = res;
+      }),
+    );
+    render(<UsagePanel />);
+
+    const btn = screen.getByTestId("usage-refresh-btn");
+    fireEvent.click(btn);
+    await waitFor(() => {
+      expect(btn.getAttribute("data-loading")).toBe("true");
+      expect(btn.textContent).toMatch(/Refreshing/);
+    });
+    // Resolve the promise so the test can complete cleanly.
+    resolveRefetch({ data: makeUsage(), error: null });
   });
 });
