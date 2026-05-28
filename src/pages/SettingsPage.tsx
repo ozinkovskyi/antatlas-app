@@ -518,37 +518,40 @@ export default function SettingsPage() {
 
       {/* AI usage — flat disclosure (mirrors Advanced settings shell).
           Collapsed by default so the Settings view stays compact for
-          the common case (sync status / members / activity). Visible
-          to every role because usage data is observational, not a
-          policy knob — non-Owners can still inspect cost. */}
-      <div data-testid="settings-ai-usage-block">
-        <button
-          type="button"
-          data-testid="settings-ai-usage-toggle"
-          aria-expanded={aiUsageExpanded}
-          aria-controls="settings-ai-usage-content"
-          onClick={() => setAiUsageExpanded(!aiUsageExpanded)}
-          className="w-full flex items-center justify-between px-1 py-2 text-left text-sm font-semibold text-foreground hover:opacity-80 transition-opacity"
-        >
-          <h2 className="text-sm font-semibold text-foreground">AI usage</h2>
-          <ChevronDown
-            className={`h-4 w-4 text-muted-foreground transition-transform duration-300 ease-in-out ${aiUsageExpanded ? "rotate-180" : ""}`}
-          />
-        </button>
-        <div
-          id="settings-ai-usage-content"
-          data-testid="settings-ai-usage-content"
-          data-expanded={aiUsageExpanded ? "true" : "false"}
-          className={`grid transition-[grid-template-rows] duration-300 ease-in-out ${aiUsageExpanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
-        >
-          <div className="overflow-hidden">
-            <div className="space-y-5 pt-3">
-              <UsagePanel />
-              <UsageHistoryPanel />
+          the common case (sync status / members / activity). Owner-only
+          because cost / quota data is a billing surface — same gating
+          rationale as Advanced settings. Approvers/Viewers don't see
+          the disclosure at all. */}
+      {isOwner && (
+        <div data-testid="settings-ai-usage-block">
+          <button
+            type="button"
+            data-testid="settings-ai-usage-toggle"
+            aria-expanded={aiUsageExpanded}
+            aria-controls="settings-ai-usage-content"
+            onClick={() => setAiUsageExpanded(!aiUsageExpanded)}
+            className="w-full flex items-center justify-between px-1 py-2 text-left text-sm font-semibold text-foreground hover:opacity-80 transition-opacity"
+          >
+            <h2 className="text-sm font-semibold text-foreground">AI usage</h2>
+            <ChevronDown
+              className={`h-4 w-4 text-muted-foreground transition-transform duration-300 ease-in-out ${aiUsageExpanded ? "rotate-180" : ""}`}
+            />
+          </button>
+          <div
+            id="settings-ai-usage-content"
+            data-testid="settings-ai-usage-content"
+            data-expanded={aiUsageExpanded ? "true" : "false"}
+            className={`grid transition-[grid-template-rows] duration-300 ease-in-out ${aiUsageExpanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+          >
+            <div className="overflow-hidden">
+              <div className="space-y-5 pt-3">
+                <UsagePanel />
+                <UsageHistoryPanel />
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Advanced settings — flat disclosure (no outer card chrome).
           The two panels below are already full-card components, so

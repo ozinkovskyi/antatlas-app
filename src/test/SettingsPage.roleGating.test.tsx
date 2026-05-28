@@ -102,6 +102,8 @@ describe("SettingsPage — S2.5 Owner-only forms", () => {
     renderPage();
     expect(screen.getByTestId("settings-advanced-block")).toBeInTheDocument();
     expect(screen.getByTestId("settings-advanced-toggle")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-ai-usage-block")).toBeInTheDocument();
+    expect(screen.getByTestId("settings-ai-usage-toggle")).toBeInTheDocument();
     expect(screen.getByTestId("repo-delete-repo-1")).toBeInTheDocument();
   });
 
@@ -117,6 +119,8 @@ describe("SettingsPage — S2.5 Owner-only forms", () => {
     renderPage();
     expect(screen.queryByTestId("settings-advanced-block")).not.toBeInTheDocument();
     expect(screen.queryByTestId("settings-advanced-toggle")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("settings-ai-usage-block")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("settings-ai-usage-toggle")).not.toBeInTheDocument();
     expect(screen.queryByTestId("repo-delete-repo-1")).not.toBeInTheDocument();
   });
 
@@ -131,6 +135,7 @@ describe("SettingsPage — S2.5 Owner-only forms", () => {
     });
     renderPage();
     expect(screen.queryByTestId("settings-advanced-block")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("settings-ai-usage-block")).not.toBeInTheDocument();
     expect(screen.queryByTestId("repo-delete-repo-1")).not.toBeInTheDocument();
   });
 
@@ -145,6 +150,7 @@ describe("SettingsPage — S2.5 Owner-only forms", () => {
     });
     renderPage();
     expect(screen.queryByTestId("settings-advanced-block")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("settings-ai-usage-block")).not.toBeInTheDocument();
     expect(screen.queryByTestId("repo-delete-repo-1")).not.toBeInTheDocument();
   });
 });
