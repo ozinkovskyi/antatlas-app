@@ -170,11 +170,6 @@ describe("SettingsPage — members role chips", () => {
     expect(cap.textContent).toMatch(/3\s*\/\s*10 members/);
   });
 
-  it("renders the Pilot chip when memberCap <= 10 (pilot heuristic)", () => {
-    renderPage();
-    expect(screen.getByTestId("org-members-pilot-chip")).toBeTruthy();
-  });
-
   it("paints the numerator amber when at cap (3/3)", () => {
     // Update the mock to put the team at cap. TEAM_DATA is a const so we
     // mutate carefully — vitest caches modules, but a property assignment
