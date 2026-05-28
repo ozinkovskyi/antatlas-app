@@ -20,10 +20,15 @@ export interface OrgUsageResponse {
   used: number;
   quota: number;
   hardCap: number;
+  // Server-computed: (used / quota) × 100, clamped at hardCapMultiplier × 100%.
+  pctUsed: number;
   overageEnabled: boolean;
   pilotMode: boolean;
   callCount: number;
   costUsdEstimated: string;
+  // ISO of MAX(AiUsageEvent.createdAt) within the current period, or
+  // null if no LLM calls have fired this period.
+  lastCallAt: string | null;
   breakdownByRole: UsageBreakdownRow[];
   memberCap: number;
   membersActive: number;
@@ -42,10 +47,12 @@ const MOCK_USAGE: OrgUsageResponse = {
   used: 1_237_400,
   quota: 5_000_000,
   hardCap: 10_000_000,
+  pctUsed: 24.75,
   overageEnabled: false,
   pilotMode: true,
   callCount: 412,
   costUsdEstimated: "1.2374",
+  lastCallAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
   breakdownByRole: [
     {
       role: "linker",

@@ -22,3 +22,20 @@ export const DRAFT_ABSTAIN_COPY: Record<NonNullable<DocUpdateProposal["draftErro
     "The hourly drafting budget for this org is exhausted. Try again in a while.",
   "invalid-output": "The drafter returned an invalid body and abstained.",
 };
+
+// Chip-form copy (≤30 chars). Used by inline status chips like
+// `TargetStateChip` where the full sentence above would wrap. The banner
+// (which uses DRAFT_ABSTAIN_COPY) still carries the full explanation.
+export const DRAFT_ABSTAIN_CHIP_COPY: Record<
+  NonNullable<DocUpdateProposal["draftError"]>,
+  string
+> = {
+  "no-consent": "AI drafts not allowed",
+  "low-confidence": "Low confidence",
+  "low-signal": "Low signal",
+  evergreen: "Evergreen doc",
+  "macro-bearing": "Has Confluence macros",
+  oversized: "Page too large",
+  "budget-exhausted": "Drafting budget hit",
+  "invalid-output": "Invalid output",
+};

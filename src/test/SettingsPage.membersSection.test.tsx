@@ -96,6 +96,9 @@ vi.mock("@/components/settings/DrafterBudgetPanel", () => ({
 vi.mock("@/components/settings/UsagePanel", () => ({
   UsagePanel: () => <div data-testid="usage-panel-stub" />,
 }));
+vi.mock("@/components/settings/UsageHistoryPanel", () => ({
+  UsageHistoryPanel: () => <div data-testid="usage-history-stub" />,
+}));
 
 import SettingsPage from "../pages/SettingsPage";
 import { TooltipProvider } from "../components/ui/tooltip";

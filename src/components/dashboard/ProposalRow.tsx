@@ -9,7 +9,7 @@ import { useLlmFeatures } from "@/hooks/useLlmFeatures";
 import { useMe } from "@/hooks/useMe";
 import { useToast } from "@/hooks/use-toast";
 import { DISMISS_CATEGORIES, type DismissCategory, type DocUpdateProposal } from "@/data/types";
-import { DRAFT_ABSTAIN_COPY } from "@/lib/draftAbstainCopy";
+import { DRAFT_ABSTAIN_COPY, DRAFT_ABSTAIN_CHIP_COPY } from "@/lib/draftAbstainCopy";
 import type { MatchStatus } from "@/data/types";
 
 // E3 — ProposalRow renders a single doc-update proposal in the
@@ -353,6 +353,7 @@ export function ProposalRow({
             loading={targetMetaLoading}
             meta={targetMeta}
             error={targetMetaError}
+            draftError={proposal.draftError ?? null}
           />
         )}
 
@@ -673,10 +674,16 @@ function TargetStateChip({
   loading,
   meta,
   error,
+  draftError,
 }: {
   loading: boolean;
   meta: NonNullable<import("@/data/types").DocUpdateProposalDetail["targetMeta"]>  | null;
   error: string | null;
+  // When the drafter abstained, surface the reason in the chip rather
+  // than falling through to a misleading "Ready to publish". The full
+  // copy stays in the row's banner (DRAFT_ABSTAIN_COPY); the chip uses
+  // the short form (DRAFT_ABSTAIN_CHIP_COPY).
+  draftError: import("@/data/types").DocUpdateProposal["draftError"] | null;
 }) {
   if (loading) {
     return (
@@ -727,6 +734,24 @@ function TargetStateChip({
       >
         <span className="h-1.5 w-1.5 rounded-full bg-warning" />
         Existing draft
+      </span>
+    );
+  }
+  // Drafter abstained — page is publishable in Confluence terms, but
+  // AntAtlas has no body to send. Showing "Ready to publish" here would
+  // be a lie. Render the abstain reason instead; the row banner carries
+  // the full explanation (DRAFT_ABSTAIN_COPY).
+  if (draftError) {
+    return (
+      <span
+        data-testid="target-state-chip"
+        data-target-state="abstained"
+        data-abstain-reason={draftError}
+        title={DRAFT_ABSTAIN_COPY[draftError]}
+        className="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-2xs text-warning-foreground"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-warning" />
+        Drafter abstained — {DRAFT_ABSTAIN_CHIP_COPY[draftError]}
       </span>
     );
   }

@@ -865,6 +865,35 @@ describe("ProposalRow — apply state UI (F2)", () => {
       expect(screen.getByTestId("proposal-approve")).not.toBeDisabled();
     });
 
+    it("renders 'Drafter abstained — Low confidence' when draftError is set (not 'Ready to publish')", () => {
+      const proposalWithAbstain = buildProposal({ status: "open", draftError: "low-confidence" });
+      mockUseProposalDetail.mockReturnValue({
+        data: {
+          proposal: proposalWithAbstain,
+          draftBody: null,
+          currentBody: "<p>y</p>",
+          currentBodyError: null,
+          targetMeta: { pageStatus: "current", version: 1, lastEditedAt: null, hasExistingDraft: false },
+          targetMetaError: null,
+        },
+        isLoading: false,
+      });
+      render(
+        <ProposalRow
+          proposal={proposalWithAbstain}
+          matchStatus="auto_linked"
+          onDismiss={vi.fn()}
+          pending={false}
+        />,
+      );
+      const chip = screen.getByTestId("target-state-chip");
+      expect(chip).toHaveAttribute("data-target-state", "abstained");
+      expect(chip).toHaveAttribute("data-abstain-reason", "low-confidence");
+      expect(chip.textContent).toMatch(/Drafter abstained/);
+      expect(chip.textContent).toMatch(/Low confidence/);
+      expect(chip.textContent).not.toMatch(/Ready to publish/);
+    });
+
     it("renders 'Existing draft' (amber) when hasExistingDraft=true, disables Approve", () => {
       mockUseProposalDetail.mockReturnValue({
         data: {

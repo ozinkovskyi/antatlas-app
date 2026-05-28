@@ -16,6 +16,7 @@ import { FreshnessTuningPanel } from "@/components/settings/FreshnessTuningPanel
 import { RetentionPanel } from "@/components/settings/RetentionPanel";
 import { DrafterBudgetPanel } from "@/components/settings/DrafterBudgetPanel";
 import { UsagePanel } from "@/components/settings/UsagePanel";
+import { UsageHistoryPanel } from "@/components/settings/UsageHistoryPanel";
 import { ConfluenceAiDraftsSection } from "@/components/settings/ConfluenceAiDraftsSection";
 import { useTeamMembers, useUpdateMemberRole } from "@/hooks/useTeamMembers";
 import { useAuditEvents } from "@/hooks/useAuditLog";
@@ -517,6 +518,12 @@ export default function SettingsPage() {
           /api/v1/usage every 30 s. Visible to every member; no Owner
           gate (observational, not configurational). */}
       <UsagePanel />
+
+      {/* AI usage history — paginated journal of AiUsageEvent rows with
+          role + date-range filters and a CSV export. Sits below the
+          snapshot so heavy detail doesn't push the at-a-glance data off
+          the fold. */}
+      <UsageHistoryPanel />
 
       {/* Advanced settings — flat disclosure (no outer card chrome).
           The two panels below are already full-card components, so

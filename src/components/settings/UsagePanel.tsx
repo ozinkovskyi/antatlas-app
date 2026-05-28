@@ -85,6 +85,31 @@ function captionClass(level: UsageState["level"]): string {
   return "text-muted-foreground";
 }
 
+function pctClass(level: UsageState["level"]): string {
+  if (level === "danger") return "text-destructive";
+  if (level === "warning") return "text-amber-600 dark:text-amber-500";
+  if (level === "info") return "text-primary";
+  return "text-muted-foreground";
+}
+
+// Compact relative-time formatter for "Last LLM call: 2h ago". Mirrors
+// the shape already used elsewhere in the dashboard for "X ago" copy.
+function formatRelative(iso: string, now: Date = new Date()): string {
+  const diffMs = now.getTime() - new Date(iso).getTime();
+  const diffMin = Math.max(0, Math.floor(diffMs / 60_000));
+  if (diffMin < 1) return "just now";
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHrs = Math.floor(diffMin / 60);
+  if (diffHrs < 24) return `${diffHrs}h ago`;
+  const diffDays = Math.floor(diffHrs / 24);
+  if (diffDays === 1) return "yesterday";
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return new Date(iso).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+}
+
 export function UsagePanel() {
   const { data, isLoading, error, refetch, isFetching } = useOrgUsage();
 
@@ -156,6 +181,12 @@ function UsageBody({ data }: { data: OrgUsageResponse }) {
               <span className="text-sm font-normal text-muted-foreground ml-1.5">
                 / {formatTokens(data.quota)} tokens
               </span>
+              <span
+                data-testid="usage-pct"
+                className={`text-sm font-medium tabular-nums ml-2 ${pctClass(state.level)}`}
+              >
+                {data.pctUsed.toFixed(1)}%
+              </span>
             </div>
             {state.caption && (
               <div className={`text-xs mt-1 ${captionClass(state.level)}`} data-testid="usage-caption">
@@ -207,6 +238,28 @@ function UsageBody({ data }: { data: OrgUsageResponse }) {
         <div className="font-mono text-sm text-foreground tabular-nums">
           ${data.costUsdEstimated}
         </div>
+      </div>
+
+      {/* Last LLM call — transparency footer. Answers "is anything
+          actually firing?" without needing the history view. When null,
+          surfaces the explainer so a re-sync that didn't invoke LLM
+          doesn't read as a tracking bug. */}
+      <div
+        className="text-xs text-muted-foreground italic"
+        data-testid="usage-last-call"
+      >
+        {data.lastCallAt ? (
+          <>
+            Last LLM call: {formatRelative(data.lastCallAt)}
+          </>
+        ) : (
+          <>
+            No LLM calls this period yet — cost is incurred per drafter run,
+            doc-generation section, summarizer on stale transitions, and
+            linker on ambiguous matches. Re-syncs that hit strong
+            deterministic matches don't invoke the LLM.
+          </>
+        )}
       </div>
 
       {/* Members row */}

@@ -41,10 +41,12 @@ function makeUsage(overrides: Partial<OrgUsageResponse> = {}): OrgUsageResponse 
     used: 0,
     quota: 5_000_000,
     hardCap: 10_000_000,
+    pctUsed: 0,
     overageEnabled: false,
     pilotMode: true,
     callCount: 0,
     costUsdEstimated: "0.0000",
+    lastCallAt: null,
     breakdownByRole: [],
     memberCap: 5,
     membersActive: 3,
@@ -148,5 +150,44 @@ describe("UsagePanel", () => {
     render(<UsagePanel />);
     expect(screen.getByText(/May 2026/)).toBeTruthy();
     expect(screen.getByText(/Jun 1, 2026/)).toBeTruthy();
+  });
+
+  it("renders the percentage with one decimal place, colored per state", () => {
+    mockHookState.data = makeUsage({ used: 1_237_400, pctUsed: 24.748 });
+    render(<UsagePanel />);
+    const pct = screen.getByTestId("usage-pct");
+    expect(pct.textContent).toBe("24.7%");
+    // 24.7% < 50% → neutral color tone
+    expect(pct.className).toMatch(/text-muted-foreground/);
+  });
+
+  it("paints percentage in warning color at 85%", () => {
+    mockHookState.data = makeUsage({ used: 4_250_000, pctUsed: 85.0 });
+    render(<UsagePanel />);
+    expect(screen.getByTestId("usage-pct").className).toMatch(/amber/);
+  });
+
+  it("paints percentage in danger color over the cap", () => {
+    mockHookState.data = makeUsage({ used: 5_500_000, pctUsed: 110.0 });
+    render(<UsagePanel />);
+    expect(screen.getByTestId("usage-pct").className).toMatch(/destructive/);
+  });
+
+  it("renders the 'no LLM calls' explainer when lastCallAt is null", () => {
+    mockHookState.data = makeUsage({ lastCallAt: null });
+    render(<UsagePanel />);
+    const footer = screen.getByTestId("usage-last-call");
+    expect(footer.textContent).toMatch(/No LLM calls this period yet/);
+    expect(footer.textContent).toMatch(/drafter run/);
+    expect(footer.textContent).toMatch(/deterministic matches don't invoke/);
+  });
+
+  it("renders relative time when lastCallAt is set", () => {
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    mockHookState.data = makeUsage({ lastCallAt: twoHoursAgo });
+    render(<UsagePanel />);
+    expect(screen.getByTestId("usage-last-call").textContent).toMatch(
+      /Last LLM call: 2h ago/,
+    );
   });
 });
