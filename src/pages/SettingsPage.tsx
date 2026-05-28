@@ -1156,50 +1156,53 @@ function OrganizationMembersSection() {
         </div>
       ) : (
         <div className="divide-y divide-border">
-          {members?.map((m) => (
-            <div
-              key={m.id}
-              data-testid="team-member-row"
-              className="px-4 py-2.5 flex items-center justify-between"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 min-w-0">
+          {members?.map((m) => {
+            // When Clerk has no name set, the resolver falls back to
+            // the email — which then duplicates between the name + meta
+            // lines. Skip the meta line in that case so the row reads
+            // as one identity, not two.
+            const showEmail = m.email && m.email !== m.displayName;
+            return (
+              <div
+                key={m.id}
+                data-testid="team-member-row"
+                className="px-4 py-2.5 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
                   <div
-                    className="text-sm font-medium text-foreground truncate"
+                    className={`text-sm font-medium truncate ${
+                      m.deactivatedAt ? "text-muted-foreground" : "text-foreground"
+                    }`}
                     title={m.clerkUserId}
                   >
                     {m.displayName ?? m.clerkUserId}
                   </div>
-                  <RoleChip role={m.role} />
+                  {showEmail && (
+                    <div className="text-2xs text-muted-foreground truncate">
+                      {m.email}
+                    </div>
+                  )}
                 </div>
-                {m.email && (
-                  <div className="text-2xs text-muted-foreground">
-                    {m.email}
-                  </div>
-                )}
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <RoleChip role={m.role} />
+                  {m.deactivatedAt && (
+                    <span className="text-2xs font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                      Deactivated
+                    </span>
+                  )}
+                  {isOwner && !m.deactivatedAt && m.clerkUserId !== me?.userId && m.role === "Viewer" && (
+                    <button
+                      onClick={() => updateRole.mutate({ id: m.id, role: "Approver" })}
+                      disabled={updateRole.isPending}
+                      className="text-2xs px-1.5 py-0.5 border border-border rounded hover:bg-muted transition-colors disabled:opacity-50"
+                    >
+                      Promote
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                {m.deactivatedAt ? (
-                  <span className="text-2xs font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-                    Deactivated
-                  </span>
-                ) : (
-                  <span className="text-2xs font-medium text-success">
-                    Active
-                  </span>
-                )}
-                {isOwner && !m.deactivatedAt && m.clerkUserId !== me?.userId && m.role === "Viewer" && (
-                  <button
-                    onClick={() => updateRole.mutate({ id: m.id, role: "Approver" })}
-                    disabled={updateRole.isPending}
-                    className="text-2xs px-1.5 py-0.5 border border-border rounded hover:bg-muted transition-colors disabled:opacity-50"
-                  >
-                    Promote
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>
