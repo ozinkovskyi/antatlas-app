@@ -1,29 +1,11 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { Activity, BookOpen, ChevronsRight, Map, GitBranch, Settings, Inbox, Info, ListChecks } from "lucide-react";
+import { ChevronsRight } from "lucide-react";
 import { AntAtlasWordmark } from "@/components/brand/AntAtlasLogoMark";
+import { getVisibleTabs } from "@/lib/features";
 
-const SHOW_PLACEHOLDER_NAV = import.meta.env.VITE_SHOW_PLACEHOLDER_NAV === "true";
-
-const navItems = [
-  { to: "/dashboard", label: "Freshness", icon: Activity },
-  { to: "/dashboard/queue", label: "My queue", icon: ListChecks },
-  { to: "/dashboard/coverage-gaps", label: "Coverage gaps", icon: BookOpen },
-  { to: "/dashboard/review", label: "Review queue", icon: Inbox },
-  ...(SHOW_PLACEHOLDER_NAV
-    ? [
-        { to: "/dashboard/architecture", label: "Architecture", icon: Map, beta: true },
-        { to: "/dashboard/trails", label: "Feature trails", icon: GitBranch, beta: true },
-        // 2026-05-16 — Limitations is a transparency page that's
-        // useful internally but premature to expose to pilot users
-        // (it documents WIP gaps and trust caveats). Hide behind the
-        // same `VITE_SHOW_PLACEHOLDER_NAV` flag as the other beta
-        // surfaces. Route stays mounted in App.tsx so anyone with the
-        // URL can still reach it.
-        { to: "/dashboard/limitations", label: "Limitations", icon: Info },
-      ]
-    : []),
-  { to: "/dashboard/settings", label: "Settings", icon: Settings },
-];
+// Nav is fully derived from `@/lib/features` — single source of truth.
+// To hide a tab: flip `TABS.<key>.visible` to false in features.ts.
+const navItems = getVisibleTabs();
 
 interface AppSidebarProps {
   collapsed: boolean;
