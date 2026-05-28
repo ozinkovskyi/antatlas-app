@@ -15,6 +15,7 @@ import { useSearchParams } from "react-router-dom";
 import { FreshnessTuningPanel } from "@/components/settings/FreshnessTuningPanel";
 import { RetentionPanel } from "@/components/settings/RetentionPanel";
 import { DrafterBudgetPanel } from "@/components/settings/DrafterBudgetPanel";
+import { UsagePanel } from "@/components/settings/UsagePanel";
 import { ConfluenceAiDraftsSection } from "@/components/settings/ConfluenceAiDraftsSection";
 import { useTeamMembers, useUpdateMemberRole } from "@/hooks/useTeamMembers";
 import { useAuditEvents } from "@/hooks/useAuditLog";
@@ -510,6 +511,12 @@ export default function SettingsPage() {
           )}
         </div>
       </section>
+
+      {/* AI usage — read-only snapshot of current UTC-month token
+          consumption, estimated cost, and member-cap state. Polls
+          /api/v1/usage every 30 s. Visible to every member; no Owner
+          gate (observational, not configurational). */}
+      <UsagePanel />
 
       {/* Advanced settings — flat disclosure (no outer card chrome).
           The two panels below are already full-card components, so

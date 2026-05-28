@@ -64,6 +64,9 @@ vi.mock("@/components/settings/RetentionPanel", () => ({
 vi.mock("@/components/settings/DrafterBudgetPanel", () => ({
   DrafterBudgetPanel: () => <div data-testid="drafter-budget-stub" />,
 }));
+vi.mock("@/components/settings/UsagePanel", () => ({
+  UsagePanel: () => <div data-testid="usage-panel-stub" />,
+}));
 
 const mockUseMe = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/useMe", () => ({
