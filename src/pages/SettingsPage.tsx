@@ -983,9 +983,20 @@ function humanizeAuditAction(action: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+// Initial-row cap on Recent activity. The full list lives behind a
+// "Show all N events" toggle so a busy org's audit trail doesn't push
+// every other Settings section below the fold. Most users only need
+// the last handful of mutations at a glance.
+const RECENT_ACTIVITY_INITIAL_ROWS = 5;
+
 function RecentActivitySection() {
   const { data, isLoading, isError } = useAuditEvents();
   const items = data?.items ?? [];
+  const [expanded, setExpanded] = useState(false);
+  const hasMore = items.length > RECENT_ACTIVITY_INITIAL_ROWS;
+  const displayed = expanded
+    ? items
+    : items.slice(0, RECENT_ACTIVITY_INITIAL_ROWS);
   return (
     <section className="rounded-lg border border-border bg-card">
       <div className="border-b border-border px-4 py-3 flex items-center justify-between">
@@ -1011,29 +1022,47 @@ function RecentActivitySection() {
           will appear here as they happen.
         </div>
       ) : (
-        <div className="divide-y divide-border">
-          {items.map((ev) => (
-            <div
-              key={ev.id}
-              data-testid="audit-event-row"
-              className="px-4 py-2 flex items-center justify-between gap-2"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-medium text-foreground flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                  <span title={ev.action}>{humanizeAuditAction(ev.action)}</span>
-                  {ev.actor && (
-                    <span title={ev.actor.clerkUserId} className="truncate text-muted-foreground font-normal">
-                      by {ev.actor.displayName}
-                    </span>
-                  )}
+        <>
+          <div className="divide-y divide-border">
+            {displayed.map((ev) => (
+              <div
+                key={ev.id}
+                data-testid="audit-event-row"
+                className="px-4 py-2 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-medium text-foreground flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                    <span title={ev.action}>{humanizeAuditAction(ev.action)}</span>
+                    {ev.actor && (
+                      <span title={ev.actor.clerkUserId} className="truncate text-muted-foreground font-normal">
+                        by {ev.actor.displayName}
+                      </span>
+                    )}
+                  </div>
                 </div>
+                <span className="text-2xs text-muted-foreground whitespace-nowrap">
+                  {new Date(ev.createdAt).toLocaleString()}
+                </span>
               </div>
-              <span className="text-2xs text-muted-foreground whitespace-nowrap">
-                {new Date(ev.createdAt).toLocaleString()}
-              </span>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+          {hasMore && (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+              data-testid="recent-activity-toggle"
+              className="w-full border-t border-border px-4 py-2 text-xs text-muted-foreground hover:bg-muted/40 transition-colors flex items-center justify-center gap-1.5"
+            >
+              <ChevronDown
+                className={`h-3 w-3 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
+              />
+              {expanded
+                ? "Show fewer"
+                : `Show all ${items.length} events`}
+            </button>
+          )}
+        </>
       )}
     </section>
   );
