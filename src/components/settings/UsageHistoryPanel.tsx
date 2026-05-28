@@ -6,6 +6,7 @@ import {
   type UseUsageEventsOptions,
   buildUsageEventsCsvUrl,
 } from "@/hooks/useUsageEvents";
+import { useNowTick } from "@/hooks/useNowTick";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { API_URL } from "@/lib/api";
 
@@ -40,10 +41,12 @@ function isoNDaysAgo(n: number): string {
   return new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString();
 }
 
-function fmtRelative(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins = Math.max(0, Math.floor(diff / 60_000));
-  if (mins < 1) return "just now";
+function fmtRelative(iso: string, now: number): string {
+  const diff = now - new Date(iso).getTime();
+  const secs = Math.max(0, Math.floor(diff / 1000));
+  if (secs < 10) return "just now";
+  if (secs < 60) return `${secs}s ago`;
+  const mins = Math.floor(secs / 60);
   if (mins < 60) return `${mins}m ago`;
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs}h ago`;
@@ -73,6 +76,11 @@ function formatTokens(n: number): string {
 
 export function UsageHistoryPanel() {
   const { getToken } = useAuth();
+  // 30 s tick — rows in the table show relative times that should still
+  // advance when the user is just reading without clicking Refresh. 30 s
+  // is enough at table-row granularity (minutes/hours, no seconds-level
+  // display); paying for the 6/min re-render once per panel is free.
+  const now = useNowTick(30_000);
   const [page, setPage] = useState(1);
   const [pageSize] = useState(50);
   const [from, setFrom] = useState<string>(isoStartOfUTCMonth(new Date()));
@@ -245,7 +253,7 @@ export function UsageHistoryPanel() {
                       <td className="px-3 py-1.5 text-foreground tabular-nums">
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <span className="cursor-help">{fmtRelative(r.createdAt)}</span>
+                            <span className="cursor-help">{fmtRelative(r.createdAt, now)}</span>
                           </TooltipTrigger>
                           <TooltipContent>
                             <p className="text-xs">{fmtAbsolute(r.createdAt)}</p>

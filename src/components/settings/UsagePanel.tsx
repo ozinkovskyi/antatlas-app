@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Info, Loader2, RefreshCw } from "lucide-react";
 import { useOrgUsage, type OrgUsageResponse } from "@/hooks/useOrgUsage";
+import { useNowTick } from "@/hooks/useNowTick";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
 
@@ -103,10 +104,16 @@ function pctClass(level: UsageState["level"]): string {
 
 // Compact relative-time formatter for "Last LLM call: 2h ago". Mirrors
 // the shape already used elsewhere in the dashboard for "X ago" copy.
-function formatRelative(iso: string, now: Date = new Date()): string {
-  const diffMs = now.getTime() - new Date(iso).getTime();
-  const diffMin = Math.max(0, Math.floor(diffMs / 60_000));
-  if (diffMin < 1) return "just now";
+// `now` is REQUIRED — passing it from a `useNowTick` value makes React
+// re-render the component every tick so the displayed value advances
+// with the wall clock instead of freezing on whatever the last fetch
+// happened to land on.
+function formatRelative(iso: string, now: number): string {
+  const diffMs = now - new Date(iso).getTime();
+  const diffSec = Math.max(0, Math.floor(diffMs / 1000));
+  if (diffSec < 10) return "just now";
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
   if (diffMin < 60) return `${diffMin}m ago`;
   const diffHrs = Math.floor(diffMin / 60);
   if (diffHrs < 24) return `${diffHrs}h ago`;
@@ -123,6 +130,11 @@ export function UsagePanel() {
   const { data, isLoading, error, refetch, isFetching, dataUpdatedAt } = useOrgUsage();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  // 10 s tick drives the "Updated …" + "Last LLM call …" relative-time
+  // displays so they advance with the wall clock between fetches —
+  // tighter than 30 s so the "just now" → "10s ago" transition feels
+  // alive on first view, but light enough to be free at 1 panel × 6/min.
+  const now = useNowTick(10_000);
   // Local spinner-min latch. TanStack's isFetching can drop to false
   // before MIN_REFRESH_MS elapses; this keeps the spinner visible long
   // enough for the click to feel responsive.
@@ -182,7 +194,7 @@ export function UsagePanel() {
               className="text-2xs text-muted-foreground tabular-nums"
               data-testid="usage-updated-at"
             >
-              Updated {formatRelative(new Date(dataUpdatedAt).toISOString())}
+              Updated {formatRelative(new Date(dataUpdatedAt).toISOString(), now)}
             </span>
           )}
           <button
@@ -226,14 +238,14 @@ export function UsagePanel() {
         )}
 
         {data && !isLoading && (
-          <UsageBody data={data} />
+          <UsageBody data={data} now={now} />
         )}
       </div>
     </section>
   );
 }
 
-function UsageBody({ data }: { data: OrgUsageResponse }) {
+function UsageBody({ data, now }: { data: OrgUsageResponse; now: number }) {
   const state = computeUsageState(data);
 
   return (
@@ -316,7 +328,7 @@ function UsageBody({ data }: { data: OrgUsageResponse }) {
       >
         {data.lastCallAt ? (
           <>
-            Last LLM call: {formatRelative(data.lastCallAt)}
+            Last LLM call: {formatRelative(data.lastCallAt, now)}
           </>
         ) : (
           <>

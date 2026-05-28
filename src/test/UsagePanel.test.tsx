@@ -217,8 +217,36 @@ describe("UsagePanel", () => {
     mockHookState.dataUpdatedAt = Date.now() - 30_000; // 30 s ago
     render(<UsagePanel />);
     expect(screen.getByTestId("usage-updated-at").textContent).toMatch(
-      /Updated \d+m ago|Updated just now/,
+      /Updated 30s ago|Updated \d+m ago/,
     );
+  });
+
+  it("advances the 'Updated …' indicator over time without a refetch", async () => {
+    vi.useFakeTimers();
+    const fixedNow = new Date("2026-05-28T12:00:00.000Z").getTime();
+    vi.setSystemTime(fixedNow);
+    try {
+      mockHookState.data = makeUsage();
+      mockHookState.dataUpdatedAt = fixedNow; // "just now"
+      render(<UsagePanel />);
+      expect(screen.getByTestId("usage-updated-at").textContent).toMatch(
+        /just now/,
+      );
+
+      // Advance 30 s — the tick should re-render with "30s ago".
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(screen.getByTestId("usage-updated-at").textContent).toMatch(
+        /30s ago/,
+      );
+
+      // Advance another 90 s — should now read "2m ago".
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(screen.getByTestId("usage-updated-at").textContent).toMatch(
+        /2m ago/,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("Refresh click invalidates history events AND calls refetch", async () => {
