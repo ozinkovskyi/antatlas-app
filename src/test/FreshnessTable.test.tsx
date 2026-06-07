@@ -54,10 +54,22 @@ function renderTable(args: RenderArgs = {}) {
 }
 
 describe("FreshnessTable — empty state", () => {
-  it("renders the empty-state placeholder when no data is passed", () => {
+  // ATL-027 — Empty data + no filters now renders a positive
+  // onboarding hint (not the misleading "Clear all filters" copy).
+  it("renders the genuine-empty hint when no data and no filters (ATL-027)", () => {
     renderTable({ data: [] });
-    expect(screen.getByText("No pages match your filters")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /clear all filters/i })).toBeInTheDocument();
+    expect(
+      screen.getByTestId("freshness-empty-state-genuine"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("No freshness pages yet")).toBeInTheDocument();
+    // The filtered-empty variant + its Clear button MUST NOT be shown
+    // when there's nothing to clear.
+    expect(
+      screen.queryByTestId("freshness-empty-state-filtered"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /clear all filters/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("renders no <tr> rows for items when data is empty (only the empty-state row)", () => {
@@ -1281,5 +1293,91 @@ describe("FreshnessTable — ATL-026 truncation banner", () => {
     renderWithServerTotal({ rowCount: 50, serverTotal: 247 });
     const banner = screen.getByTestId("freshness-truncation-banner");
     expect(banner.textContent).toBe("Showing 50 of 247");
+  });
+});
+
+// ATL-027 — Distinguish "genuinely empty" (no data + no filters) from
+// "filtered empty" (data exists but the user's filters hide all rows).
+// The original failure mode: a new customer sees an empty table on
+// first paint + "Clear all filters" copy — but there are no filters
+// to clear. Confusing "is this thing working?" moment.
+describe("FreshnessTable — ATL-027 empty-state variants", () => {
+  it("filtered-empty: data exists but filters hide all rows shows the Clear option", () => {
+    const yellow = makeItem({ id: "y", status: "yellow", pageTitle: "Drift A" });
+    const { container } = render(
+      <TooltipProvider>
+        <FreshnessTable
+          data={[yellow]}
+          onRowClick={vi.fn()}
+          onGenerate={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+    // Apply a search filter that excludes the only row.
+    const searchInput = container.querySelector(
+      "input[placeholder*='earch' i]",
+    ) as HTMLInputElement;
+    expect(searchInput).toBeTruthy();
+    fireEvent.change(searchInput, { target: { value: "xxx-no-match" } });
+
+    expect(
+      screen.getByTestId("freshness-empty-state-filtered"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("freshness-empty-state-genuine"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("No pages match your filters")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /clear all filters/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("genuine-empty: no data + no filters shows the onboarding hint, NO Clear button", () => {
+    render(
+      <TooltipProvider>
+        <FreshnessTable data={[]} onRowClick={vi.fn()} onGenerate={vi.fn()} />
+      </TooltipProvider>,
+    );
+    expect(
+      screen.getByTestId("freshness-empty-state-genuine"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("No freshness pages yet")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Connect a repo \+ a Confluence space/),
+    ).toBeInTheDocument();
+    // No "Clear all filters" — that copy is misleading when there's
+    // nothing to clear.
+    expect(
+      screen.queryByRole("button", { name: /clear all filters/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("clearing the search filter on a filtered-empty table returns to the data view", () => {
+    const yellow = makeItem({ id: "y", status: "yellow", pageTitle: "Drift A" });
+    const { container } = render(
+      <TooltipProvider>
+        <FreshnessTable
+          data={[yellow]}
+          onRowClick={vi.fn()}
+          onGenerate={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+    const searchInput = container.querySelector(
+      "input[placeholder*='earch' i]",
+    ) as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: "xxx" } });
+    expect(
+      screen.getByTestId("freshness-empty-state-filtered"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /clear all filters/i }),
+    );
+    // After clear, the row reappears and the empty-state row disappears.
+    expect(
+      screen.queryByTestId("freshness-empty-state-filtered"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Drift A")).toBeInTheDocument();
   });
 });

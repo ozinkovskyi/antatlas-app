@@ -952,16 +952,41 @@ export default function FreshnessTable({ data, serverTotal, onRowClick, onGenera
             {table.getRowModel().rows.length === 0 ? (
               <tr>
                 <td colSpan={columns.length} className="px-3 py-16 text-center">
-                  <div className="flex flex-col items-center gap-2">
-                    <Search className="h-5 w-5 text-muted-foreground/30" />
-                    <span className="text-xs text-muted-foreground">No pages match your filters</span>
-                    <button
-                      onClick={clearAllFilters}
-                      className="text-2xs text-accent hover:underline"
+                  {/* ATL-027 — Distinguish "genuinely empty" (no data + no
+                      filters) from "filtered empty" (data exists but
+                      filters hide it). The previous single message
+                      ("No pages match your filters" + Clear button)
+                      was misleading when there were NO filters to
+                      clear — a new-customer "is this thing working?"
+                      moment. Now: genuine empty gets a positive
+                      onboarding hint; filtered empty keeps the Clear
+                      escape hatch. */}
+                  {data.length === 0 && activeFilters.length === 0 ? (
+                    <div
+                      className="flex flex-col items-center gap-2"
+                      data-testid="freshness-empty-state-genuine"
                     >
-                      Clear all filters
-                    </button>
-                  </div>
+                      <BookOpen className="h-5 w-5 text-muted-foreground/30" />
+                      <span className="text-xs text-muted-foreground">No freshness pages yet</span>
+                      <span className="text-2xs text-muted-foreground/70">
+                        Connect a repo + a Confluence space and refresh to see drift here.
+                      </span>
+                    </div>
+                  ) : (
+                    <div
+                      className="flex flex-col items-center gap-2"
+                      data-testid="freshness-empty-state-filtered"
+                    >
+                      <Search className="h-5 w-5 text-muted-foreground/30" />
+                      <span className="text-xs text-muted-foreground">No pages match your filters</span>
+                      <button
+                        onClick={clearAllFilters}
+                        className="text-2xs text-accent hover:underline"
+                      >
+                        Clear all filters
+                      </button>
+                    </div>
+                  )}
                 </td>
               </tr>
             ) : (
