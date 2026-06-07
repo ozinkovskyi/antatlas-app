@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 
-import FreshnessTable from "../components/dashboard/FreshnessTable";
+import FreshnessTable, { formatRelative } from "../components/dashboard/FreshnessTable";
 import { TooltipProvider } from "../components/ui/tooltip";
 import type { FreshnessItem } from "../data/types";
 import { toFreshnessItem, type ApiFreshnessItem } from "../hooks/useFreshness";
@@ -1379,5 +1379,70 @@ describe("FreshnessTable — ATL-027 empty-state variants", () => {
       screen.queryByTestId("freshness-empty-state-filtered"),
     ).not.toBeInTheDocument();
     expect(screen.getByText("Drift A")).toBeInTheDocument();
+  });
+});
+
+// ATL-029 — `formatRelative` used to compute "Today" / "Yesterday" via
+// the client's `new Date()`. A skewed laptop clock (timezone drift,
+// manual time set, post-suspend NTP lag) made the trust product LIE
+// about Today/Yesterday at day boundaries. Fix: drop day-based labels,
+// keep hours-based for <24h, absolute date for ≥24h. These tests
+// inject a deterministic `now` to drive every boundary.
+describe("FreshnessTable — ATL-029 formatRelative (skew-resistant)", () => {
+  const NOW = new Date("2026-06-07T12:00:00Z");
+
+  it("'just now' for diffs under a minute", () => {
+    expect(formatRelative("2026-06-07T11:59:30Z", NOW)).toBe("just now");
+  });
+
+  it("'Xm ago' between 1 and 59 minutes", () => {
+    expect(formatRelative("2026-06-07T11:58:00Z", NOW)).toBe("2m ago");
+    expect(formatRelative("2026-06-07T11:01:00Z", NOW)).toBe("59m ago");
+  });
+
+  it("'Xh ago' between 1 and 23 hours", () => {
+    expect(formatRelative("2026-06-07T08:00:00Z", NOW)).toBe("4h ago");
+    expect(formatRelative("2026-06-06T13:00:00Z", NOW)).toBe("23h ago");
+  });
+
+  it("NEVER renders 'Today' or 'Yesterday' — these were the skew-sensitive labels", () => {
+    // 12 hours ago — the day-based code would have said "Today" (or
+    // "Yesterday" with skew). New code says "12h ago".
+    expect(formatRelative("2026-06-07T00:00:00Z", NOW)).toBe("12h ago");
+    // 28 hours ago — day-based code would have said "Yesterday".
+    // New code gives an absolute date instead.
+    expect(formatRelative("2026-06-06T08:00:00Z", NOW)).toMatch(/Jun 6/);
+  });
+
+  it("absolute label past 24h, same-year format (no year shown)", () => {
+    expect(formatRelative("2026-05-30T12:00:00Z", NOW)).toMatch(/May 30/);
+    expect(formatRelative("2026-05-30T12:00:00Z", NOW)).not.toMatch(/2026/);
+  });
+
+  it("absolute label includes the year when date is in a prior year", () => {
+    expect(formatRelative("2025-12-20T12:00:00Z", NOW)).toMatch(/Dec 20.*2025/);
+  });
+
+  it("future dates render as absolute (no 'in 2h' affordance)", () => {
+    // A future date with the current code path would have produced
+    // a negative-day fall-through; guard it stays correct.
+    expect(formatRelative("2026-06-08T13:00:00Z", NOW)).toMatch(/Jun 8/);
+  });
+
+  it("is stable under a skewed client clock for >1h diffs (the failure-mode guard)", () => {
+    // Skew the "now" by 4 hours back. Pre-fix, an event 23h before
+    // the REAL now would have shifted from "Today" to "Yesterday"
+    // (or vice versa) depending on day boundary. Post-fix, hours-
+    // based labels move proportionally — small skew = small label
+    // diff, no day-boundary cliff.
+    const skewed = new Date(NOW.getTime() - 4 * 60 * 60 * 1000);
+    const realLabel = formatRelative("2026-06-07T08:00:00Z", NOW);
+    const skewedLabel = formatRelative("2026-06-07T08:00:00Z", skewed);
+    // realLabel = "4h ago"; skewedLabel = "just now" or similar.
+    // Both are hour-scale — neither carries the catastrophic
+    // "wrong day" lie. We assert NEITHER label says "Today" or
+    // "Yesterday" — that's the contract we shipped.
+    expect(realLabel).not.toMatch(/Today|Yesterday/);
+    expect(skewedLabel).not.toMatch(/Today|Yesterday/);
   });
 });

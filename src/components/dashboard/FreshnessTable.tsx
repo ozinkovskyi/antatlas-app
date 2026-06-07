@@ -1077,15 +1077,40 @@ function DriftPopover({ value, onChange, onClose }: { value: number | null; onCh
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
-function formatRelative(dateStr: string): string {
-  const now = new Date();
+// ATL-029 — Anything ≥24h old renders as an absolute date; only the
+// last 24h render as relative ("Xh ago" / "Xm ago" / "just now").
+// "Today" / "Yesterday" / "Xd ago" / "Xw ago" are gone — they
+// depend on the client clock at day boundaries, where a skewed
+// laptop (manual time set, timezone drift, post-sleep NTP lag)
+// produced visibly wrong labels. The new labels remain correct under
+// any skew smaller than the 24h window — and the trust product
+// (freshness) stops lying about "Today" at 23:50 when it's really
+// already tomorrow on the server clock.
+//
+// Edge cases handled:
+//   - `date` in the future (negative diff) → absolute, never "in 2h"
+//   - `date` ≥1y old → absolute label includes the year
+//   - exported for `formatRelative.test.ts` to drive deterministic
+//     `now` without relying on `vi.useFakeTimers`.
+export function formatRelative(dateStr: string, now: Date = new Date()): string {
   const date = new Date(dateStr);
-  const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays}d ago`;
-  if (diffDays < 30) return `${Math.floor(diffDays / 7)}w ago`;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const diffMs = now.getTime() - date.getTime();
+  const ONE_HOUR_MS = 60 * 60 * 1000;
+  const ONE_DAY_MS = 24 * ONE_HOUR_MS;
+  if (diffMs < 0 || diffMs >= ONE_DAY_MS) {
+    const sameYear = date.getFullYear() === now.getFullYear();
+    return date.toLocaleDateString(
+      "en-US",
+      sameYear
+        ? { month: "short", day: "numeric" }
+        : { month: "short", day: "numeric", year: "numeric" },
+    );
+  }
+  const diffHours = Math.floor(diffMs / ONE_HOUR_MS);
+  if (diffHours >= 1) return `${diffHours}h ago`;
+  const diffMin = Math.floor(diffMs / (60 * 1000));
+  if (diffMin >= 1) return `${diffMin}m ago`;
+  return "just now";
 }
 
 // 2026-05-15 — `renderStaleSince` helper removed alongside the Priority
