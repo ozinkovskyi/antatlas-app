@@ -1,4 +1,5 @@
 import { useMemo, useState, useRef, useEffect, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   useReactTable,
   getCoreRowModel,
@@ -302,19 +303,99 @@ interface FreshnessTableProps {
   onGenerate: (item: FreshnessItem) => void;
 }
 
-export default function FreshnessTable({ data, serverTotal, onRowClick, onGenerate }: FreshnessTableProps) {
-  const [sorting, setSorting] = useState<SortingState>([{ id: "status", desc: true }]);
-  const [globalFilter, setGlobalFilter] = useState("");
+// ATL-032 — URL param keys the table owns. Any param outside this
+// list is preserved when the table writes its state (e.g., FreshnessPage's
+// `matchId` deeplink stays intact across filter changes).
+const URL_KEYS = ["sort", "q", "space", "repo", "team", "drift", "status"] as const;
 
-  const [selectedSpaces, setSelectedSpaces] = useState<Set<string>>(new Set());
-  const [selectedRepos, setSelectedRepos] = useState<Set<string>>(new Set());
-  const [selectedTeamOwners, setSelectedTeamOwners] = useState<Set<string>>(new Set());
-  const [driftMin, setDriftMin] = useState<number | null>(null);
+function parseSetParam(value: string | null): Set<string> {
+  if (!value) return new Set();
+  return new Set(value.split(",").filter(Boolean));
+}
+
+export default function FreshnessTable({ data, serverTotal, onRowClick, onGenerate }: FreshnessTableProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // ATL-032 — Lazy initial state from URL params. The default
+  // `sort=status:desc` is preserved as a fallback so a fresh URL
+  // produces the same dashboard the user expects on first paint.
+  const [sorting, setSorting] = useState<SortingState>(() => {
+    const raw = searchParams.get("sort");
+    if (!raw) return [{ id: "status", desc: true }];
+    const [id, dir] = raw.split(":");
+    if (!id) return [{ id: "status", desc: true }];
+    return [{ id, desc: dir !== "asc" }];
+  });
+  const [globalFilter, setGlobalFilter] = useState(() => searchParams.get("q") ?? "");
+
+  const [selectedSpaces, setSelectedSpaces] = useState<Set<string>>(
+    () => parseSetParam(searchParams.get("space")),
+  );
+  const [selectedRepos, setSelectedRepos] = useState<Set<string>>(
+    () => parseSetParam(searchParams.get("repo")),
+  );
+  const [selectedTeamOwners, setSelectedTeamOwners] = useState<Set<string>>(
+    () => parseSetParam(searchParams.get("team")),
+  );
+  const [driftMin, setDriftMin] = useState<number | null>(() => {
+    const raw = searchParams.get("drift");
+    if (!raw) return null;
+    const n = Number.parseInt(raw, 10);
+    return Number.isFinite(n) ? n : null;
+  });
   // ATL-024 — values are only ever inserted via statusFacets (which is
   // typed against `FreshnessItem["status"]`), so the Set<string> here is
   // bounded at the producer, not the storage. Using Set<string> keeps
   // the PopoverFilter signature compatible without per-facet generics.
-  const [selectedStatuses, setSelectedStatuses] = useState<Set<string>>(new Set());
+  // ATL-032 — initial value from URL so a reload preserves the
+  // reviewer's exact triage position.
+  const [selectedStatuses, setSelectedStatuses] = useState<Set<string>>(
+    () => parseSetParam(searchParams.get("status")),
+  );
+
+  // ATL-032 — Sync filters/sort/search to URL on every change. We
+  // merge with `prev` so foreign params (e.g., `matchId` deeplink from
+  // FreshnessPage) survive — only OUR keys get rewritten. `replace:
+  // true` prevents triage-history spam in the browser back stack.
+  useEffect(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        for (const key of URL_KEYS) next.delete(key);
+        if (sorting.length > 0 && sorting[0]) {
+          next.set(
+            "sort",
+            `${sorting[0].id}:${sorting[0].desc ? "desc" : "asc"}`,
+          );
+        }
+        if (globalFilter) next.set("q", globalFilter);
+        if (selectedSpaces.size > 0) {
+          next.set("space", [...selectedSpaces].sort().join(","));
+        }
+        if (selectedRepos.size > 0) {
+          next.set("repo", [...selectedRepos].sort().join(","));
+        }
+        if (selectedTeamOwners.size > 0) {
+          next.set("team", [...selectedTeamOwners].sort().join(","));
+        }
+        if (driftMin !== null) next.set("drift", String(driftMin));
+        if (selectedStatuses.size > 0) {
+          next.set("status", [...selectedStatuses].sort().join(","));
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  }, [
+    sorting,
+    globalFilter,
+    selectedSpaces,
+    selectedRepos,
+    selectedTeamOwners,
+    driftMin,
+    selectedStatuses,
+    setSearchParams,
+  ]);
 
   const [focusedRowIndex, setFocusedRowIndex] = useState<number | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);

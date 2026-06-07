@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 
 import FreshnessTable, { formatRelative } from "../components/dashboard/FreshnessTable";
 import { TooltipProvider } from "../components/ui/tooltip";
@@ -45,10 +46,14 @@ function renderTable(args: RenderArgs = {}) {
   const onRowClick = args.onRowClick ?? vi.fn();
   const onGenerate = args.onGenerate ?? vi.fn();
   const data = args.data ?? [makeItem()];
+  // ATL-032 — MemoryRouter is required because FreshnessTable now uses
+  // `useSearchParams` for filter/sort URL persistence.
   const result = render(
-    <TooltipProvider>
-      <FreshnessTable data={data} onRowClick={onRowClick} onGenerate={onGenerate} />
-    </TooltipProvider>,
+    <MemoryRouter>
+      <TooltipProvider>
+        <FreshnessTable data={data} onRowClick={onRowClick} onGenerate={onGenerate} />
+      </TooltipProvider>
+    </MemoryRouter>,
   );
   return { ...result, onRowClick, onGenerate, data };
 }
@@ -1246,14 +1251,16 @@ describe("FreshnessTable — ATL-026 truncation banner", () => {
     const onRowClick = vi.fn();
     const onGenerate = vi.fn();
     return render(
-      <TooltipProvider>
-        <FreshnessTable
-          data={data}
-          serverTotal={args.serverTotal}
-          onRowClick={onRowClick}
-          onGenerate={onGenerate}
-        />
-      </TooltipProvider>,
+      <MemoryRouter>
+        <TooltipProvider>
+          <FreshnessTable
+            data={data}
+            serverTotal={args.serverTotal}
+            onRowClick={onRowClick}
+            onGenerate={onGenerate}
+          />
+        </TooltipProvider>
+      </MemoryRouter>,
     );
   }
 
@@ -1305,13 +1312,15 @@ describe("FreshnessTable — ATL-027 empty-state variants", () => {
   it("filtered-empty: data exists but filters hide all rows shows the Clear option", () => {
     const yellow = makeItem({ id: "y", status: "yellow", pageTitle: "Drift A" });
     const { container } = render(
-      <TooltipProvider>
-        <FreshnessTable
-          data={[yellow]}
-          onRowClick={vi.fn()}
-          onGenerate={vi.fn()}
-        />
-      </TooltipProvider>,
+      <MemoryRouter>
+        <TooltipProvider>
+          <FreshnessTable
+            data={[yellow]}
+            onRowClick={vi.fn()}
+            onGenerate={vi.fn()}
+          />
+        </TooltipProvider>
+      </MemoryRouter>,
     );
     // Apply a search filter that excludes the only row.
     const searchInput = container.querySelector(
@@ -1334,9 +1343,11 @@ describe("FreshnessTable — ATL-027 empty-state variants", () => {
 
   it("genuine-empty: no data + no filters shows the onboarding hint, NO Clear button", () => {
     render(
-      <TooltipProvider>
-        <FreshnessTable data={[]} onRowClick={vi.fn()} onGenerate={vi.fn()} />
-      </TooltipProvider>,
+      <MemoryRouter>
+        <TooltipProvider>
+          <FreshnessTable data={[]} onRowClick={vi.fn()} onGenerate={vi.fn()} />
+        </TooltipProvider>
+      </MemoryRouter>,
     );
     expect(
       screen.getByTestId("freshness-empty-state-genuine"),
@@ -1355,13 +1366,15 @@ describe("FreshnessTable — ATL-027 empty-state variants", () => {
   it("clearing the search filter on a filtered-empty table returns to the data view", () => {
     const yellow = makeItem({ id: "y", status: "yellow", pageTitle: "Drift A" });
     const { container } = render(
-      <TooltipProvider>
-        <FreshnessTable
-          data={[yellow]}
-          onRowClick={vi.fn()}
-          onGenerate={vi.fn()}
-        />
-      </TooltipProvider>,
+      <MemoryRouter>
+        <TooltipProvider>
+          <FreshnessTable
+            data={[yellow]}
+            onRowClick={vi.fn()}
+            onGenerate={vi.fn()}
+          />
+        </TooltipProvider>
+      </MemoryRouter>,
     );
     const searchInput = container.querySelector(
       "input[placeholder*='earch' i]",
@@ -1528,5 +1541,131 @@ describe("FreshnessTable — ATL-030 element-scoped keyboard handler", () => {
     const tbody = surface.querySelector("tbody");
     const firstRow = tbody?.querySelectorAll("tr")[0];
     expect(firstRow?.className).toMatch(/bg-accent\/5/);
+  });
+});
+
+// ATL-032 — Triage is the primary loop on this page. Reload used to
+// lose ALL filter/sort/search position — power users hit this on day
+// one. URL persistence: state round-trips through search params.
+describe("FreshnessTable — ATL-032 URL state persistence", () => {
+  function renderWithUrl(url: string, data: FreshnessItem[]) {
+    const onRowClick = vi.fn();
+    const onGenerate = vi.fn();
+    return render(
+      <MemoryRouter initialEntries={[url]}>
+        <TooltipProvider>
+          <FreshnessTable
+            data={data}
+            onRowClick={onRowClick}
+            onGenerate={onGenerate}
+          />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  it("seeds the search input from ?q= on first paint", () => {
+    renderWithUrl("/?q=architecture", [
+      makeItem({ id: "a", pageTitle: "Architecture overview" }),
+      makeItem({ id: "b", pageTitle: "Other doc" }),
+    ]);
+    const searchInput = screen.getByPlaceholderText(/search/i) as HTMLInputElement;
+    expect(searchInput.value).toBe("architecture");
+    // The filter is live: only the architecture row renders.
+    expect(screen.getByText("Architecture overview")).toBeInTheDocument();
+    expect(screen.queryByText("Other doc")).not.toBeInTheDocument();
+  });
+
+  it("seeds the Status filter from ?status= as preselected chips", () => {
+    renderWithUrl("/?status=unknown", [
+      makeItem({
+        id: "u",
+        status: "unknown",
+        pageTitle: "Untrusted row",
+        state: "unknown",
+      }),
+      makeItem({
+        id: "y",
+        status: "yellow",
+        pageTitle: "Drift row",
+      }),
+    ]);
+    // Only the unknown row shows; the drift row is filtered out.
+    expect(screen.getByText("Untrusted row")).toBeInTheDocument();
+    expect(screen.queryByText("Drift row")).not.toBeInTheDocument();
+    // The active chip surfaces the selection.
+    const chip = screen
+      .getAllByText((_c, el) => el?.textContent === "Status:Unknown")
+      .find((el) => el.closest("span"));
+    expect(chip).toBeTruthy();
+  });
+
+  it("typing in the search box updates the URL ?q= via replace (no history spam)", async () => {
+    const captured: Array<string> = [];
+    function LocProbe() {
+      const loc = useLocation();
+      captured.push(loc.search);
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={["/freshness"]}>
+        <TooltipProvider>
+          <FreshnessTable
+            data={[makeItem({ id: "a", pageTitle: "Page A" })]}
+            onRowClick={vi.fn()}
+            onGenerate={vi.fn()}
+          />
+        </TooltipProvider>
+        <LocProbe />
+      </MemoryRouter>,
+    );
+    const input = screen.getByPlaceholderText(/search/i) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "hello" } });
+    // URL eventually contains ?q=hello.
+    const matched = captured.some((s) => s.includes("q=hello"));
+    expect(matched).toBe(true);
+  });
+
+  it("foreign URL params (e.g., FreshnessPage's ?matchId=) survive filter changes", () => {
+    const captured: Array<string> = [];
+    function LocProbe() {
+      const loc = useLocation();
+      captured.push(loc.search);
+      return null;
+    }
+    render(
+      <MemoryRouter initialEntries={["/freshness?matchId=m-xyz"]}>
+        <TooltipProvider>
+          <FreshnessTable
+            data={[makeItem({ id: "a", pageTitle: "Page A" })]}
+            onRowClick={vi.fn()}
+            onGenerate={vi.fn()}
+          />
+        </TooltipProvider>
+        <LocProbe />
+      </MemoryRouter>,
+    );
+    const input = screen.getByPlaceholderText(/search/i) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "z" } });
+    // After the table writes its own params, the foreign matchId must
+    // STILL be present on the URL — without it the row-deeplink in
+    // FreshnessPage silently breaks every time the user filters.
+    const lastSearch = captured[captured.length - 1] ?? "";
+    expect(lastSearch).toContain("matchId=m-xyz");
+    expect(lastSearch).toContain("q=z");
+  });
+
+  it("seeds sort from ?sort=pageTitle:asc (round-trip of the sort state)", () => {
+    renderWithUrl("/?sort=pageTitle:asc", [
+      makeItem({ id: "c", pageTitle: "C page" }),
+      makeItem({ id: "a", pageTitle: "A page" }),
+      makeItem({ id: "b", pageTitle: "B page" }),
+    ]);
+    // Visual order check: row text content order matches the sort.
+    const tbodyRows = document.querySelectorAll("tbody tr");
+    // First row should be "A page" given asc-sort.
+    expect(tbodyRows[0]?.textContent).toContain("A page");
+    expect(tbodyRows[1]?.textContent).toContain("B page");
+    expect(tbodyRows[2]?.textContent).toContain("C page");
   });
 });
