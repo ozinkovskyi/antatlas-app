@@ -69,7 +69,12 @@ export default function FreshnessPage() {
   // Undocumented services power the SummaryBar pill that deeplinks to the
   // Undocumented page. The page itself owns the table + generation flow.
   const { data: undocumentedServices } = useUndocumentedServices();
-  const docData: FreshnessItem[] = useMemo(() => apiData ?? [], [apiData]);
+  // ATL-026 — `apiData` shape changed to { items, total, hasMore } so the
+  // table can render an honest "Showing X of N" banner. docData stays as
+  // a FreshnessItem[] for back-compat with the dozens of derived selectors
+  // below; `serverTotal` rides separately into the table.
+  const docData: FreshnessItem[] = useMemo(() => apiData?.items ?? [], [apiData]);
+  const serverTotal: number = apiData?.total ?? 0;
   // Win #24 — re-derive selectedItem from the latest docData snapshot
   // whenever the freshness cache refetches. Null when no row is
   // selected OR when the previously-selected row dropped out of the
@@ -651,6 +656,7 @@ export default function FreshnessPage() {
 
       <FreshnessTable
         data={filtered}
+        serverTotal={serverTotal}
         onRowClick={setSelectedItem}
         onGenerate={handleGenerateFromTable}
       />

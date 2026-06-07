@@ -1215,3 +1215,71 @@ describe("FreshnessTable — ATL-025 per-row evidence subtitle", () => {
     expect(screen.getByText("Important page")).toBeInTheDocument();
   });
 });
+
+// ATL-026 — The dashboard was silently truncating freshness rows at a
+// hardcoded `pageSize: "100"`. With >100 docs in a real org, the table
+// LIED about how many pages were drifting. The fix is non-negotiable
+// for trust: surface the truncation honestly so the reviewer KNOWS
+// they're looking at a slice, not the corpus. These tests guard that
+// the banner appears + reads correctly + stays out of the way when
+// nothing is being truncated.
+describe("FreshnessTable — ATL-026 truncation banner", () => {
+  function renderWithServerTotal(args: {
+    rowCount: number;
+    serverTotal?: number;
+  }) {
+    const data = Array.from({ length: args.rowCount }, (_, i) =>
+      makeItem({ id: `fs-${i}`, pageTitle: `Page ${i}` }),
+    );
+    const onRowClick = vi.fn();
+    const onGenerate = vi.fn();
+    return render(
+      <TooltipProvider>
+        <FreshnessTable
+          data={data}
+          serverTotal={args.serverTotal}
+          onRowClick={onRowClick}
+          onGenerate={onGenerate}
+        />
+      </TooltipProvider>,
+    );
+  }
+
+  it("does NOT render the banner when serverTotal is undefined (legacy callers)", () => {
+    renderWithServerTotal({ rowCount: 5 });
+    expect(
+      screen.queryByTestId("freshness-truncation-banner"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does NOT render the banner when serverTotal === data.length (no truncation)", () => {
+    renderWithServerTotal({ rowCount: 5, serverTotal: 5 });
+    expect(
+      screen.queryByTestId("freshness-truncation-banner"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does NOT render the banner when serverTotal < data.length (defensive edge case)", () => {
+    // Shouldn't happen with the current backend but the table must not
+    // claim "Showing 5 of 3" — render nothing instead.
+    renderWithServerTotal({ rowCount: 5, serverTotal: 3 });
+    expect(
+      screen.queryByTestId("freshness-truncation-banner"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders the banner when serverTotal > data.length, with the honest count", () => {
+    renderWithServerTotal({ rowCount: 100, serverTotal: 247 });
+    const banner = screen.getByTestId("freshness-truncation-banner");
+    expect(banner).toBeInTheDocument();
+    expect(banner.textContent).toBe("Showing 100 of 247");
+  });
+
+  it("banner copy reflects the ACTUAL row count, not the hardcoded pageSize", () => {
+    // Sanity: if a future change drops pageSize to 50, the banner must
+    // follow. The label binds to data.length, not the magic number.
+    renderWithServerTotal({ rowCount: 50, serverTotal: 247 });
+    const banner = screen.getByTestId("freshness-truncation-banner");
+    expect(banner.textContent).toBe("Showing 50 of 247");
+  });
+});

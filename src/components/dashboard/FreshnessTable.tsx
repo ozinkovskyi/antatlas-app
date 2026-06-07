@@ -291,11 +291,18 @@ function PopoverFilter({ options, selected, onToggle, onClear, onClose, searchab
 
 interface FreshnessTableProps {
   data: FreshnessItem[];
+  // ATL-026 — Server-reported total for the current `score` filter
+  // (NOT the unfiltered corpus). When `serverTotal > data.length`, the
+  // table is being silently truncated by the hardcoded pageSize and we
+  // surface a "Showing X of N" banner so the reviewer knows. Optional —
+  // callers that already pre-paginate (mocks, fixtures) pass nothing
+  // and the banner stays hidden.
+  serverTotal?: number;
   onRowClick: (item: FreshnessItem) => void;
   onGenerate: (item: FreshnessItem) => void;
 }
 
-export default function FreshnessTable({ data, onRowClick, onGenerate }: FreshnessTableProps) {
+export default function FreshnessTable({ data, serverTotal, onRowClick, onGenerate }: FreshnessTableProps) {
   const [sorting, setSorting] = useState<SortingState>([{ id: "status", desc: true }]);
   const [globalFilter, setGlobalFilter] = useState("");
 
@@ -865,7 +872,7 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
           </>
         )}
 
-        <div className="ml-auto text-2xs text-muted-foreground tabular-nums">
+        <div className="ml-auto flex items-center gap-2 text-2xs text-muted-foreground tabular-nums">
           {activeFilters.length > 0 ? (
             <span>
               <strong className="text-foreground font-medium">{table.getRowModel().rows.length}</strong>
@@ -874,6 +881,19 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
             </span>
           ) : (
             <span>{data.length} pages</span>
+          )}
+          {/* ATL-026 — Honesty banner: when the server has more pages
+              than the (hardcoded) pageSize could fetch, surface it.
+              The reviewer needs to know they're looking at a slice, not
+              the full corpus. Warning-coloured + explicit count. */}
+          {serverTotal !== undefined && serverTotal > data.length && (
+            <span
+              className="inline-flex items-center gap-1 rounded-md border border-warning/30 bg-warning/10 px-1.5 py-0.5 text-warning"
+              title={`Server returned ${serverTotal} pages; the dashboard is showing the first ${data.length}. Refine with filters to see specific rows.`}
+              data-testid="freshness-truncation-banner"
+            >
+              <span className="font-medium">Showing {data.length} of {serverTotal}</span>
+            </span>
           )}
         </div>
       </div>

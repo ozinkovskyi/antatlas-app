@@ -35,7 +35,23 @@ vi.mock("@/hooks/useFreshness", async () => {
   );
   return {
     ...actual,
-    useFreshnessPages: () => mockUseFreshnessPages(),
+    // ATL-026 — `useFreshnessPages` now returns { items, total, hasMore }.
+    // Existing test setups still pass `data: <array>` for clarity; this
+    // shim adapts on read so individual tests don't have to change.
+    useFreshnessPages: () => {
+      const result = mockUseFreshnessPages();
+      if (result && Array.isArray(result.data)) {
+        return {
+          ...result,
+          data: {
+            items: result.data,
+            total: result.data.length,
+            hasMore: false,
+          },
+        };
+      }
+      return result;
+    },
     useUndocumentedServices: () => mockUseUndocumentedServices(),
     useRefreshFreshness: () => ({
       mutate: mockRefreshFreshnessMutate,

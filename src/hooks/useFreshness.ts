@@ -180,24 +180,42 @@ export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
   };
 }
 
+// ATL-026 — Hook return shape carries the server's total + hasMore so
+// the table can honestly surface "Showing X of N" instead of silently
+// truncating at the hardcoded pageSize. Callers destructure
+// `items` for the row list; `total` drives the banner.
+export interface FreshnessPagesResult {
+  items: FreshnessItem[];
+  total: number;
+  hasMore: boolean;
+}
+
 export function useFreshnessPages(score?: string) {
   const api = useApi();
-  return useQuery({
+  return useQuery<FreshnessPagesResult>({
     queryKey: ["freshness", "pages", score, isMock()],
-    queryFn: async () => {
+    queryFn: async (): Promise<FreshnessPagesResult> => {
       if (isMock()) {
         const all = fixtures as FreshnessItem[];
-        if (!score) return all;
+        if (!score) return { items: all, total: all.length, hasMore: false };
         const scoreMap: Record<string, FreshnessItem["status"]> = {
           fresh: "green", drifting: "yellow", stale: "red", dead: "red",
         };
         const target = scoreMap[score];
-        return target ? all.filter((item) => item.status === target) : all;
+        const filtered = target ? all.filter((item) => item.status === target) : all;
+        return { items: filtered, total: filtered.length, hasMore: false };
       }
       const params = new URLSearchParams({ pageSize: "100" });
       if (score) params.set("score", score);
       const data = await api.get<ApiFreshnessPage>(`/api/v1/freshness/pages?${params}`);
-      return data.items.map(toFreshnessItem);
+      // The server's `total` is the count AFTER `score` filtering, so a
+      // "Showing 100 of N" banner is accurate for the user's current
+      // view — not misleading them about the unfiltered corpus size.
+      return {
+        items: data.items.map(toFreshnessItem),
+        total: data.total,
+        hasMore: data.hasMore,
+      };
     },
   });
 }
