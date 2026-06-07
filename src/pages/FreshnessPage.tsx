@@ -7,7 +7,7 @@ import FreshnessTable from "@/components/dashboard/FreshnessTable";
 import DetailPanel from "@/components/dashboard/DetailPanel";
 import GenerateDocModal from "@/components/dashboard/GenerateDocModal";
 import type { FreshnessItem } from "@/data/types";
-import { useReviewState, deriveReviewState, type ReviewState } from "@/lib/reviewState";
+import { deriveReviewState, type ReviewState } from "@/lib/reviewState";
 import { useFreshnessPages, useUndocumentedServices, useRefreshFreshness, useCancelRefresh, useConfluenceLastSync, useGitHubLastSync, useImpactClassificationTelemetry, useWorkerHealth } from "@/hooks/useFreshness";
 import { useQueueSummary } from "@/hooks/useMatchEvidence";
 import { useDocGenerations, type DocGeneration } from "@/hooks/useDocs";
@@ -135,7 +135,6 @@ export default function FreshnessPage() {
     const t = window.setTimeout(() => setPendingApproveItemId(null), 30_000);
     return () => window.clearTimeout(t);
   }, [pendingApproveItemId]);
-  const { stored } = useReviewState();
   const refreshFreshness = useRefreshFreshness();
   const cancelRefresh = useCancelRefresh();
   // P2.1 — emit per-org "other" classification rate once per dataset.
@@ -341,10 +340,10 @@ export default function FreshnessPage() {
   const reviewStateMap = useMemo(() => {
     const map: Record<string, ReviewState> = {};
     docData.forEach((item) => {
-      map[item.id] = deriveReviewState(item, stored, item.id);
+      map[item.id] = deriveReviewState(item);
     });
     return map;
-  }, [docData, stored]);
+  }, [docData]);
 
   const counts = useMemo(() => ({
     green: docData.filter((d) => d.status === "green").length,

@@ -99,10 +99,7 @@ vi.mock("@/hooks/useDocs", async () => {
   };
 });
 
-vi.mock("@/lib/reviewState", async () => {
-  const actual = await vi.importActual<typeof import("@/lib/reviewState")>("@/lib/reviewState");
-  return { ...actual, useReviewState: () => ({ stored: {}, save: vi.fn() }) };
-});
+// ATL-028 close (2026-06-07) — useReviewState deleted; no mock needed.
 
 vi.mock("@/hooks/use-toast", () => ({
   useToast: () => ({ toast: mockToast }),

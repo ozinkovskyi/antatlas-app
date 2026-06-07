@@ -1,20 +1,7 @@
-import { useState, useCallback } from "react";
 import type { FreshnessItem, MatchStatus } from "@/data/types";
 import { computePriority } from "@/lib/freshness";
 
 export type ReviewState = "needs_review" | "reviewed" | "dismissed";
-
-// Items that have no DocCodeMatch row yet (matchId === null) keep using
-// localStorage so the user can still triage them. As soon as the linking job
-// creates a match, derivation switches to backend-driven via matchStatusToReviewState.
-const STORAGE_KEY = "antatlas:review-state";
-
-const REVIEW_CYCLE: ReviewState[] = ["needs_review", "reviewed", "dismissed"];
-
-export function nextReviewState(current: ReviewState): ReviewState {
-  const idx = REVIEW_CYCLE.indexOf(current);
-  return REVIEW_CYCLE[(idx + 1) % REVIEW_CYCLE.length];
-}
 
 export const REVIEW_STATE_DISPLAY: Record<ReviewState, string> = {
   needs_review: "Needs review",
@@ -42,44 +29,25 @@ export function matchStatusToReviewState(status: MatchStatus): ReviewState {
   }
 }
 
-// Precedence for deriving a row's ReviewState. Backend MatchStatus wins whenever
-// the item has a DocCodeMatch row — even if localStorage holds a stale value
-// from before the link was created. See audit gap G4.
+// ATL-028 close audit (2026-06-07) — the prior version of this function
+// accepted a `stored: Record<string, ReviewState>` parameter sourced
+// from a localStorage hook (`useReviewState`). A grep across the
+// frontend tree found the hook's WRITER (`setItemState`) had ZERO
+// consumers — production `stored` was always `{}`. The dead branch
+// was deleted alongside the hook itself; behavior here is unchanged
+// (production always hit one of the three branches below).
+//
+// Precedence: backend (matchStatus) on matched docs; `isAiGenerated`
+// for unmatched AI drafts; otherwise computePriority's level.
 export function deriveReviewState(
-  item: Pick<FreshnessItem, "matchId" | "matchStatus" | "isAiGenerated" | "staleDays" | "status">,
-  stored: Record<string, ReviewState>,
-  itemId: string,
+  item: Pick<FreshnessItem, "matchId" | "matchStatus" | "isAiGenerated" | "staleDays" | "status" | "commits">,
 ): ReviewState {
   if (item.matchId && item.matchStatus) {
     return matchStatusToReviewState(item.matchStatus);
-  }
-  if (stored[itemId]) {
-    return stored[itemId];
   }
   if (item.isAiGenerated) {
     return "needs_review";
   }
   const { level } = computePriority(item as FreshnessItem);
   return level === "low" ? "reviewed" : "needs_review";
-}
-
-export function useReviewState() {
-  const [stored, setStored] = useState<Record<string, ReviewState>>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? JSON.parse(raw) : {};
-    } catch {
-      return {};
-    }
-  });
-
-  const setItemState = useCallback((id: string, state: ReviewState) => {
-    setStored((prev) => {
-      const next = { ...prev, [id]: state };
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* full */ }
-      return next;
-    });
-  }, []);
-
-  return { stored, setItemState };
 }
