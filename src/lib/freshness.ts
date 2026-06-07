@@ -311,6 +311,25 @@ export function computePriority(item: FreshnessItem): { level: PriorityLevel; sc
 
   const score = item.staleDays * changeWeight;
 
+  // ATL-033 (2026-06-07) — Threshold rationale + recalibration trigger.
+  //
+  // Numbers are seeded from a hand-tuned mapping at MVP time:
+  //   - low      :  score < 15   (e.g., 14d × 1.0 feat — slightly drifty)
+  //   - medium   : 15 ≤ score < 40   (e.g., 20d × 2.0 feat+fix)
+  //   - high     : 40 ≤ score < 120  (e.g., 30d × 3.0 — multi-commit drift)
+  //   - critical : score ≥ 120  (e.g., 30d × 4.0 — major refactor zone)
+  //
+  // The original review-trio Principal #3 risk: "once commits become
+  // real, the score distribution may collapse into one bucket and the
+  // Priority column becomes uniform / dead-weight." Recalibration is
+  // GATED on real-data evidence — not speculative tuning.
+  //
+  // Recalibration trigger: when any pilot org's priority histogram
+  // shows ≥80% of non-fresh rows in a single bucket for two weeks,
+  // either rescale these constants OR move them behind a per-org
+  // `OrganizationSettings.priorityThresholds` JSON field. Until then,
+  // hand-tuned constants are honest defaults — over-engineering a
+  // per-org knob now is solving a problem that may never appear.
   let level: PriorityLevel;
   if (score >= 120) level = "critical";
   else if (score >= 40) level = "high";
