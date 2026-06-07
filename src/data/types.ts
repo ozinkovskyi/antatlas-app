@@ -52,7 +52,17 @@ export interface FreshnessItem {
   // Always set for Confluence-sourced rows; absent only for
   // hypothetical non-Confluence rows that we don't ship yet.
   pageId?: string;
-  status: "red" | "yellow" | "green" | "no_doc" | "draft";
+  // ATL-024 — `unknown` is rendered when the DocFreshnessState.state
+  // returned by the API is "unknown" (untrusted match). Track A's
+  // calendar bucket is suppressed for these rows so a `needs_review`
+  // match cannot misleadingly display "Fresh".
+  status: "red" | "yellow" | "green" | "no_doc" | "draft" | "unknown";
+  // ATL-024 — Track-B state + reason from DocFreshnessState. `state`
+  // mirrors the row used to derive the effective `status` above;
+  // `stateReason` powers the Unknown row's tooltip ("Match needs
+  // review — freshness not assessed.") and any future detail surface.
+  state?: "fresh" | "drifting" | "stale" | "unknown" | null;
+  stateReason?: string | null;
   pageTitle: string;
   space: string;
   repo: string;

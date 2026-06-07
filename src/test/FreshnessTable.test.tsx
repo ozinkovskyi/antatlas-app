@@ -29,6 +29,9 @@ function makeItem(over: Partial<FreshnessItem> = {}): FreshnessItem {
     matchConfidence: over.matchConfidence,
     triggerSummary: over.triggerSummary,
     topEvidence: over.topEvidence,
+    // ATL-024 — forwarded so callers can construct Unknown rows.
+    state: over.state,
+    stateReason: over.stateReason,
   };
 }
 
@@ -856,5 +859,163 @@ describe("FreshnessTable — S5 open-proposal badge override (integration)", () 
     const item = toFreshnessItem({ ...baseApiItem, hasOpenProposal: false });
     renderTable({ data: [item] });
     expect(screen.getByText("Fresh")).toBeInTheDocument();
+  });
+});
+
+// ATL-024 — The dashboard cannot honestly display "Fresh" for a page
+// whose match status is `needs_review` / `unmapped` — the Track-A score
+// is a pure calendar bucket on an untrusted match and means nothing.
+// `DocFreshnessState.state="unknown"` is the Track-B verdict; this
+// suite covers the hook passthrough + the table badge swap + the new
+// Status filter that lets a reviewer surface only Unknown rows.
+describe("FreshnessTable — ATL-024 Unknown freshness state", () => {
+  const baseApiItem: ApiFreshnessItem = {
+    id: "fs-unk",
+    pageId: "p-unk",
+    pageTitle: "Unknown-state Page",
+    confluencePageId: "cf-unk",
+    // Score lies as "fresh" but match is untrusted → state=unknown should
+    // override. This row is the canonical regression: score-only renders
+    // would paint it green.
+    score: "fresh",
+    staleDays: 2,
+    spaceKey: "DOCS",
+    spaceName: "Docs",
+    matchId: "m-unk",
+    matchStatus: "needs_review",
+    repoName: "acme/docs",
+    siteUrl: "https://acme.atlassian.net",
+    docLastUpdatedAt: "2026-05-29T00:00:00.000Z",
+    codeLastChangedAt: "2026-05-30T00:00:00.000Z",
+    computedAt: "2026-05-31T00:00:00.000Z",
+    isAiGenerated: false,
+    isDraft: false,
+    transitionedAt: null,
+    matchConfidence: 0.4,
+    triggerSummary: null,
+    topEvidence: { events: [], signals: [] },
+  };
+
+  it("toFreshnessItem with state='unknown' produces status='unknown' (overrides score)", () => {
+    const item = toFreshnessItem({
+      ...baseApiItem,
+      state: "unknown",
+      reason: "Match needs review — freshness not assessed.",
+    });
+    expect(item.status).toBe("unknown");
+    expect(item.state).toBe("unknown");
+    expect(item.stateReason).toBe("Match needs review — freshness not assessed.");
+  });
+
+  it("toFreshnessItem with state=null falls back to score-derived status (no regression)", () => {
+    const item = toFreshnessItem({ ...baseApiItem, state: null, reason: null });
+    expect(item.status).toBe("green");
+    expect(item.state).toBeNull();
+    expect(item.stateReason).toBeNull();
+  });
+
+  it("toFreshnessItem: isDraft wins over state='unknown' (explicit author state ranks above match-trust verdict)", () => {
+    const item = toFreshnessItem({
+      ...baseApiItem,
+      isDraft: true,
+      state: "unknown",
+      reason: "Match needs review",
+    });
+    expect(item.status).toBe("draft");
+  });
+
+  it("renders the Unknown badge on the row when status='unknown'", () => {
+    const item = toFreshnessItem({
+      ...baseApiItem,
+      state: "unknown",
+      reason: "Match needs review.",
+    });
+    renderTable({ data: [item] });
+    // The "Fresh" text from the Track-A bucket MUST NOT appear — that's
+    // the regression we're guarding against.
+    expect(screen.queryByText("Fresh")).not.toBeInTheDocument();
+    // The new badge surfaces an explicit "Unknown" label.
+    expect(screen.getByText("Unknown")).toBeInTheDocument();
+  });
+
+  it("Status filter button appears in the filter bar", () => {
+    const item = toFreshnessItem({ ...baseApiItem, state: "unknown", reason: null });
+    renderTable({ data: [item] });
+    expect(screen.getByRole("button", { name: /^Status$/ })).toBeInTheDocument();
+  });
+
+  it("clicking Status opens a dropdown listing the buckets present in the dataset", () => {
+    const unknownItem = toFreshnessItem({ ...baseApiItem, state: "unknown" });
+    const drifting = toFreshnessItem({
+      ...baseApiItem,
+      id: "fs-y",
+      pageTitle: "Drifting page",
+      score: "drifting",
+      matchStatus: "confirmed",
+    });
+    renderTable({ data: [unknownItem, drifting] });
+    fireEvent.click(screen.getByRole("button", { name: /^Status$/ }));
+    // The dropdown shows the human label, not the wire-value.
+    expect(screen.getByRole("button", { name: /Unknown\s+1/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Drifting\s+1/ })).toBeInTheDocument();
+  });
+
+  it("selecting the Unknown bucket filters the table to Unknown rows only", () => {
+    const unknownItem = toFreshnessItem({
+      ...baseApiItem,
+      state: "unknown",
+      pageTitle: "Unknown row",
+    });
+    const drifting = toFreshnessItem({
+      ...baseApiItem,
+      id: "fs-d",
+      pageTitle: "Drifting row",
+      score: "drifting",
+      matchStatus: "confirmed",
+    });
+    renderTable({ data: [unknownItem, drifting] });
+
+    // Both visible by default.
+    expect(screen.getByText("Unknown row")).toBeInTheDocument();
+    expect(screen.getByText("Drifting row")).toBeInTheDocument();
+
+    // Open Status → select Unknown.
+    fireEvent.click(screen.getByRole("button", { name: /^Status$/ }));
+    const unknownOption = screen.getByRole("button", { name: /Unknown\s+1/ });
+    fireEvent.click(unknownOption);
+
+    // Drifting row is filtered out; Unknown row remains.
+    expect(screen.getByText("Unknown row")).toBeInTheDocument();
+    expect(screen.queryByText("Drifting row")).not.toBeInTheDocument();
+  });
+
+  it("Status filter dropdown does NOT surface buckets with zero rows (empty buckets are hidden)", () => {
+    // Dataset has Unknown only → Drifting / Fresh / etc. must not appear.
+    const item = toFreshnessItem({ ...baseApiItem, state: "unknown" });
+    renderTable({ data: [item] });
+    fireEvent.click(screen.getByRole("button", { name: /^Status$/ }));
+    // Only Unknown should appear inside the dropdown.
+    const dropdownButtons = within(
+      screen.getByRole("button", { name: /Unknown\s+1/ }).closest("div")!,
+    ).queryAllByRole("button");
+    // Filter to buttons that look like a bucket label (have a count).
+    const bucketLabels = dropdownButtons
+      .map((b) => b.textContent ?? "")
+      .filter((t) => /\d+$/.test(t));
+    expect(bucketLabels.some((t) => /Unknown/.test(t))).toBe(true);
+    expect(bucketLabels.some((t) => /Drifting/.test(t))).toBe(false);
+    expect(bucketLabels.some((t) => /Fresh/.test(t))).toBe(false);
+  });
+
+  it("active filter chip shows 'Status: Unknown' (human label, not wire-value)", () => {
+    const item = toFreshnessItem({ ...baseApiItem, state: "unknown" });
+    renderTable({ data: [item] });
+    fireEvent.click(screen.getByRole("button", { name: /^Status$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Unknown\s+1/ }));
+    // Active-filter chip syntax: "Status: Unknown".
+    const chip = screen
+      .getAllByText((_content, el) => el?.textContent === "Status:Unknown")
+      .find((el) => el.closest("span"));
+    expect(chip).toBeTruthy();
   });
 });

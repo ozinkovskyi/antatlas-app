@@ -23,7 +23,22 @@ const STATUS_DOT_STYLE = {
   green: "bg-success",
   no_doc: "bg-muted-foreground/30",
   draft: "bg-accent shadow-[0_0_6px_hsl(var(--accent)/0.4)]",
+  // ATL-024 — distinguishable from `no_doc` (30% opacity, lighter) so the
+  // unknown row reads as "we cannot tell" rather than "no doc exists".
+  unknown: "bg-muted-foreground/50",
 } as const;
+
+// ATL-024 — labels used by the badge cell and the status filter dropdown.
+// `unknown` deliberately reads as a definite verdict, not a fallback —
+// it means the match trust is too low for Track-B to assess freshness.
+const STATUS_LABEL: Record<keyof typeof STATUS_DOT_STYLE, string> = {
+  red: "Stale",
+  yellow: "Drifting",
+  green: "Fresh",
+  no_doc: "No doc",
+  draft: "Draft",
+  unknown: "Unknown",
+};
 
 const freshnessGlobalFilterFn: FilterFn<FreshnessItem> = (row, _columnId, filterValue) => {
   const q = String(filterValue ?? "").trim().toLowerCase();
@@ -49,6 +64,7 @@ function chipFilterLabel(filterKey: string): string {
     case "teamOwner": return "Team owner";
     case "drift": return "Drift";
     case "review": return "Review";
+    case "status": return "Status";
     default: return kind;
   }
 }
@@ -115,6 +131,11 @@ function RowActions({
 interface FilterOption {
   value: string;
   count: number;
+  // ATL-024 — optional display label when the wire-value isn't
+  // user-friendly. Status options pass `value: "red" | "unknown" | ...`
+  // and `label: "Stale" | "Unknown" | ...`. Existing facets (space /
+  // repo / team) leave it undefined and fall back to `value`.
+  label?: string;
 }
 
 interface PopoverFilterProps {
@@ -152,7 +173,7 @@ function PopoverFilter({ options, selected, onToggle, onClear, onClose, searchab
   }, [onClose]);
 
   const filtered = query
-    ? options.filter((o) => o.value.toLowerCase().includes(query.toLowerCase()))
+    ? options.filter((o) => (o.label ?? o.value).toLowerCase().includes(query.toLowerCase()))
     : options;
 
   return (
@@ -196,7 +217,7 @@ function PopoverFilter({ options, selected, onToggle, onClear, onClose, searchab
                 }`}>
                   {isActive && <Check className="h-2.5 w-2.5" strokeWidth={2.5} />}
                 </span>
-                <span className="flex-1 text-left truncate">{opt.value}</span>
+                <span className="flex-1 text-left truncate">{opt.label ?? opt.value}</span>
                 <span className="tabular-nums text-2xs text-muted-foreground/60">{opt.count}</span>
               </button>
             );
@@ -234,6 +255,11 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
   const [selectedRepos, setSelectedRepos] = useState<Set<string>>(new Set());
   const [selectedTeamOwners, setSelectedTeamOwners] = useState<Set<string>>(new Set());
   const [driftMin, setDriftMin] = useState<number | null>(null);
+  // ATL-024 — values are only ever inserted via statusFacets (which is
+  // typed against `FreshnessItem["status"]`), so the Set<string> here is
+  // bounded at the producer, not the storage. Using Set<string> keeps
+  // the PopoverFilter signature compatible without per-facet generics.
+  const [selectedStatuses, setSelectedStatuses] = useState<Set<string>>(new Set());
 
   const [focusedRowIndex, setFocusedRowIndex] = useState<number | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -272,6 +298,19 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
     return [...map.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count);
   }, [data]);
 
+  // ATL-024 — status facets. Empty buckets are dropped so the dropdown
+  // doesn't surface options that would filter to nothing. Ordering
+  // mirrors the severity hierarchy expected by the eye: Unknown first
+  // because it's the new differentiator, then severity descending.
+  const statusFacets = useMemo<FilterOption[]>(() => {
+    const map = new Map<FreshnessItem["status"], number>();
+    data.forEach((d) => map.set(d.status, (map.get(d.status) || 0) + 1));
+    const order: FreshnessItem["status"][] = ["unknown", "red", "yellow", "green", "draft", "no_doc"];
+    return order
+      .filter((s) => (map.get(s) ?? 0) > 0)
+      .map((s) => ({ value: s, label: STATUS_LABEL[s], count: map.get(s)! }));
+  }, [data]);
+
   const filteredData = useMemo(() => {
     let result = data;
     if (selectedSpaces.size > 0) result = result.filter((d) => selectedSpaces.has(d.space));
@@ -283,8 +322,9 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
       });
     }
     if (driftMin !== null) result = result.filter((d) => d.staleDays > driftMin);
+    if (selectedStatuses.size > 0) result = result.filter((d) => selectedStatuses.has(d.status));
     return result;
-  }, [data, selectedSpaces, selectedRepos, selectedTeamOwners, driftMin]);
+  }, [data, selectedSpaces, selectedRepos, selectedTeamOwners, driftMin, selectedStatuses]);
 
   const activeFilters: { key: string; label: string; onRemove: () => void }[] = useMemo(() => {
     const chips: { key: string; label: string; onRemove: () => void }[] = [];
@@ -304,14 +344,22 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
       const label = DRIFT_RANGES.find((r) => r.value === driftMin)?.label || `>${driftMin}d`;
       chips.push({ key: "drift", label, onRemove: () => setDriftMin(null) });
     }
+    // ATL-024 — status chips. Each selected status renders as its own
+    // chip (consistent with how space/repo/teamOwner work) so the user
+    // can remove one without losing the others.
+    selectedStatuses.forEach((s) => chips.push({
+      key: `status:${s}`, label: STATUS_LABEL[s],
+      onRemove: () => setSelectedStatuses((prev) => { const n = new Set(prev); n.delete(s); return n; }),
+    }));
     return chips;
-  }, [selectedSpaces, selectedRepos, selectedTeamOwners, driftMin]);
+  }, [selectedSpaces, selectedRepos, selectedTeamOwners, driftMin, selectedStatuses]);
 
   const clearAllFilters = () => {
     setSelectedSpaces(new Set());
     setSelectedRepos(new Set());
     setSelectedTeamOwners(new Set());
     setDriftMin(null);
+    setSelectedStatuses(new Set());
     setGlobalFilter("");
   };
 
@@ -348,6 +396,28 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
                 <span className={`h-2 w-2 rounded-full ${STATUS_DOT_STYLE.draft}`} />
                 <span className="text-xs font-medium text-accent">Draft</span>
               </span>
+            );
+          }
+
+          // ATL-024 — `unknown` is rendered when DocFreshnessState.state
+          // is "unknown" (untrusted match: needs_review / unmapped). We
+          // explicitly do NOT fall through to the score-derived buckets
+          // below: doing so would let a trust-suppressed row claim "Fresh"
+          // off the calendar gap alone, which is the Staff-Eng "6/10"
+          // failure mode in ref_freshness_workflow.
+          if (status === "unknown") {
+            return (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className={`h-2 w-2 rounded-full ${STATUS_DOT_STYLE.unknown}`} />
+                    <span className="text-xs italic text-muted-foreground">Unknown</span>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs">
+                  {item.stateReason ?? "Match needs review — freshness not assessed."}
+                </TooltipContent>
+              </Tooltip>
             );
           }
 
@@ -545,6 +615,10 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
     { id: "repo", label: "Repository", count: selectedRepos.size },
     { id: "teamOwner", label: "Team owner", count: selectedTeamOwners.size },
     { id: "drift", label: "Drift", count: driftMin !== null ? 1 : 0 },
+    // ATL-024 — Status filter (includes Unknown). Only appears in the
+    // dropdown when at least one row in the dataset has a matching
+    // status — statusFacets filters out empty buckets.
+    { id: "status", label: "Status", count: selectedStatuses.size },
   ];
 
   // ── Keyboard navigation ───────────────────────────────────────────
@@ -693,6 +767,15 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
               <DriftPopover
                 value={driftMin}
                 onChange={(v) => setDriftMin(v)}
+                onClose={() => setOpenFilter(null)}
+              />
+            )}
+            {openFilter === fd.id && fd.id === "status" && (
+              <PopoverFilter
+                options={statusFacets}
+                selected={selectedStatuses}
+                onToggle={(v) => setSelectedStatuses((prev) => toggleSet(prev, v))}
+                onClear={() => setSelectedStatuses(new Set())}
                 onClose={() => setOpenFilter(null)}
               />
             )}

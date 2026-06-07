@@ -37,6 +37,12 @@ export interface ApiFreshnessItem {
   // Drives the green→yellow badge override in `toFreshnessItem` so the
   // dashboard cannot display "Fresh" for a page that has unaddressed drift.
   hasOpenProposal?: boolean;
+  // ATL-024 — Track-B verdict from DocFreshnessState. `state="unknown"`
+  // (untrusted match) suppresses the Track-A `score` bucket so the row
+  // renders an explicit Unknown badge instead of a misleading "Fresh".
+  // `reason` is a human one-liner used in the badge tooltip.
+  state?: "fresh" | "drifting" | "stale" | "unknown" | null;
+  reason?: string | null;
 }
 
 // P3 — coverage gap discriminator. Phase 1 plumbs a single literal
@@ -117,7 +123,15 @@ export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
   const confluenceUrl = item.siteUrl && item.confluencePageId && item.spaceKey
     ? `${item.siteUrl}/wiki/spaces/${item.spaceKey}/pages/${item.confluencePageId}`
     : "";
-  const baseStatus = item.isDraft ? "draft" : scoreToStatus(item.score);
+  // ATL-024 — Track-B `unknown` short-circuits the Track-A score bucket
+  // (which is a pure calendar gap on an untrusted match — meaningless
+  // signal). Draft still wins because draft is an explicit author state,
+  // not a match-trust verdict.
+  const baseStatus = item.isDraft
+    ? "draft"
+    : item.state === "unknown"
+      ? "unknown"
+      : scoreToStatus(item.score);
   return {
     id: item.id,
     // M1 — `pageId` (internal ConfluencePage.id) is required for the
@@ -158,6 +172,11 @@ export function toFreshnessItem(item: ApiFreshnessItem): FreshnessItem {
     triggerSummary: item.triggerSummary ?? null,
     topEvidence: item.topEvidence ?? { events: [], signals: [] },
     codeowners: item.codeowners,
+    // ATL-024 — Track-B passthrough. `state` mirrors the field that drove
+    // `baseStatus` for `unknown` rows; `stateReason` powers the tooltip.
+    // Both nullable so non-MCP-ready data (older API rows) remains valid.
+    state: item.state ?? null,
+    stateReason: item.reason ?? null,
   };
 }
 
