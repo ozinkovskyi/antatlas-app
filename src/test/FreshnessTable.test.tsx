@@ -1429,6 +1429,7 @@ describe("FreshnessTable — ATL-029 formatRelative (skew-resistant)", () => {
     expect(formatRelative("2026-06-08T13:00:00Z", NOW)).toMatch(/Jun 8/);
   });
 
+  // (ATL-030 tests live below; this block stays adjacent for clarity)
   it("is stable under a skewed client clock for >1h diffs (the failure-mode guard)", () => {
     // Skew the "now" by 4 hours back. Pre-fix, an event 23h before
     // the REAL now would have shifted from "Today" to "Yesterday"
@@ -1444,5 +1445,88 @@ describe("FreshnessTable — ATL-029 formatRelative (skew-resistant)", () => {
     // "Yesterday" — that's the contract we shipped.
     expect(realLabel).not.toMatch(/Today|Yesterday/);
     expect(skewedLabel).not.toMatch(/Today|Yesterday/);
+  });
+});
+
+// ATL-030 — The j/k keyboard handler used to attach to `document`, so
+// any other page mounted in the same SPA would have its key events
+// stolen by the (background) FreshnessTable. The fix scopes the
+// listener to the surface element. Bonus: the surface auto-focuses on
+// mount (when nothing else has focus) so j/k works without clicking.
+describe("FreshnessTable — ATL-030 element-scoped keyboard handler", () => {
+  it("renders the surface with tabIndex=-1 so it can hold programmatic focus", () => {
+    renderTable({
+      data: [makeItem({ id: "a", pageTitle: "Row A" }), makeItem({ id: "b", pageTitle: "Row B" })],
+    });
+    const surface = screen.getByTestId("freshness-table-surface");
+    expect(surface).toBeInTheDocument();
+    expect(surface.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("auto-focuses the surface on mount when nothing else has focus", () => {
+    renderTable({
+      data: [makeItem({ id: "a", pageTitle: "Row A" })],
+    });
+    const surface = screen.getByTestId("freshness-table-surface");
+    expect(document.activeElement).toBe(surface);
+  });
+
+  it("does NOT steal focus from an input that is already focused before mount", () => {
+    // Simulate "user was already typing somewhere else when the table
+    // mounted" — the auto-focus must be defensive and skip.
+    const stray = document.createElement("input");
+    document.body.appendChild(stray);
+    stray.focus();
+    expect(document.activeElement).toBe(stray);
+
+    renderTable({
+      data: [makeItem({ id: "a", pageTitle: "Row A" })],
+    });
+
+    // The stray input keeps focus; the table did not grab it.
+    expect(document.activeElement).toBe(stray);
+    document.body.removeChild(stray);
+  });
+
+  it("keydown fired from a sibling element (not in the surface) does NOT move the focused row (THE failure-mode guard)", () => {
+    const data = [
+      makeItem({ id: "a", pageTitle: "Row A", status: "yellow" }),
+      makeItem({ id: "b", pageTitle: "Row B", status: "yellow" }),
+      makeItem({ id: "c", pageTitle: "Row C", status: "yellow" }),
+    ];
+    const { container } = renderTable({ data });
+    const surface = screen.getByTestId("freshness-table-surface");
+    // Simulate a sibling page mounted in the same SPA. Anything OUTSIDE
+    // surfaceRef must not have its keydowns intercepted by the table.
+    const sibling = document.createElement("div");
+    sibling.setAttribute("data-testid", "fake-sibling-page");
+    container.appendChild(sibling);
+
+    // Fire keydown on the sibling — pre-fix this would have moved the
+    // table's focused row because the listener was on `document`.
+    fireEvent.keyDown(sibling, { key: "j" });
+
+    // No focused-row styling should appear on any row. The styling
+    // adds the class `bg-accent/5` to the focused <tr>.
+    const tbody = surface.querySelector("tbody");
+    const rows = tbody?.querySelectorAll("tr") ?? [];
+    for (const row of Array.from(rows)) {
+      expect(row.className).not.toMatch(/bg-accent\/5/);
+    }
+  });
+
+  it("keydown fired on the surface (or descendant) DOES move the focused row (j/k still works on-page)", () => {
+    const data = [
+      makeItem({ id: "a", pageTitle: "Row A", status: "yellow" }),
+      makeItem({ id: "b", pageTitle: "Row B", status: "yellow" }),
+    ];
+    renderTable({ data });
+    const surface = screen.getByTestId("freshness-table-surface");
+    fireEvent.keyDown(surface, { key: "j" });
+    // After j, the first row should be focused. We assert via the
+    // class that the focused-row branch applies.
+    const tbody = surface.querySelector("tbody");
+    const firstRow = tbody?.querySelectorAll("tr")[0];
+    expect(firstRow?.className).toMatch(/bg-accent\/5/);
   });
 });

@@ -707,6 +707,12 @@ export default function FreshnessTable({ data, serverTotal, onRowClick, onGenera
   tableRowsRef.current = table.getRowModel().rows;
   const openFilterRef = useRef(openFilter);
   openFilterRef.current = openFilter;
+  // ATL-030 — Outer surface ref. The j/k keyboard handler attaches to
+  // THIS element instead of `document`, so it cannot steal events from
+  // a sibling page mounted in the same SPA. As a side effect, the table
+  // also needs to be focusable on mount so the user can press j/k
+  // without clicking a row first.
+  const surfaceRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { setFocusedRowIndex(null); }, [filteredData, globalFilter]);
 
@@ -715,6 +721,17 @@ export default function FreshnessTable({ data, serverTotal, onRowClick, onGenera
     const el = tbodyRef.current?.children[focusedRowIndex] as HTMLElement | undefined;
     el?.scrollIntoView({ block: "nearest" });
   }, [focusedRowIndex]);
+
+  // ATL-030 — Grab focus on mount IF nothing else has it. Skips when
+  // an input was already focused (mid-interaction render) so we don't
+  // steal focus from the user. Once focused, the element-scoped
+  // keydown listener below sees j/k events.
+  useEffect(() => {
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      surfaceRef.current?.focus({ preventScroll: true });
+    }
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -760,12 +777,22 @@ export default function FreshnessTable({ data, serverTotal, onRowClick, onGenera
       }
     };
 
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    // ATL-030 — Element-scoped listener. Events bubble up FROM
+    // descendants of surfaceRef; events from a sibling page (different
+    // SPA route mounted at the same time) never reach this handler.
+    const node = surfaceRef.current;
+    if (!node) return;
+    node.addEventListener("keydown", handleKeyDown);
+    return () => node.removeEventListener("keydown", handleKeyDown);
   }, [onRowClick]);
 
   return (
-    <div className="surface-card overflow-hidden">
+    <div
+      ref={surfaceRef}
+      tabIndex={-1}
+      data-testid="freshness-table-surface"
+      className="surface-card overflow-hidden outline-none"
+    >
       {/* Toolbar */}
       <div className="flex items-center gap-2 border-b border-border px-3" style={{ paddingBlock: 'var(--density-card-py)' }}>
         <Search className="h-3.5 w-3.5 text-muted-foreground/50 shrink-0" />
