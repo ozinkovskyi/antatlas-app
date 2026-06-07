@@ -40,6 +40,54 @@ const STATUS_LABEL: Record<keyof typeof STATUS_DOT_STYLE, string> = {
   unknown: "Unknown",
 };
 
+// ATL-025 — Compose a one-line evidence subtitle for the Page column.
+// Three segments separated by `·`:
+//   <file path>  ·  @<author>  ·  <signal-type | commit-kind>
+//
+// Deliberately omits drift days + relative date — those are their own
+// columns. Repeating them re-creates the 2026-05-15 visual-competition
+// failure mode that the prior subtitle was removed for. The three
+// fields here are NEW information that does not appear anywhere else
+// on the row, so a reviewer can scan + decide without opening the
+// DetailPanel.
+//
+// Returns null when there is no actionable evidence — caller skips
+// rendering entirely and the row falls back to title-only.
+function buildEvidenceSubtitle(item: FreshnessItem): string | null {
+  // Only actionable rows get a subtitle. green = no drift to explain;
+  // no_doc = no underlying matched code; draft = author state, not
+  // drift; unknown = the Unknown badge tooltip already carries the
+  // reason and Track-B does not produce events worth surfacing here.
+  if (
+    item.status === "green" ||
+    item.status === "no_doc" ||
+    item.status === "draft" ||
+    item.status === "unknown"
+  ) {
+    return null;
+  }
+  const event = item.topEvidence?.events?.[0];
+  if (!event) return null;
+
+  const segments: string[] = [];
+  // File path — most recent event's first file. Fall back to repoName
+  // when the event has no filesChanged (older backend deployments or
+  // event-only signals where the file list wasn't persisted).
+  const filePath = event.filesChanged?.[0] ?? event.repoName;
+  if (filePath) segments.push(filePath);
+  // Author — `@login` per FreshnessEvidenceList convention. Omit the
+  // segment entirely when missing; never render a bare `@`.
+  if (event.authorLogin) segments.push(`@${event.authorLogin}`);
+  // Type — prefer the breaking-spec signal (strongest semantic
+  // verdict), fall back to commit kind. Skip when both are absent.
+  const signalType = item.topEvidence?.signals?.[0]?.changeType;
+  const typeLabel = signalType ?? event.commitKind ?? null;
+  if (typeLabel) segments.push(typeLabel);
+
+  if (segments.length === 0) return null;
+  return segments.join(" · ");
+}
+
 const freshnessGlobalFilterFn: FilterFn<FreshnessItem> = (row, _columnId, filterValue) => {
   const q = String(filterValue ?? "").trim().toLowerCase();
   if (!q) return true;
@@ -454,11 +502,34 @@ export default function FreshnessTable({ data, onRowClick, onGenerate }: Freshne
         // computes `triggerSummary` (cheap) and the field stays on
         // FreshnessItem in case a future hover-card or audit-export
         // surface wants it.
-        cell: (info) => (
-          <span className="font-medium text-foreground truncate block max-w-[280px]" title={info.getValue()}>
-            {info.getValue()}
-          </span>
-        ),
+        //
+        // ATL-025 (2026-06-07) — re-introduced a subtitle but with
+        // strict discipline against the 2026-05-15 failure mode:
+        // omits drift days + relative date (those duplicate Drift +
+        // Doc Updated columns); surfaces file path + author + signal
+        // type — three fields not visible anywhere else on the row.
+        // Skipped entirely for green / no_doc / draft / unknown so
+        // title-only stays the default for non-actionable rows.
+        cell: (info) => {
+          const item = info.row.original;
+          const subtitle = buildEvidenceSubtitle(item);
+          return (
+            <div className="block max-w-[280px]">
+              <span className="font-medium text-foreground truncate block" title={info.getValue()}>
+                {info.getValue()}
+              </span>
+              {subtitle !== null && (
+                <span
+                  className="text-2xs text-muted-foreground truncate block"
+                  title={subtitle}
+                  data-testid="freshness-evidence-subtitle"
+                >
+                  {subtitle}
+                </span>
+              )}
+            </div>
+          );
+        },
         size: 280,
       }),
       columnHelper.accessor("space", {

@@ -1019,3 +1019,199 @@ describe("FreshnessTable — ATL-024 Unknown freshness state", () => {
     expect(chip).toBeTruthy();
   });
 });
+
+// ATL-025 — Per-row evidence subtitle. A reviewer scanning the
+// freshness table should be able to triage WHY a row is drifting
+// without opening the DetailPanel. The subtitle surfaces three pieces
+// of info not visible elsewhere on the row: file path, author, and
+// signal/commit-kind. The 2026-05-15 prior failure mode (a subtitle
+// duplicating Drift + Doc Updated columns) is the constraint these
+// tests guard against.
+describe("FreshnessTable — ATL-025 per-row evidence subtitle", () => {
+  const baseEvent = {
+    id: "evt-1",
+    commitSha: "abc1234",
+    commitHeadline: "fix: tighten validation",
+    commitKind: "fix",
+    authorLogin: "alice",
+    authoredAt: "2026-05-30T00:00:00Z",
+    repoName: "api-service",
+    repoFullName: "acme/api-service",
+    filesChanged: ["src/api/users.ts"],
+  };
+
+  it("renders the subtitle on a red row when topEvidence has events", () => {
+    const item = makeItem({
+      id: "fs-r",
+      status: "red",
+      pageTitle: "User API",
+      topEvidence: { events: [baseEvent], signals: [] },
+    });
+    renderTable({ data: [item] });
+    const subtitle = screen.getByTestId("freshness-evidence-subtitle");
+    expect(subtitle).toBeInTheDocument();
+    expect(subtitle.textContent).toBe("src/api/users.ts · @alice · fix");
+  });
+
+  it("renders the subtitle on a yellow row too", () => {
+    const item = makeItem({
+      id: "fs-y",
+      status: "yellow",
+      pageTitle: "User API",
+      topEvidence: { events: [baseEvent], signals: [] },
+    });
+    renderTable({ data: [item] });
+    expect(screen.getByTestId("freshness-evidence-subtitle")).toBeInTheDocument();
+  });
+
+  it("does NOT render the subtitle on a green row (no drift to explain)", () => {
+    const item = makeItem({
+      id: "fs-g",
+      status: "green",
+      pageTitle: "Fresh page",
+      topEvidence: { events: [baseEvent], signals: [] },
+    });
+    renderTable({ data: [item] });
+    expect(screen.queryByTestId("freshness-evidence-subtitle")).not.toBeInTheDocument();
+  });
+
+  it("does NOT render the subtitle on a draft row (author state, not drift)", () => {
+    const item = makeItem({
+      id: "fs-d",
+      status: "draft",
+      pageTitle: "Draft page",
+      topEvidence: { events: [baseEvent], signals: [] },
+    });
+    renderTable({ data: [item] });
+    expect(screen.queryByTestId("freshness-evidence-subtitle")).not.toBeInTheDocument();
+  });
+
+  it("does NOT render the subtitle on a no_doc row (no matched code)", () => {
+    const item = makeItem({
+      id: "fs-n",
+      status: "no_doc",
+      pageTitle: "Undocumented",
+      topEvidence: { events: [baseEvent], signals: [] },
+    });
+    renderTable({ data: [item] });
+    expect(screen.queryByTestId("freshness-evidence-subtitle")).not.toBeInTheDocument();
+  });
+
+  it("does NOT render the subtitle on an unknown row (Unknown tooltip carries context)", () => {
+    const item = makeItem({
+      id: "fs-u",
+      status: "unknown",
+      stateReason: "Match needs review",
+      pageTitle: "Untrusted match",
+      topEvidence: { events: [baseEvent], signals: [] },
+    });
+    renderTable({ data: [item] });
+    expect(screen.queryByTestId("freshness-evidence-subtitle")).not.toBeInTheDocument();
+  });
+
+  it("prefers signal changeType over commit kind when both are available", () => {
+    const item = makeItem({
+      id: "fs-sig",
+      status: "red",
+      pageTitle: "Breaking endpoint",
+      topEvidence: {
+        events: [{ ...baseEvent, commitKind: "feat" }],
+        signals: [
+          { id: "sig-1", changeType: "endpoint_removed", pointer: "/users" },
+        ],
+      },
+    });
+    renderTable({ data: [item] });
+    const subtitle = screen.getByTestId("freshness-evidence-subtitle");
+    // `endpoint_removed` beats `feat` — the breaking-spec signal is the
+    // stronger verdict and a reviewer needs to see it first.
+    expect(subtitle.textContent).toBe("src/api/users.ts · @alice · endpoint_removed");
+  });
+
+  it("falls back to commit kind when no signal is present", () => {
+    const item = makeItem({
+      id: "fs-k",
+      status: "red",
+      topEvidence: {
+        events: [{ ...baseEvent, commitKind: "refactor" }],
+        signals: [],
+      },
+    });
+    renderTable({ data: [item] });
+    const subtitle = screen.getByTestId("freshness-evidence-subtitle");
+    expect(subtitle.textContent).toBe("src/api/users.ts · @alice · refactor");
+  });
+
+  it("omits the author segment entirely when authorLogin is null", () => {
+    const item = makeItem({
+      id: "fs-noauth",
+      status: "red",
+      topEvidence: {
+        events: [{ ...baseEvent, authorLogin: null }],
+        signals: [],
+      },
+    });
+    renderTable({ data: [item] });
+    const subtitle = screen.getByTestId("freshness-evidence-subtitle");
+    // No bare `@` — the segment is dropped, not rendered empty.
+    expect(subtitle.textContent).toBe("src/api/users.ts · fix");
+    expect(subtitle.textContent).not.toContain("@");
+  });
+
+  it("falls back to repoName when filesChanged is empty", () => {
+    const item = makeItem({
+      id: "fs-norepo",
+      status: "red",
+      topEvidence: {
+        events: [{ ...baseEvent, filesChanged: [] }],
+        signals: [],
+      },
+    });
+    renderTable({ data: [item] });
+    const subtitle = screen.getByTestId("freshness-evidence-subtitle");
+    expect(subtitle.textContent).toBe("api-service · @alice · fix");
+  });
+
+  it("does NOT render the subtitle when topEvidence.events is empty", () => {
+    const item = makeItem({
+      id: "fs-empty",
+      status: "red",
+      topEvidence: { events: [], signals: [] },
+    });
+    renderTable({ data: [item] });
+    expect(screen.queryByTestId("freshness-evidence-subtitle")).not.toBeInTheDocument();
+  });
+
+  it("does NOT include drift days or relative date (the 2026-05-15 failure mode)", () => {
+    // This is the regression guard. The whole point of ATL-025's design
+    // discipline is that the new subtitle MUST NOT repeat what the
+    // Drift + Doc Updated columns already show. If a future hand
+    // re-adds them here, this test catches the regression before it
+    // ships and re-creates the visual-competition issue.
+    const item = makeItem({
+      id: "fs-strict",
+      status: "red",
+      staleDays: 12,
+      topEvidence: { events: [baseEvent], signals: [] },
+    });
+    renderTable({ data: [item] });
+    const subtitle = screen.getByTestId("freshness-evidence-subtitle");
+    expect(subtitle.textContent).not.toMatch(/\bdays?\b/);
+    expect(subtitle.textContent).not.toMatch(/\bago\b/);
+    expect(subtitle.textContent).not.toMatch(/\b12\b/);
+  });
+
+  it("does NOT alter the title rendering for any row", () => {
+    // Sanity: the new layout wraps title + subtitle in a div, but the
+    // title itself stays a styled span with `font-medium` and the
+    // original tooltip. A reviewer's eye should land on the title first.
+    const item = makeItem({
+      id: "fs-title",
+      status: "red",
+      pageTitle: "Important page",
+      topEvidence: { events: [baseEvent], signals: [] },
+    });
+    renderTable({ data: [item] });
+    expect(screen.getByText("Important page")).toBeInTheDocument();
+  });
+});
